@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { transportLimits } from "../../shared/media-limits.mjs";
 import * as httpModule from "../../convex/http";
+import * as directImageUploadModule from "../../convex/lib/directImageUpload";
 import * as restApiActionsModule from "../../convex/restApiActions";
 import { imageDimensions as mediaStorageImageDimensions } from "../../convex/lib/mediaStorage";
 
@@ -119,10 +120,10 @@ function captureOutcome<T>(fn: () => T) {
   }
 }
 
-describe("Step 12: image-byte helpers and per-door parity pin", () => {
-  it("pins registered Convex function exports on restApiActions", () => {
-    const registered = Object.entries(restApiActionsModule).flatMap(
-      ([name, value]) => {
+describe("Step 12/13: image-byte helpers and per-door parity pin", () => {
+  it("pins registered Convex function exports on restApiActions and zero registrations on directImageUpload", () => {
+    const collectRegistered = (mod: Record<string, unknown>, moduleName: string) =>
+      Object.entries(mod).flatMap(([name, value]) => {
         if (
           value == null ||
           (typeof value !== "object" && typeof value !== "function")
@@ -140,7 +141,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
         if (!candidate.isInternal && !candidate.isPublic) return [];
         return [
           {
-            name: `restApiActions:${name}`,
+            name: `${moduleName}:${name}`,
             visibility: candidate.isInternal ? "internal" : "public",
             kind: candidate.isAction
               ? "action"
@@ -152,9 +153,9 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
             args: candidate.exportArgs ? JSON.parse(candidate.exportArgs()) : null,
           },
         ];
-      },
-    );
-    expect(registered).toEqual([
+      });
+
+    expect(collectRegistered(restApiActionsModule, "restApiActions")).toEqual([
       {
         name: "restApiActions:handle",
         visibility: "internal",
@@ -162,6 +163,10 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
         args: expect.objectContaining({ type: "object" }),
       },
     ]);
+    expect(collectRegistered(directImageUploadModule, "lib/directImageUpload")).toEqual([]);
+    expect(collectRegistered(httpModule, "http")).toEqual([]);
+    expect(typeof httpModule.createLegacyGrantGate).toBe("function");
+    expect(httpModule.default).toBeDefined();
   });
 
   it("pins imageDimensions across PNG, JPEG, WebP and invalid inputs between direct upload and mediaStorage", () => {
@@ -183,13 +188,14 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
       ["empty bytes", new Uint8Array(0), "image/png", null],
     ];
 
+    expect(directImageUploadModule.imageDimensions).toBe(mediaStorageImageDimensions);
     for (const [label, bytes, mimeType, expected] of cases) {
-      expect(httpModule.imageDimensions(bytes, mimeType), `${label} (direct upload)`).toEqual(expected);
+      expect(directImageUploadModule.imageDimensions(bytes, mimeType), `${label} (direct upload)`).toEqual(expected);
       expect(mediaStorageImageDimensions(bytes, mimeType), `${label} (mediaStorage)`).toEqual(expected);
     }
   });
 
-  it("pins filename MIME inference and header MIME normalization parity across both doors", () => {
+  it("pins shared filename MIME inference and header MIME normalization across both doors", () => {
     const filenames: Array<[string | undefined, string | undefined]> = [
       ["photo.jpg", "image/jpeg"],
       ["photo.JPEG", "image/jpeg"],
@@ -203,8 +209,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
       [undefined, undefined],
     ];
     for (const [filename, expected] of filenames) {
-      expect(httpModule.mimeTypeForFilename(filename), `direct:${String(filename)}`).toBe(expected);
-      expect(restApiActionsModule.mimeTypeForFilename(filename), `rest:${String(filename)}`).toBe(expected);
+      expect(directImageUploadModule.mimeTypeForImageFilename(filename), `shared:${String(filename)}`).toBe(expected);
     }
 
     const headers: Array<[string | null | undefined, string | undefined]> = [
@@ -218,12 +223,11 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
       [undefined, undefined],
     ];
     for (const [header, expected] of headers) {
-      expect(httpModule.normalizeMimeType(header), `direct:${String(header)}`).toBe(expected);
-      expect(restApiActionsModule.normalizeHeaderMimeType(header), `rest:${String(header)}`).toBe(expected);
+      expect(directImageUploadModule.normalizeImageHeaderMimeType(header), `shared:${String(header)}`).toBe(expected);
     }
   });
 
-  it("pins MIME sniffing parity and records the high-bit ASCII per-door difference", () => {
+  it("pins MIME sniffing parity and preserves the high-bit ASCII per-door difference", () => {
     const sharedCases: Array<[string, Uint8Array, string | undefined]> = [
       ["valid PNG", pngFixture, "image/png"],
       ["short 4-byte PNG rejected (< 12)", new Uint8Array([0x89, 0x50, 0x4e, 0x47]), undefined],
@@ -240,13 +244,13 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
     ];
 
     for (const [label, bytes, expected] of sharedCases) {
-      expect(httpModule.sniffImageMimeType(bytes), `${label} (direct upload)`).toBe(expected);
-      expect(restApiActionsModule.sniffImageMimeType(Buffer.from(bytes)), `${label} (rest action)`).toBe(expected);
+      expect(directImageUploadModule.sniffDirectUploadImageMimeType(bytes), `${label} (direct upload)`).toBe(expected);
+      expect(restApiActionsModule.sniffRestActionImageMimeType(Buffer.from(bytes)), `${label} (rest action)`).toBe(expected);
     }
 
     // Per-door difference: Buffer.toString("ascii") masks bit 7, while String.fromCharCode does not.
-    expect(httpModule.sniffImageMimeType(highBitWebpLookalike)).toBeUndefined();
-    expect(restApiActionsModule.sniffImageMimeType(Buffer.from(highBitWebpLookalike))).toBe("image/webp");
+    expect(directImageUploadModule.sniffDirectUploadImageMimeType(highBitWebpLookalike)).toBeUndefined();
+    expect(restApiActionsModule.sniffRestActionImageMimeType(Buffer.from(highBitWebpLookalike))).toBe("image/webp");
   });
 
   it("pins base64 decoding, data-URL parsing, invalid inputs, and atob vs Buffer.from differences", () => {
@@ -260,16 +264,16 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
       const base64 = Buffer.from(fixture.bytes).toString("base64");
       const spaced = `${base64.slice(0, 8)}\n  ${base64.slice(8)}`;
 
-      const httpDecoded = httpModule.decodeBase64Image(spaced);
-      const restDecoded = restApiActionsModule.decodeBase64Image(spaced);
+      const httpDecoded = directImageUploadModule.decodeDirectUploadBase64Image(spaced);
+      const restDecoded = restApiActionsModule.decodeRestActionBase64Image(spaced);
       expect(httpDecoded instanceof Uint8Array && !Buffer.isBuffer(httpDecoded)).toBe(true);
       expect(Buffer.isBuffer(restDecoded)).toBe(true);
       expect([...httpDecoded]).toEqual([...fixture.bytes]);
       expect([...restDecoded]).toEqual([...fixture.bytes]);
 
       const dataUrl = `DATA:${fixture.mime.toUpperCase()};charset=utf-8;BASE64,${spaced}`;
-      const httpParsed = httpModule.parseImageDataUrl(dataUrl);
-      const restParsed = restApiActionsModule.parseImageDataUrl(dataUrl);
+      const httpParsed = directImageUploadModule.parseDirectUploadImageDataUrl(dataUrl);
+      const restParsed = restApiActionsModule.parseRestActionImageDataUrl(dataUrl);
       expect(httpParsed.mimeType).toBe(fixture.mime);
       expect(restParsed.mimeType).toBe(fixture.mime);
       expect([...httpParsed.bytes]).toEqual([...fixture.bytes]);
@@ -278,15 +282,15 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
 
     // Data URL with omitted MIME type
     const bareBase64 = Buffer.from(pngFixture).toString("base64");
-    expect(httpModule.parseImageDataUrl(`data:;base64,${bareBase64}`).mimeType).toBeUndefined();
-    expect(restApiActionsModule.parseImageDataUrl(`data:;base64,${bareBase64}`).mimeType).toBeUndefined();
+    expect(directImageUploadModule.parseDirectUploadImageDataUrl(`data:;base64,${bareBase64}`).mimeType).toBeUndefined();
+    expect(restApiActionsModule.parseRestActionImageDataUrl(`data:;base64,${bareBase64}`).mimeType).toBeUndefined();
 
     // Shared invalid base64 / data URL rejections
     for (const badBase64 of ["", "   ", "QQ!!", "===", "QQ===="]) {
-      expect(() => httpModule.decodeBase64Image(badBase64)).toThrow(
+      expect(() => directImageUploadModule.decodeDirectUploadBase64Image(badBase64)).toThrow(
         "fileBase64 must contain base64 image data.",
       );
-      expect(() => restApiActionsModule.decodeBase64Image(badBase64)).toThrow(
+      expect(() => restApiActionsModule.decodeRestActionBase64Image(badBase64)).toThrow(
         "fileBase64 must contain base64 image data.",
       );
     }
@@ -297,33 +301,33 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
       "data:image/png,raw-not-base64",
       "data:image/png;base64,",
     ]) {
-      expect(() => httpModule.parseImageDataUrl(badDataUrl)).toThrow(
+      expect(() => directImageUploadModule.parseDirectUploadImageDataUrl(badDataUrl)).toThrow(
         "dataUrl must be a base64 image data URL.",
       );
-      expect(() => restApiActionsModule.parseImageDataUrl(badDataUrl)).toThrow(
+      expect(() => restApiActionsModule.parseRestActionImageDataUrl(badDataUrl)).toThrow(
         "dataUrl must be a base64 image data URL.",
       );
     }
 
     // Per-door difference: malformed base64 lengths/padding accepted leniently by Buffer.from
-    // in restApiActions.ts but rejected by atob() in http.ts.
-    const httpSingleChar = captureOutcome(() => httpModule.decodeBase64Image("A"));
-    const restSingleChar = captureOutcome(() => restApiActionsModule.decodeBase64Image("A"));
+    // in restApiActions.ts but rejected by atob() in directImageUpload.ts.
+    const httpSingleChar = captureOutcome(() => directImageUploadModule.decodeDirectUploadBase64Image("A"));
+    const restSingleChar = captureOutcome(() => restApiActionsModule.decodeRestActionBase64Image("A"));
     expect(httpSingleChar).toMatchObject({ ok: false, name: "InvalidCharacterError" });
     expect(restSingleChar.ok).toBe(true);
     if (restSingleChar.ok) expect([...restSingleChar.value]).toEqual([]);
 
-    const httpBadPad = captureOutcome(() => httpModule.decodeBase64Image("QQ="));
-    const restBadPad = captureOutcome(() => restApiActionsModule.decodeBase64Image("QQ="));
+    const httpBadPad = captureOutcome(() => directImageUploadModule.decodeDirectUploadBase64Image("QQ="));
+    const restBadPad = captureOutcome(() => restApiActionsModule.decodeRestActionBase64Image("QQ="));
     expect(httpBadPad).toMatchObject({ ok: false, name: "InvalidCharacterError" });
     expect(restBadPad.ok).toBe(true);
     if (restBadPad.ok) expect([...restBadPad.value]).toEqual([0x41]);
 
     const httpDataUrlBadPad = captureOutcome(() =>
-      httpModule.parseImageDataUrl("data:image/png;base64,QQ="),
+      directImageUploadModule.parseDirectUploadImageDataUrl("data:image/png;base64,QQ="),
     );
     const restDataUrlBadPad = captureOutcome(() =>
-      restApiActionsModule.parseImageDataUrl("data:image/png;base64,QQ="),
+      restApiActionsModule.parseRestActionImageDataUrl("data:image/png;base64,QQ="),
     );
     expect(httpDataUrlBadPad).toMatchObject({ ok: false, name: "InvalidCharacterError" });
     expect(restDataUrlBadPad.ok).toBe(true);
@@ -343,7 +347,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
       },
       body: jpegBaselineFixture,
     });
-    const rawParsed = await httpModule.parseDirectImageUploadRequest(rawReq, {
+    const rawParsed = await directImageUploadModule.parseDirectImageUploadRequest(rawReq, {
       moveId: "move_1",
       room: "  Kitchen ",
       capturedAt: "1700000000",
@@ -374,7 +378,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
       },
       body: webpVp8xFixture,
     });
-    const cdParsed = await httpModule.parseDirectImageUploadRequest(cdReq, {
+    const cdParsed = await directImageUploadModule.parseDirectImageUploadRequest(cdReq, {
       moveId: "move_1",
       generateAiSuggestions: "off",
     });
@@ -395,7 +399,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
       method: "POST",
       body: form,
     });
-    const multipartParsed = await httpModule.parseDirectImageUploadRequest(multipartReq, {});
+    const multipartParsed = await directImageUploadModule.parseDirectImageUploadRequest(multipartReq, {});
     expect(multipartParsed).toMatchObject({
       kind: "binary",
       fileName: "front.png",
@@ -417,7 +421,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
     octetForm.set("moveId", "move_1");
     octetForm.set("file", new File([pngFixture], "front.bin", { type: "application/octet-stream" }));
     await expect(
-      httpModule.parseDirectImageUploadRequest(
+      directImageUploadModule.parseDirectImageUploadRequest(
         new Request("https://movingmanifest.test/api/v1/photos/upload", {
           method: "POST",
           body: octetForm,
@@ -433,7 +437,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
       body: JSON.stringify({ moveId: "move_1", sourceUrl: "https://example.com/a.jpg" }),
     });
     await expect(
-      httpModule.parseDirectImageUploadRequest(jsonSourceReq, {}),
+      directImageUploadModule.parseDirectImageUploadRequest(jsonSourceReq, {}),
     ).resolves.toEqual({
       kind: "jsonSourceUrl",
       body: { moveId: "move_1", sourceUrl: "https://example.com/a.jpg" },
@@ -448,7 +452,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
         dataUrl: `data:image/png;base64,${Buffer.from(pngFixture).toString("base64")}`,
       }),
     });
-    const jsonDataUrlParsed = await httpModule.parseDirectImageUploadRequest(jsonDataUrlReq, {});
+    const jsonDataUrlParsed = await directImageUploadModule.parseDirectImageUploadRequest(jsonDataUrlReq, {});
     expect(jsonDataUrlParsed).toMatchObject({
       kind: "binary",
       mimeType: "image/png",
@@ -463,7 +467,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
         fileBase64: Buffer.from(webpVp8xFixture).toString("base64"),
       }),
     });
-    const jsonBase64Parsed = await httpModule.parseDirectImageUploadRequest(jsonBase64Req, {});
+    const jsonBase64Parsed = await directImageUploadModule.parseDirectImageUploadRequest(jsonBase64Req, {});
     expect(jsonBase64Parsed).toMatchObject({
       kind: "binary",
       fileName: "sofa.webp",
@@ -472,7 +476,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
 
     // Error paths
     await expect(
-      httpModule.parseDirectImageUploadRequest(
+      directImageUploadModule.parseDirectImageUploadRequest(
         new Request("https://movingmanifest.test/api/v1/photos/upload", {
           method: "POST",
           headers: { "content-type": "image/png" },
@@ -483,7 +487,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
     ).rejects.toThrow("Image upload body was empty.");
 
     await expect(
-      httpModule.parseDirectImageUploadRequest(
+      directImageUploadModule.parseDirectImageUploadRequest(
         new Request("https://movingmanifest.test/api/v1/photos/upload", {
           method: "POST",
           headers: { "content-type": "image/png" },
@@ -494,7 +498,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
     ).rejects.toThrow(/Images must be under .* for this transport\./);
 
     await expect(
-      httpModule.parseDirectImageUploadRequest(
+      directImageUploadModule.parseDirectImageUploadRequest(
         new Request("https://movingmanifest.test/api/v1/photos/upload", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -505,7 +509,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
     ).rejects.toThrow("Could not read JSON upload body.");
 
     await expect(
-      httpModule.parseDirectImageUploadRequest(
+      directImageUploadModule.parseDirectImageUploadRequest(
         new Request("https://movingmanifest.test/api/v1/photos/upload", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -516,7 +520,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
     ).rejects.toThrow("Provide exactly one of sourceUrl, dataUrl, or fileBase64.");
 
     await expect(
-      httpModule.parseDirectImageUploadRequest(
+      directImageUploadModule.parseDirectImageUploadRequest(
         new Request("https://movingmanifest.test/api/v1/photos/upload", {
           method: "POST",
           headers: { "content-type": "text/plain" },
@@ -531,7 +535,7 @@ describe("Step 12: image-byte helpers and per-door parity pin", () => {
     const noFileForm = new FormData();
     noFileForm.set("moveId", "move_1");
     await expect(
-      httpModule.parseDirectImageUploadRequest(
+      directImageUploadModule.parseDirectImageUploadRequest(
         new Request("https://movingmanifest.test/api/v1/photos/upload", {
           method: "POST",
           body: noFileForm,

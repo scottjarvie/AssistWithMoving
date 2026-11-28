@@ -72,6 +72,7 @@ import type * as lib_clerk from "../lib/clerk.js";
 import type * as lib_connectionHistory from "../lib/connectionHistory.js";
 import type * as lib_connectionReduction from "../lib/connectionReduction.js";
 import type * as lib_demoSeed from "../lib/demoSeed.js";
+import type * as lib_directImageUpload from "../lib/directImageUpload.js";
 import type * as lib_dispositionPipelines from "../lib/dispositionPipelines.js";
 import type * as lib_documentation from "../lib/documentation.js";
 import type * as lib_employerPacket from "../lib/employerPacket.js";
@@ -281,6 +282,7 @@ declare const fullApi: ApiFromModules<{
   "lib/connectionHistory": typeof lib_connectionHistory;
   "lib/connectionReduction": typeof lib_connectionReduction;
   "lib/demoSeed": typeof lib_demoSeed;
+  "lib/directImageUpload": typeof lib_directImageUpload;
   "lib/dispositionPipelines": typeof lib_dispositionPipelines;
   "lib/documentation": typeof lib_documentation;
   "lib/employerPacket": typeof lib_employerPacket;
