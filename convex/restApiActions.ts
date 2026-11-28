@@ -1269,7 +1269,7 @@ function finalizeLoadedImageUploadMedia({
   };
 }
 
-function parseImageDataUrl(dataUrl: string) {
+export function parseImageDataUrl(dataUrl: string) {
   const match = dataUrl.match(/^data:([^;,]+)?(?:;[^,]*)?;base64,([\s\S]+)$/i);
   if (!match) {
     throw new Error("dataUrl must be a base64 image data URL.");
@@ -1280,7 +1280,7 @@ function parseImageDataUrl(dataUrl: string) {
   };
 }
 
-function decodeBase64Image(value: string) {
+export function decodeBase64Image(value: string) {
   const normalized = value.replace(/\s/g, "");
   if (!normalized || !/^[A-Za-z0-9+/]+={0,2}$/.test(normalized)) {
     throw new Error("fileBase64 must contain base64 image data.");
@@ -1288,7 +1288,7 @@ function decodeBase64Image(value: string) {
   return Buffer.from(normalized, "base64");
 }
 
-function normalizeHeaderMimeType(value: string | null | undefined) {
+export function normalizeHeaderMimeType(value: string | null | undefined) {
   return value?.trim().toLowerCase().split(";")[0] || undefined;
 }
 
@@ -1297,7 +1297,7 @@ function filenameFromUrl(url: URL) {
   return name || undefined;
 }
 
-function mimeTypeForFilename(filename: string | undefined) {
+export function mimeTypeForFilename(filename: string | undefined) {
   const extension = filename?.split(".").pop()?.toLowerCase();
   switch (extension) {
     case "jpg":
@@ -1312,7 +1312,7 @@ function mimeTypeForFilename(filename: string | undefined) {
   }
 }
 
-function sniffImageMimeType(bytes: Buffer) {
+export function sniffImageMimeType(bytes: Buffer) {
   if (
     bytes.length >= 12 &&
     bytes[0] === 0x89 &&

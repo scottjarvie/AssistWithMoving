@@ -544,7 +544,7 @@ for (const method of ["GET", "POST", "PATCH", "PUT", "DELETE"] as const) {
   });
 }
 
-async function parseDirectImageUploadRequest(
+export async function parseDirectImageUploadRequest(
   request: Request,
   query: Record<string, string>,
 ): Promise<ParsedDirectImageUpload> {
@@ -748,7 +748,7 @@ function responseFromRest(response: {
   });
 }
 
-function imageDimensions(bytes: Uint8Array, mimeType: string) {
+export function imageDimensions(bytes: Uint8Array, mimeType: string) {
   switch (mimeType) {
     case "image/png":
       return pngDimensions(bytes);
@@ -855,7 +855,7 @@ async function sha256Hex(bytes: Uint8Array) {
     .join("");
 }
 
-function parseImageDataUrl(dataUrl: string) {
+export function parseImageDataUrl(dataUrl: string) {
   const match = dataUrl.match(/^data:([^;,]+)?(?:;[^,]*)?;base64,([\s\S]+)$/i);
   if (!match) {
     throw new Error("dataUrl must be a base64 image data URL.");
@@ -866,7 +866,7 @@ function parseImageDataUrl(dataUrl: string) {
   };
 }
 
-function decodeBase64Image(value: string) {
+export function decodeBase64Image(value: string) {
   const normalized = value.replace(/\s/g, "");
   if (!normalized || !/^[A-Za-z0-9+/]+={0,2}$/.test(normalized)) {
     throw new Error("fileBase64 must contain base64 image data.");
@@ -875,7 +875,7 @@ function decodeBase64Image(value: string) {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
-function sniffImageMimeType(bytes: Uint8Array) {
+export function sniffImageMimeType(bytes: Uint8Array) {
   if (
     bytes.length >= 12 &&
     bytes[0] === 0x89 &&
@@ -898,11 +898,11 @@ function sniffImageMimeType(bytes: Uint8Array) {
   return undefined;
 }
 
-function normalizeMimeType(value: string | null | undefined) {
+export function normalizeMimeType(value: string | null | undefined) {
   return value?.trim().toLowerCase().split(";")[0] || undefined;
 }
 
-function mimeTypeForFilename(filename: string | undefined) {
+export function mimeTypeForFilename(filename: string | undefined) {
   const extension = filename?.split(".").pop()?.toLowerCase();
   switch (extension) {
     case "jpg":
