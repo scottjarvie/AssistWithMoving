@@ -194,3 +194,32 @@ describe("audio originals in the file helper", () => {
     expect(result.bytes).toEqual(Buffer.from([1, 2, 3, 1, 2, 3]));
   });
 });
+
+describe("Step 14: stdio upload pipeline isolation and ./api package surface", () => {
+  it("preserves the public ./api exports and re-exports the isolated uploads module", async () => {
+    const apiModule = await import("../../mcp-server/assistwithmoving-api.mjs");
+    const uploadsModule = await import("../../mcp-server/uploads.mjs");
+    const pkg = JSON.parse(readFileSync("mcp-server/package.json", "utf8"));
+
+    expect(pkg.exports).toEqual({
+      ".": "./assistwithmoving-mcp.mjs",
+      "./api": "./assistwithmoving-api.mjs",
+      "./capabilities": "./capabilities.mjs",
+    });
+    expect(pkg.files).toContain("uploads.mjs");
+    expect(pkg.files).toContain("media-ingress.mjs");
+
+    for (const name of [
+      "assistWithMovingImageDerivativeVariants",
+      "attachPhoto",
+      "finalizePhotoUpload",
+      "startPhotoUpload",
+      "uploadEvidenceFile",
+      "uploadEvidenceImage",
+      "uploadEvidenceImages",
+    ] as const) {
+      expect(apiModule[name]).toBe(uploadsModule[name]);
+    }
+    expect(Object.keys(apiModule).sort()).toHaveLength(106);
+  });
+});

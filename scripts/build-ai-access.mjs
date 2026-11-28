@@ -18,8 +18,18 @@ const routeNode = rest.statements.find(n => ts.isFunctionDeclaration(n) && n.nam
 const helperNode = rest.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === "isShareLinkUnpublish");
 const routeJs = ts.transpileModule([helperNode, routeNode].map(node => node.getText(rest).replace(/^export /, "")).join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 const routeScopes = new Function(routeJs + "; return requiredScopesForRestRoute;")();
-const api = source("mcp-server/assistwithmoving-api.mjs");
-const functions = new Map(api.statements.filter(ts.isFunctionDeclaration).filter(n => n.name).map(n => [n.name.text, n]));
+const apiSources = [
+  source("mcp-server/assistwithmoving-api.mjs"),
+  source("mcp-server/uploads.mjs"),
+];
+const functions = new Map(
+  apiSources.flatMap(file =>
+    file.statements
+      .filter(ts.isFunctionDeclaration)
+      .filter(n => n.name)
+      .map(n => [n.name.text, { node: n, file }])
+  )
+);
 function children(node, callback) { callback(node); ts.forEachChild(node, child => children(child, callback)); }
 function pathValue(node, variables = new Map()) {
   if (ts.isIdentifier(node) && variables.has(node.text)) return pathValue(variables.get(node.text), new Map([...variables].filter(([name]) => name !== node.text)));
@@ -31,7 +41,8 @@ function pathValue(node, variables = new Map()) {
 function powers(name, seen = new Set()) {
   if (seen.has(name)) return [];
   seen.add(name);
-  const node = functions.get(name); if (!node) return [];
+  const entry = functions.get(name); if (!entry) return [];
+  const { node, file } = entry;
   const result = new Set();
   const variables = new Map();
   children(node, n => { if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) variables.set(n.name.text, n.initializer); });
@@ -39,7 +50,7 @@ function powers(name, seen = new Set()) {
     if (!ts.isCallExpression(n) || !ts.isIdentifier(n.expression)) return;
     if (n.expression.text === "assistWithMovingRequest") {
       const options = n.arguments[1]; if (!options || !ts.isObjectLiteralExpression(options)) return;
-      const props = new Map(options.properties.filter(p => ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)).map(p => [p.name.getText(api), ts.isPropertyAssignment(p) ? p.initializer : p.name]));
+      const props = new Map(options.properties.filter(p => ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)).map(p => [p.name.getText(file), ts.isPropertyAssignment(p) ? p.initializer : p.name]));
       const path = props.get("path") && pathValue(props.get("path"), variables);
       const method = props.get("method") ? pathValue(props.get("method"), variables) ?? "POST" : "GET";
       if (path) for (const scope of routeScopes({ method, segments: path.split("/").filter(Boolean) })) result.add(scope);
