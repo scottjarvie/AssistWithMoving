@@ -6343,7 +6343,7 @@ function pointInsidePlacement(point: Point, placement: PlanPlacement) {
   }));
 }
 
-function pointInPolygon(point: Point, polygon: Point[]) {
+export function pointInPolygon(point: Point, polygon: Point[]) {
   let inside = false;
   for (
     let index = 0, previousIndex = polygon.length - 1;
