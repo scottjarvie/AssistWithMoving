@@ -1,8 +1,8 @@
 // Generated from the synced audio core. Do not edit.
-// assist-audio-core v1.1.0 sha256:efd7038dc9460b97022686ce5099386be0919b4828b066c312c5cf16698a913d
+// assist-audio-core v1.1.1 sha256:20ca695fe524fc4b69bd1509b8dc16d59b2baef10eee76c6c7cd406307c27a35
 // Synced from assistwithlife shared/media/audio.ts. Do not edit here; change it upstream and re-sync.
 /** Assist family audio policy. Canonical copy: assistwithlife; sync, do not fork. */
-export const AUDIO_CORE_VERSION = "1.1.0";
+export const AUDIO_CORE_VERSION = "1.1.1";
 export const AUDIO_TYPES = ["audio/webm", "audio/ogg", "audio/mp4", "audio/aac", "audio/mpeg", "audio/wav", "audio/flac"];
 export const AUDIO_MIME_ALIASES = Object.freeze({
     "audio/webm": "audio/webm", "video/webm": "audio/webm",
@@ -296,6 +296,7 @@ export async function validateAudioContainer(input, declaredType) {
         const r = new AudioReader(input);
         containerNeed(Number.isSafeInteger(r.size) && r.size > 0);
         let durationSeconds;
+        let byteCoverage = "may-skip";
         switch (type) {
             case "audio/wav":
                 durationSeconds = await containerWav(r);
@@ -308,7 +309,7 @@ export async function validateAudioContainer(input, declaredType) {
                 durationSeconds = await containerMpeg(r, type);
                 break;
             case "audio/ogg":
-                durationSeconds = await containerOgg(r);
+                ({ durationSeconds, byteCoverage } = await containerOgg(r));
                 break;
             case "audio/webm":
                 durationSeconds = await containerWebm(r);
@@ -317,8 +318,9 @@ export async function validateAudioContainer(input, declaredType) {
                 durationSeconds = await containerMp4(r);
                 break;
         }
-        // Also proves skipped opaque metadata/payload bytes really exist in the reader.
-        await r.touch(0, r.size);
+        // Parsers that skip opaque metadata or payload must still prove it exists.
+        if (byteCoverage !== "complete")
+            await r.touch(0, r.size);
         containerNeed(durationSeconds === null || (Number.isFinite(durationSeconds) && durationSeconds > 0));
         return { valid: true, type, durationSeconds };
     }
@@ -696,7 +698,8 @@ async function containerOgg(r) {
         at = end;
     }
     containerNeed(audio > 0 && streams.size === 0);
-    return duration;
+    // Each page was read in full for its checksum, from byte zero to EOF.
+    return { durationSeconds: duration, byteCoverage: "complete" };
 }
 async function containerVint(r, at, keep = false) {
     const first = await r.num(at, 1);
