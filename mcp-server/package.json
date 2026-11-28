@@ -16,6 +16,8 @@
   "files": [
     "assistwithmoving-mcp.mjs",
     "assistwithmoving-api.mjs",
+    "uploads.mjs",
+    "media-ingress.mjs",
     "capabilities.mjs",
     "example-desktop-config.json"
   ],

@@ -38,6 +38,10 @@ import {
   serverDerivativeSpecs,
   type PhotoDerivativeVariant,
 } from "./lib/imageDerivatives";
+import {
+  mimeTypeForImageFilename,
+  normalizeImageHeaderMimeType,
+} from "./lib/directImageUpload";
 
 const uploadSessionTtlMs = 15 * 60 * 1000;
 const photoTypes = [
@@ -1180,7 +1184,7 @@ async function loadDirectImageUploadMedia(body: Record<string, unknown>, cap = t
   }
 
   if (dataUrl) {
-    const parsed = parseImageDataUrl(dataUrl);
+    const parsed = parseRestActionImageDataUrl(dataUrl);
     return finish({
       bytes: parsed.bytes,
       source: "dataUrl",
@@ -1188,19 +1192,19 @@ async function loadDirectImageUploadMedia(body: Record<string, unknown>, cap = t
       mimeType:
         optionalString(body.mimeType) ??
         parsed.mimeType ??
-        sniffImageMimeType(parsed.bytes),
+        sniffRestActionImageMimeType(parsed.bytes),
     });
   }
 
-  const bytes = decodeBase64Image(fileBase64 ?? "");
+  const bytes = decodeRestActionBase64Image(fileBase64 ?? "");
   return finish({
     bytes,
     source: "fileBase64",
     fileName: optionalString(body.fileName),
     mimeType:
       optionalString(body.mimeType) ??
-      sniffImageMimeType(bytes) ??
-      mimeTypeForFilename(optionalString(body.fileName)),
+      sniffRestActionImageMimeType(bytes) ??
+      mimeTypeForImageFilename(optionalString(body.fileName)),
   });
 }
 
@@ -1224,9 +1228,9 @@ async function loadRemoteImageUploadMedia({
     fileName: fileName ?? filenameFromUrl(remote.finalUrl),
     mimeType:
       mimeType ??
-      normalizeHeaderMimeType(remote.contentType) ??
-      sniffImageMimeType(bytes) ??
-      mimeTypeForFilename(fileName ?? remote.finalUrl.pathname),
+      normalizeImageHeaderMimeType(remote.contentType) ??
+      sniffRestActionImageMimeType(bytes) ??
+      mimeTypeForImageFilename(fileName ?? remote.finalUrl.pathname),
   });
 }
 
@@ -1248,13 +1252,13 @@ function finalizeLoadedImageUploadMedia({
   }
   const refusal = checkFileSize("image", bytes.byteLength, Math.min(cap, transportLimits.image));
   if (refusal) throw Object.assign(new Error(refusal.message), { payload: { error: refusal } });
-  const detectedMimeType = sniffImageMimeType(bytes);
+  const detectedMimeType = sniffRestActionImageMimeType(bytes);
   if (!detectedMimeType) {
     throw new Error(
       "Could not verify a JPEG, PNG, or WebP image from the file signature."
     );
   }
-  const requestedMimeType = normalizeHeaderMimeType(mimeType);
+  const requestedMimeType = normalizeImageHeaderMimeType(mimeType);
   if (requestedMimeType && requestedMimeType !== detectedMimeType) {
     throw new Error(
       `Image MIME type mismatch: content is ${detectedMimeType}, not ${requestedMimeType}.`,
@@ -1269,18 +1273,20 @@ function finalizeLoadedImageUploadMedia({
   };
 }
 
-function parseImageDataUrl(dataUrl: string) {
+/** REST action door data-URL parser (Node `Buffer.from(..., "base64")`). */
+export function parseRestActionImageDataUrl(dataUrl: string) {
   const match = dataUrl.match(/^data:([^;,]+)?(?:;[^,]*)?;base64,([\s\S]+)$/i);
   if (!match) {
     throw new Error("dataUrl must be a base64 image data URL.");
   }
   return {
-    mimeType: normalizeHeaderMimeType(match[1]),
-    bytes: decodeBase64Image(match[2]),
+    mimeType: normalizeImageHeaderMimeType(match[1]),
+    bytes: decodeRestActionBase64Image(match[2]),
   };
 }
 
-function decodeBase64Image(value: string) {
+/** REST action door base64 decoder (Node `Buffer.from`, lenient padding). */
+export function decodeRestActionBase64Image(value: string) {
   const normalized = value.replace(/\s/g, "");
   if (!normalized || !/^[A-Za-z0-9+/]+={0,2}$/.test(normalized)) {
     throw new Error("fileBase64 must contain base64 image data.");
@@ -1288,31 +1294,13 @@ function decodeBase64Image(value: string) {
   return Buffer.from(normalized, "base64");
 }
 
-function normalizeHeaderMimeType(value: string | null | undefined) {
-  return value?.trim().toLowerCase().split(";")[0] || undefined;
-}
-
 function filenameFromUrl(url: URL) {
   const name = url.pathname.split("/").filter(Boolean).pop();
   return name || undefined;
 }
 
-function mimeTypeForFilename(filename: string | undefined) {
-  const extension = filename?.split(".").pop()?.toLowerCase();
-  switch (extension) {
-    case "jpg":
-    case "jpeg":
-      return "image/jpeg";
-    case "png":
-      return "image/png";
-    case "webp":
-      return "image/webp";
-    default:
-      return undefined;
-  }
-}
-
-function sniffImageMimeType(bytes: Buffer) {
+/** REST action door MIME sniffer (Node `Buffer.toString("ascii")`). */
+export function sniffRestActionImageMimeType(bytes: Buffer) {
   if (
     bytes.length >= 12 &&
     bytes[0] === 0x89 &&
