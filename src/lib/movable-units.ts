@@ -1,5 +1,11 @@
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import type { InventoryItem } from "@/lib/inventory-types";
+import {
+  isLooseMovableUnitTag,
+  matchesLargeMovableCategory,
+  matchesLargeMovableName,
+  movableUnitQuantity,
+} from "./movable-unit-classification";
 
 type WeightSummaryLike = {
   valueLb?: number;
@@ -12,61 +18,6 @@ type DimensionsLike = {
   widthIn?: number;
   heightIn?: number;
 };
-
-const explicitLooseMovableUnitTags = new Set([
-  "movable-unit",
-  "loose-item",
-  "loose-movable-unit",
-  "move-as-is",
-]);
-
-const largeMovableCategoryTerms = [
-  "large movable unit",
-  "furniture",
-  "appliance",
-  "exercise",
-  "fitness",
-  "workshop equipment",
-  "yard equipment",
-  "outdoor equipment",
-  "sports equipment",
-];
-
-const largeMovableNameTerms = [
-  "appliance",
-  "armoire",
-  "bike",
-  "bicycle",
-  "bookcase",
-  "bookshelf",
-  "cabinet",
-  "chair",
-  "chest",
-  "couch",
-  "desk",
-  "dresser",
-  "dryer",
-  "elliptical",
-  "freezer",
-  "fridge",
-  "futon",
-  "ladder",
-  "mattress",
-  "mower",
-  "piano",
-  "planer",
-  "refrigerator",
-  "saw",
-  "shelf",
-  "shovel",
-  "sofa",
-  "table",
-  "tool chest",
-  "toolbox",
-  "treadmill",
-  "washer",
-  "workbench",
-];
 
 export type MovableUnitBoxRecord = {
   box: Doc<"boxes">;
@@ -156,7 +107,7 @@ export function isLooseMovableUnitItem(item: InventoryItem) {
   }
   if (
     item.aiTags?.some((tag) =>
-      explicitLooseMovableUnitTags.has(tag.trim().toLowerCase()),
+      isLooseMovableUnitTag(tag.trim().toLowerCase()),
     )
   ) {
     return true;
@@ -172,16 +123,16 @@ export function isLooseMovableUnitItem(item: InventoryItem) {
   }
 
   const categoryText = searchableText([item.category, item.subcategory]);
-  if (largeMovableCategoryTerms.some((term) => categoryText.includes(term))) {
+  if (matchesLargeMovableCategory(categoryText)) {
     return true;
   }
 
   const nameText = searchableText([item.name, item.category, item.subcategory]);
-  if (largeMovableNameTerms.some((term) => nameText.includes(term))) {
+  if (matchesLargeMovableName(nameText)) {
     return true;
   }
 
-  const quantity = itemQuantity(item.quantity);
+  const quantity = movableUnitQuantity(item.quantity);
   const weight = multiplyOptional(
     item.actualWeightLb ?? item.estimatedWeightLb,
     quantity,
@@ -343,7 +294,7 @@ function movableUnitFromLooseItem(
   resourceNamesById: ReadonlyMap<string, string> | undefined,
   zoneNamesById: ReadonlyMap<string, string> | undefined,
 ): MovableUnit {
-  const quantity = itemQuantity(item.quantity);
+  const quantity = movableUnitQuantity(item.quantity);
   const weight = multiplyOptional(
     item.actualWeightLb ?? item.estimatedWeightLb,
     quantity,
@@ -629,10 +580,6 @@ function dimensionPart(value: number | undefined) {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
-}
-
-function itemQuantity(value: number | undefined) {
-  return isFiniteNumber(value) && value > 0 ? value : 1;
 }
 
 function multiplyOptional(value: number | undefined, multiplier: number) {
