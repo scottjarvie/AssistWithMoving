@@ -31,7 +31,7 @@ import {
   placementMeasurementConfidence,
   placementMetric,
   planOpErrorMessage,
-  pointInPolygon as studioPointInPolygon,
+  pointInStudioPolygon,
   pointInsidePlacement,
   pointNearPolygonStart,
   pointsAttribute,
@@ -39,7 +39,7 @@ import {
   radiansToDegrees,
   rectanglePoints,
   rotatePoint,
-} from "@/components/layout-studio/plan-workspace-page";
+} from "@/lib/plan-geometry/studio";
 import {
   pointInPolygon as sharedPointInPolygon,
   type Point,
@@ -94,11 +94,11 @@ const edgeCases: Array<[string, Point, boolean, boolean]> = [
   ["bottom edge midpoint", { x: 5, y: 10 }, false, true],
 ];
 
-describe("Layout Studio pointInPolygon edge behavior", () => {
+describe("Layout Studio pointInStudioPolygon edge behavior", () => {
   it.each(edgeCases)(
     "pins %s for Layout Studio (half-open) vs shared plan-geometry (boundary-inclusive)",
     (_label, point, studioExpected, sharedExpected) => {
-      expect(studioPointInPolygon(point, screenSquare)).toBe(studioExpected);
+      expect(pointInStudioPolygon(point, screenSquare)).toBe(studioExpected);
       expect(sharedPointInPolygon(point, screenSquare)).toBe(sharedExpected);
     },
   );
