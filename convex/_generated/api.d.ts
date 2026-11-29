@@ -92,6 +92,7 @@ import type * as lib_legacyUploadResponse from "../lib/legacyUploadResponse.js";
 import type * as lib_mcpClientIdentity from "../lib/mcpClientIdentity.js";
 import type * as lib_mcpConnector_contract from "../lib/mcpConnector/contract.js";
 import type * as lib_mcpConnector_instructions from "../lib/mcpConnector/instructions.js";
+import type * as lib_mcpConnector_mediaRead from "../lib/mcpConnector/mediaRead.js";
 import type * as lib_mcpEvidenceMedia from "../lib/mcpEvidenceMedia.js";
 import type * as lib_mcpGrantAccess from "../lib/mcpGrantAccess.js";
 import type * as lib_mcpIdentity from "../lib/mcpIdentity.js";
@@ -302,6 +303,7 @@ declare const fullApi: ApiFromModules<{
   "lib/mcpClientIdentity": typeof lib_mcpClientIdentity;
   "lib/mcpConnector/contract": typeof lib_mcpConnector_contract;
   "lib/mcpConnector/instructions": typeof lib_mcpConnector_instructions;
+  "lib/mcpConnector/mediaRead": typeof lib_mcpConnector_mediaRead;
   "lib/mcpEvidenceMedia": typeof lib_mcpEvidenceMedia;
   "lib/mcpGrantAccess": typeof lib_mcpGrantAccess;
   "lib/mcpIdentity": typeof lib_mcpIdentity;
