@@ -1,4 +1,10 @@
 import {
+  isLooseMovableUnitTag,
+  matchesLargeMovableCategory,
+  matchesLargeMovableName,
+  movableUnitQuantity,
+} from "../../../src/lib/movable-unit-classification";
+import {
   estimateItem,
   roundEstimate,
   type EstimateConfidence,
@@ -60,61 +66,6 @@ type RestMovableUnitBoxItem = Record<string, unknown> & {
 };
 
 type RestMovableUnitMissingField = "weight" | "dimensions" | "volume";
-
-const explicitLooseMovableUnitTags = new Set([
-  "movable-unit",
-  "loose-item",
-  "loose-movable-unit",
-  "move-as-is",
-]);
-
-const largeMovableCategoryTerms = [
-  "large movable unit",
-  "furniture",
-  "appliance",
-  "exercise",
-  "fitness",
-  "workshop equipment",
-  "yard equipment",
-  "outdoor equipment",
-  "sports equipment",
-];
-
-const largeMovableNameTerms = [
-  "appliance",
-  "armoire",
-  "bike",
-  "bicycle",
-  "bookcase",
-  "bookshelf",
-  "cabinet",
-  "chair",
-  "chest",
-  "couch",
-  "desk",
-  "dresser",
-  "dryer",
-  "elliptical",
-  "freezer",
-  "fridge",
-  "futon",
-  "ladder",
-  "mattress",
-  "mower",
-  "piano",
-  "planer",
-  "refrigerator",
-  "saw",
-  "shelf",
-  "shovel",
-  "sofa",
-  "table",
-  "tool chest",
-  "toolbox",
-  "treadmill",
-  "washer",
-  "workbench",
-];
 
 type RestMovableUnitExample = {
   kind: "box" | "looseItem";
@@ -370,7 +321,7 @@ export function restMovableUnitSummary({
   }
 
   for (const item of looseItems) {
-    const quantity = quantityMultiplier(item.quantity);
+    const quantity = movableUnitQuantity(item.quantity);
     const weight = multiplyOptional(
       finiteNumber(item.actualWeightLb) ?? finiteNumber(item.estimatedWeightLb),
       quantity,
@@ -463,7 +414,7 @@ export function isLooseMovableUnitRestItem(item: RestMovableUnitItem) {
   }
   if (
     restStringArray(item.aiTags).some((tag) =>
-      explicitLooseMovableUnitTags.has(tag.trim().toLowerCase()),
+      isLooseMovableUnitTag(tag.trim().toLowerCase()),
     )
   ) {
     return true;
@@ -479,7 +430,7 @@ export function isLooseMovableUnitRestItem(item: RestMovableUnitItem) {
   }
 
   const categoryText = restSearchableText([item.category, item.subcategory]);
-  if (largeMovableCategoryTerms.some((term) => categoryText.includes(term))) {
+  if (matchesLargeMovableCategory(categoryText)) {
     return true;
   }
 
@@ -488,11 +439,11 @@ export function isLooseMovableUnitRestItem(item: RestMovableUnitItem) {
     item.category,
     item.subcategory,
   ]);
-  if (largeMovableNameTerms.some((term) => nameText.includes(term))) {
+  if (matchesLargeMovableName(nameText)) {
     return true;
   }
 
-  const quantity = quantityMultiplier(item.quantity);
+  const quantity = movableUnitQuantity(item.quantity);
   const weight = multiplyOptional(
     finiteNumber(item.actualWeightLb) ?? finiteNumber(item.estimatedWeightLb),
     quantity,
@@ -547,7 +498,7 @@ function sumMembershipWeight(
     const estimate = estimateItem({
       name: typeof item.name === "string" ? item.name : "Item",
       category: typeof item.category === "string" ? item.category : undefined,
-      quantity: quantityMultiplier(membership.quantity),
+      quantity: movableUnitQuantity(membership.quantity),
       dimensionsIn: normalizedDimensions(item.dimensionsIn),
       estimatedWeightLb: finiteNumber(item.estimatedWeightLb),
       estimatedWeightLowLb: finiteNumber(item.estimatedWeightLowLb),
@@ -655,11 +606,6 @@ function normalizedDimensions(
     widthIn: finiteNumber(dimensions?.widthIn),
     heightIn: finiteNumber(dimensions?.heightIn),
   };
-}
-
-function quantityMultiplier(value: unknown) {
-  const quantity = finiteNumber(value);
-  return quantity !== undefined && quantity > 0 ? quantity : 1;
 }
 
 function multiplyOptional(value: number | undefined, multiplier: number) {
