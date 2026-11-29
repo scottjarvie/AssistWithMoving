@@ -216,13 +216,15 @@ vi.mock("convex/react", () => ({
   },
 }));
 
+import { LoadPlannerBoard } from "@/components/load-planner-board";
 import {
-  LoadPlannerBoard,
   buildMovableUnitFollowUpAssistantPrompt,
   buildMovableUnitRoomFollowUpAssistantPrompt,
+} from "@/lib/movable-unit-followups";
+import {
   buildRoughMovableUnitAssistantPrompt,
   serializeRoughMovableUnitRowsForAssistant,
-} from "@/components/load-planner-board";
+} from "@/lib/movable-unit-intake";
 
 type TestBoxRecord = (typeof loadPlannerData.boxes)[number];
 
