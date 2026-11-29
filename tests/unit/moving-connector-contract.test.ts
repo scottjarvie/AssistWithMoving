@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { assertConnectorContract, MCP_CONNECTOR_CONTRACT_VERSION } from "../../convex/lib/mcpConnector/contract";
 import { movingConnectorInstructions } from "../../convex/lib/mcpConnector/instructions";
+import { MCP_CONNECTOR_MEDIA_READ_VERSION } from "../../convex/lib/mcpConnector/mediaRead";
 import { STATELESS_MOVING_TOOL_NAMES } from "../../convex/httpRoutes/mcp";
 import { tools as legacyTools } from "../../convex/mcp";
 import { listedMovingToolName } from "../../shared/moving-mcp-tool-names.mjs";
@@ -36,6 +37,15 @@ it("has the exact shared 1.0.1 contract", () => {
   const checksum = "17aab26f605a5cf52bdbc7a8d8449f6ee0117cf7ac3ca12aec40d877031c3467";
   expect(header).toBe(`// assist-mcp-connector-contract v${MCP_CONNECTOR_CONTRACT_VERSION} sha256:${checksum}`);
   expect(provenance).toBe("// Synced from assistwithlife shared/mcp-connector/contract.ts. Do not edit here; change it upstream and re-sync.");
+  expect(createHash("sha256").update(body.join("\n")).digest("hex")).toBe(checksum);
+});
+
+it("has the exact shared 1.0.0 media-read module", () => {
+  expect(MCP_CONNECTOR_MEDIA_READ_VERSION).toBe("1.0.0");
+  const [header, provenance, ...body] = readFileSync("convex/lib/mcpConnector/mediaRead.ts", "utf8").split("\n");
+  const checksum = "c627b73eaead64d5f9d20cb2d9330fe9779a1cd6b1b22d155b1fe7bd17534448";
+  expect(header).toBe(`// assist-mcp-connector-media-read v${MCP_CONNECTOR_MEDIA_READ_VERSION} sha256:${checksum}`);
+  expect(provenance).toBe("// Synced from assistwithlife shared/mcp-connector/media-read.ts. Do not edit here; change it upstream and re-sync.");
   expect(createHash("sha256").update(body.join("\n")).digest("hex")).toBe(checksum);
 });
 
