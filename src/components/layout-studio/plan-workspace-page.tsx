@@ -6126,7 +6126,7 @@ function PlacementPreview({
   );
 }
 
-function entityBounds(entities: PlanEntity[]): ViewBox {
+export function entityBounds(entities: PlanEntity[]): ViewBox {
   const points: Point[] = [];
   for (const entity of entities) {
     if (entity.wall) {
@@ -6168,7 +6168,7 @@ function entityBounds(entities: PlanEntity[]): ViewBox {
   };
 }
 
-function buildFitReport({
+export function buildFitReport({
   entities,
   placements,
   items,
@@ -6222,7 +6222,7 @@ function buildFitReport({
   });
 }
 
-function fitPlacementLabel(
+export function fitPlacementLabel(
   placement: PlanPlacement,
   itemsById: Map<string, MoveItem>,
   boxesById: Map<string, MoveBoxRow>,
@@ -6241,7 +6241,7 @@ function fitPlacementLabel(
   return placement.shortId;
 }
 
-function fitPlacementDimensions(
+export function fitPlacementDimensions(
   placement: PlanPlacement,
   itemsById: Map<string, MoveItem>,
   boxesById: Map<string, MoveBoxRow>,
@@ -6263,7 +6263,7 @@ function fitPlacementDimensions(
   return placement.footprintOverrideIn;
 }
 
-function groupFitIssuesByRoom(issues: FitIssue[]) {
+export function groupFitIssuesByRoom(issues: FitIssue[]) {
   const groups = new globalThis.Map<string, FitIssue[]>();
   for (const issue of issues) {
     const current = groups.get(issue.roomLabel) ?? [];
@@ -6273,7 +6273,7 @@ function groupFitIssuesByRoom(issues: FitIssue[]) {
   return Array.from(groups.entries());
 }
 
-function placementFootprint(placement: PlacementFootprintSource) {
+export function placementFootprint(placement: PlacementFootprintSource) {
   const template = planTemplateByKey(placement.templateKey);
   return placement.footprintOverrideIn
     ? {
@@ -6292,7 +6292,7 @@ function placementFootprint(placement: PlacementFootprintSource) {
       );
 }
 
-function placementMeasurementConfidence(
+export function placementMeasurementConfidence(
   placement: PlanPlacement,
   itemsById: Map<string, MoveItem>,
 ): MeasurementConfidence | undefined {
@@ -6313,7 +6313,7 @@ function placementMeasurementConfidence(
   return placement.footprintOverrideIn ? "manual" : "none";
 }
 
-function placementCanvasLabel(
+export function placementCanvasLabel(
   placement: PlanPlacement,
   itemsById: Map<string, MoveItem>,
 ) {
@@ -6327,14 +6327,14 @@ function placementCanvasLabel(
   return placement.shortId;
 }
 
-function parentPlacementAtPoint(point: Point, placements: PlanPlacement[]) {
+export function parentPlacementAtPoint(point: Point, placements: PlanPlacement[]) {
   return [...placements]
     .filter((placement) => !placement.parentPlacementId)
     .sort((a, b) => b.zOrder - a.zOrder)
     .find((placement) => pointInsidePlacement(point, placement));
 }
 
-function pointInsidePlacement(point: Point, placement: PlanPlacement) {
+export function pointInsidePlacement(point: Point, placement: PlanPlacement) {
   return pointInPolygon(point, placementCorners({
     x: placement.x,
     y: placement.y,
@@ -6365,7 +6365,7 @@ export function pointInPolygon(point: Point, polygon: Point[]) {
   return inside;
 }
 
-function besidePlacementPoint(parent: PlanPlacement): Point {
+export function besidePlacementPoint(parent: PlanPlacement): Point {
   const footprint = placementFootprint(parent);
   return {
     x: parent.x + footprint.lengthIn / 2 + 36,
@@ -6373,7 +6373,7 @@ function besidePlacementPoint(parent: PlanPlacement): Point {
   };
 }
 
-function pointNearPolygonStart(point: Point, points: Point[], viewBox: ViewBox) {
+export function pointNearPolygonStart(point: Point, points: Point[], viewBox: ViewBox) {
   const start = points[0];
   if (!start) {
     return false;
@@ -6490,7 +6490,7 @@ function placementSourceFields(source: PlacementTraySource) {
   }
 }
 
-function footprintOverrideFromDimensions(
+export function footprintOverrideFromDimensions(
   dimensions: PlacementDimensions | undefined,
 ) {
   const footprint = placementFootprintFromDimensions(dimensions);
@@ -6503,12 +6503,12 @@ function footprintOverrideFromDimensions(
   };
 }
 
-function placementDisplayLabel(placement: PlanPlacement) {
+export function placementDisplayLabel(placement: PlanPlacement) {
   const template = planTemplateByKey(placement.templateKey);
   return `${placement.shortId} — ${template?.label ?? "Placement"}`;
 }
 
-function placementMetric(
+export function placementMetric(
   placement: PlanPlacement,
   unitSystem: "imperial" | "metric",
 ) {
@@ -6520,7 +6520,7 @@ function placementMetric(
   )} x ${formatLengthInches(footprint.widthIn, unitSystem)}${suffix}`;
 }
 
-function placementEditDraftToOp(draft: PlacementEditDraft): PlanOp | null {
+export function placementEditDraftToOp(draft: PlacementEditDraft): PlanOp | null {
   if (draft.placement.locked) {
     return null;
   }
@@ -6554,7 +6554,7 @@ function placementEditDraftToOp(draft: PlacementEditDraft): PlanOp | null {
   };
 }
 
-function rotatePoint(point: Point, origin: Point, rotationDeg: number): Point {
+export function rotatePoint(point: Point, origin: Point, rotationDeg: number): Point {
   const radians = degreesToRadians(rotationDeg);
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
@@ -6566,11 +6566,11 @@ function rotatePoint(point: Point, origin: Point, rotationDeg: number): Point {
   };
 }
 
-function pointsAttribute(points: readonly Point[]) {
+export function pointsAttribute(points: readonly Point[]) {
   return points.map((point) => `${point.x},${point.y}`).join(" ");
 }
 
-function rectanglePoints(start: Point, end: Point) {
+export function rectanglePoints(start: Point, end: Point) {
   return [
     start,
     { x: end.x, y: start.y },
@@ -6579,14 +6579,14 @@ function rectanglePoints(start: Point, end: Point) {
   ];
 }
 
-function midpoint(start: Point, end: Point): Point {
+export function midpoint(start: Point, end: Point): Point {
   return {
     x: (start.x + end.x) / 2,
     y: (start.y + end.y) / 2,
   };
 }
 
-function measurementLabel(
+export function measurementLabel(
   start: Point,
   end: Point,
   unitSystem: "imperial" | "metric",
@@ -6598,7 +6598,7 @@ function measurementLabel(
   return `${formatLengthInches(length, unitSystem)} @ ${Math.round(angle)}deg`;
 }
 
-function editDraftOrthogonalOrigin(draft: EditDraft): Point | null {
+export function editDraftOrthogonalOrigin(draft: EditDraft): Point | null {
   if (draft.mode === "wallStart" && draft.entity.wall) {
     return { x: draft.entity.wall.x2, y: draft.entity.wall.y2 };
   }
@@ -6611,7 +6611,7 @@ function editDraftOrthogonalOrigin(draft: EditDraft): Point | null {
   return null;
 }
 
-function featureLocalToWorld(
+export function featureLocalToWorld(
   feature: NonNullable<PlanEntity["feature"]>,
   point: Point,
 ): Point {
@@ -6624,7 +6624,7 @@ function featureLocalToWorld(
   };
 }
 
-function featureWorldToLocal(
+export function featureWorldToLocal(
   feature: NonNullable<PlanEntity["feature"]>,
   point: Point,
 ): Point {
@@ -6639,7 +6639,7 @@ function featureWorldToLocal(
   };
 }
 
-function polygonCreateOp(
+export function polygonCreateOp(
   activeTool: DrawingTool,
   level: PlanLevel,
   points: Point[],
@@ -6669,7 +6669,7 @@ function polygonCreateOp(
   };
 }
 
-function editDraftToOp(draft: EditDraft): PlanOp | null {
+export function editDraftToOp(draft: EditDraft): PlanOp | null {
   switch (draft.mode) {
     case "wallStart":
       if (!draft.entity.wall) return null;
@@ -6875,7 +6875,7 @@ function editDraftToOp(draft: EditDraft): PlanOp | null {
   }
 }
 
-function nearestWall(
+export function nearestWall(
   point: Point,
   walls: PlanEntity[],
   viewBox: ViewBox,
@@ -6898,7 +6898,7 @@ function nearestWall(
   return best?.wall ?? null;
 }
 
-function defaultFeatureSize(featureKind: FeatureKind) {
+export function defaultFeatureSize(featureKind: FeatureKind) {
   switch (featureKind) {
     case "stairs":
       return { widthIn: 42, depthIn: 96, heightIn: 96 };
@@ -7057,7 +7057,7 @@ function featureVisualStyle(kind: FeatureKind, overrideColor: string | undefined
   }
 }
 
-function fencePostPositions(widthIn: number) {
+export function fencePostPositions(widthIn: number) {
   const spacing = 24;
   const count = Math.max(2, Math.floor(widthIn / spacing) + 1);
   const start = -widthIn / 2;
@@ -7119,23 +7119,23 @@ function toolHint(tool: DrawingTool, levelType: PlanLevel["levelType"] | undefin
   }
 }
 
-function clamp(value: number, min: number, max: number) {
+export function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-function degreesToRadians(degrees: number) {
+export function degreesToRadians(degrees: number) {
   return (degrees * Math.PI) / 180;
 }
 
-function radiansToDegrees(radians: number) {
+export function radiansToDegrees(radians: number) {
   return (radians * 180) / Math.PI;
 }
 
-function normalizeDegrees(degrees: number) {
+export function normalizeDegrees(degrees: number) {
   return ((degrees % 360) + 360) % 360;
 }
 
-function planOpErrorMessage(error: unknown) {
+export function planOpErrorMessage(error: unknown) {
   if (error instanceof Error) {
     try {
       const parsed = JSON.parse(error.message) as { reason?: unknown };
@@ -7152,7 +7152,7 @@ function planOpErrorMessage(error: unknown) {
   return "Layout change could not be applied.";
 }
 
-function displayLabel(
+export function displayLabel(
   entity: PlanEntity,
   wallNames: Map<string, WallDisplayName>,
 ) {
@@ -7163,7 +7163,7 @@ function displayLabel(
   return `${entity.shortId} — ${autoEntityLabel(entity, wallNames)}`;
 }
 
-function autoEntityLabel(
+export function autoEntityLabel(
   entity: PlanEntity,
   wallNames: Map<string, WallDisplayName>,
 ) {
@@ -7188,7 +7188,7 @@ function autoEntityLabel(
   return entity.entityType;
 }
 
-function entityMetric(
+export function entityMetric(
   entity: PlanEntity,
   unitSystem: "imperial" | "metric",
 ) {
