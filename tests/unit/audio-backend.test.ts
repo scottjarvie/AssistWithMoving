@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { convexTest } from "convex-test";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import schema from "../../convex/schema";
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -37,7 +38,7 @@ beforeEach(() => {
   for (const name of ["B2_ENDPOINT", "B2_BUCKET_NAME", "B2_APPLICATION_KEY_ID", "B2_APPLICATION_KEY"]) vi.stubEnv(name, "synthetic-placeholder");
   vi.stubEnv("CLERK_JWT_ISSUER_DOMAIN", "https://synthetic.clerk.accounts.dev");
 });
-afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllEnvs(); });
+afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 async function fixture() {
   const t = convexTest(schema, modules);
   const ids = await t.run(async ctx => {
@@ -64,6 +65,23 @@ async function fixture() {
 }
 const formats = [["opus.webm", "audio/webm"], ["opus.ogg", "audio/ogg"], ["aac.m4a", "audio/mp4"], ["fragmented.mp4", "audio/mp4"], ["tone.mp3", "audio/mpeg"], ["tone.wav", "audio/wav"], ["tone.flac", "audio/flac"], ["tone.aac", "audio/aac"]] as const;
 function audio(name: string) { return new Uint8Array(readFileSync(`tests/fixtures/audio/${name}`)); }
+async function expectPlaybackBoundary(
+  t: Awaited<ReturnType<typeof fixture>>["t"],
+  playback: { url: string; expiresAt: number },
+  photoId: string,
+  ttlMs: number,
+  revoke: () => Promise<unknown>,
+) {
+  const token = new URL(playback.url).pathname.split("/").pop()!;
+  const resolve = () => t.query(internal.audioPlayback.resolve, { token });
+  expect(playback.expiresAt).toBe(Date.now() + ttlMs);
+  vi.setSystemTime(playback.expiresAt - 1);
+  expect((await resolve())._id).toBe(photoId);
+  await revoke();
+  await expect(resolve()).rejects.not.toThrow("Audio link expired.");
+  vi.setSystemTime(playback.expiresAt);
+  await expect(resolve()).rejects.toThrow("Audio link expired.");
+}
 it("verifies the synced audio hash", () => {
   const [header, , ...body] = readFileSync("convex/lib/media/audio.ts", "utf8").split("\n");
   expect(createHash("sha256").update(body.join("\n")).digest("hex")).toBe(header.match(/sha256:(\w+)/)?.[1]);
@@ -124,12 +142,12 @@ it("streams ranges, ignores malformed or multiple ranges and answers unsatisfiab
 it("rechecks a person's membership, attachment visibility and expiry when a capability is used", async () => {
   const f = await fixture(), upload = await f.begin(audio("tone.wav"), "audio/wav"), result = await f.finish(upload.session);
   const playback = await f.person.action(api.audioPlayback.playback, { ...f.scope, photoId: result.photoId as Id<"itemPhotos"> });
-  const token = new URL(playback.url).pathname.split("/").pop()!;
-  expect((await f.t.query(internal.audioPlayback.resolve, { token }))._id).toBe(result.photoId);
-  await f.t.run(async ctx => { const row = await ctx.db.query("householdMemberships").withIndex("by_household_user", q => q.eq("householdId", f.householdId).eq("userId", f.member)).unique(); await ctx.db.patch(row!._id, { status: "disabled" }); });
-  await expect(f.t.query(internal.audioPlayback.resolve, { token })).rejects.toThrow();
-  vi.advanceTimersByTime(6 * 60 * 1000);
-  await expect(f.t.query(internal.audioPlayback.resolve, { token })).rejects.toThrow("expired");
+  await expectPlaybackBoundary(f.t, playback, result.photoId, 300_000, () =>
+    f.t.run(async ctx => {
+      const row = await ctx.db.query("householdMemberships").withIndex("by_household_user", q => q.eq("householdId", f.householdId).eq("userId", f.member)).unique();
+      await ctx.db.patch(row!._id, { status: "disabled" });
+    }),
+  );
 });
 it("keeps person-only audio and upload functions closed to AI identities", async () => {
   const f = await fixture(), ai = f.t.withIdentity({ subject: "synthetic-member", issuer: "https://synthetic.clerk.accounts.dev", client_id: "synthetic-ai" });
@@ -159,18 +177,62 @@ it("links an existing audio attachment to work Queue without changing the captur
   expect((await f.t.run(ctx => ctx.db.get(queueItemId)))?.attachmentPhotoIds).toEqual([result.photoId]);
   expect(await f.t.run(ctx => ctx.db.query("ingestionQueueEntries").collect())).toHaveLength(0);
 });
-it("the existing evidence reader returns audio and rechecks the connection grant on playback", async () => {
+it("hosted OAuth evidence returns audio for exactly one minute and rechecks the connection grant", async () => {
   const f = await fixture(), upload = await f.begin(audio("tone.wav"), "audio/wav"), result = await f.finish(upload.session);
   const grantId = await f.t.run(ctx => ctx.db.insert("aiGrants", { ownerUserId: f.member, householdId: f.householdId, label: "Example connection", clientId: "synthetic-client", scopes: ["moving.evidence.read"], moveScope: "allMoves", status: "active", consentBoundaryVersion: "synthetic", consentSnapshot: [], approvedAt: 1, useCount: 0, version: 1, createdAt: 1, updatedAt: 1 }));
   for (let i = 0; i < 2; i++) await f.t.mutation(internal.aiGrants.continueBootstrap, { ownerUserId: f.member });
-  await f.t.mutation(internal.audioPlayback.mint, { photoId: result.photoId as Id<"itemPhotos">, subject: "synthetic-member", clientId: "synthetic-client", agent: true });
-  const read = await f.t.action(internal.mcpToolsImages.getImages, { ...f.scope, caller: { subject: "synthetic-member", claims: { client_id: "synthetic-client" } }, filter: { photoIds: [result.photoId as Id<"itemPhotos">] } });
-  const text = JSON.parse(read.__mcpContent[0].text as string);
-  expect(text.audio).toHaveLength(1); expect(text.audio[0]).toMatchObject({ photoId: result.photoId, transcript: null, mimeType: "audio/wav" });
-  const token = new URL(text.audio[0].url).pathname.split("/").pop()!;
-  await f.t.query(internal.audioPlayback.resolve, { token });
-  await f.person.mutation(api.aiGrants.revoke, { grantId, expectedVersion: 1 });
-  await expect(f.t.query(internal.audioPlayback.resolve, { token })).rejects.toThrow();
+  const issuer = "https://synthetic.clerk.accounts.dev";
+  const resource = "https://movingmanifest.test/mcp";
+  vi.stubEnv("MCP_RESOURCE_URL", resource);
+  const { privateKey, publicKey } = await generateKeyPair("RS256");
+  const jwk = await exportJWK(publicKey);
+  vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+    expect(input instanceof Request ? input.url : String(input)).toBe(`${issuer}/.well-known/jwks.json`);
+    return Response.json({ keys: [{ ...jwk, kid: "audio-test", alg: "RS256", use: "sig" }] });
+  });
+  const accessToken = await new SignJWT({ scope: "openid profile", azp: "synthetic-client" })
+    .setProtectedHeader({ alg: "RS256", kid: "audio-test", typ: "at+jwt" })
+    .setIssuer(issuer)
+    .setSubject("synthetic-member")
+    .setAudience(resource)
+    .setIssuedAt()
+    .setExpirationTime("5m")
+    .sign(privateKey);
+  const tool = "moving_get_evidence_media";
+  const response = await f.t.fetch("/mcp", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": "2026-07-28",
+      "mcp-method": "tools/call",
+      "mcp-name": tool,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: "audio-test",
+      method: "tools/call",
+      params: {
+        name: tool,
+        arguments: { moveId: f.moveId, filter: { photoIds: [result.photoId] } },
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientInfo": { name: "audio-test", version: "1" },
+          "io.modelcontextprotocol/clientCapabilities": {},
+        },
+      },
+    }),
+  });
+  expect(response.status).toBe(200);
+  const { result: read } = await response.json();
+  expect(read.isError).not.toBe(true);
+  const { audio: recordings } = JSON.parse(read.content[0].text);
+  expect(recordings).toHaveLength(1);
+  expect(recordings[0]).toMatchObject({ photoId: result.photoId, transcript: null, mimeType: "audio/wav" });
+  await expectPlaybackBoundary(f.t, recordings[0], result.photoId, 60_000, () =>
+    f.person.mutation(api.aiGrants.revoke, { grantId, expectedVersion: 1 }),
+  );
 });
 it("the existing deletion handler lowers the single audio counter after confirmed deletion", async () => {
   const f = await fixture(), upload = await f.begin(audio("tone.wav"), "audio/wav"), result = await f.finish(upload.session), photoId = result.photoId as Id<"itemPhotos">;
@@ -200,9 +262,7 @@ it.each(formats)("the existing MCP local-file helper carries %s through the auth
       return new Response(null, { status: 200 });
     }
     if (url.hostname !== "example.invalid") throw new Error("Unexpected external request");
-    const args = { method: (options?.method ?? "GET") as "GET" | "POST", path: url.pathname.replace(/^\/api\/v1/, ""), query: Object.fromEntries(url.searchParams), authorization: `Bearer ${raw}`, body: options?.body ? JSON.parse(String(options.body)) : undefined };
-    const result = args.path === "/me" ? await f.t.mutation(internal.restApi.handle, args) : await f.t.action(internal.restApiActions.handle, args);
-    return Response.json(result.body, { status: result.status });
+    return f.t.fetch(url.pathname + url.search, options);
   });
   try {
     const config = { baseUrl: "https://example.invalid/api/v1", apiKey: raw, mediaIngress: { transport: "stdio" as const, allowedFileRoots: [`${process.cwd()}/tests/fixtures/audio`] } };
@@ -210,10 +270,12 @@ it.each(formats)("the existing MCP local-file helper carries %s through the auth
     expect(result.photoId).toBeTruthy();
     const read = await getInlineImages(config, { moveId: f.moveId, photoIds: [result.photoId] });
     expect(read.audio[0]).toMatchObject({ photoId: result.photoId, mimeType, transcript: null });
-    const token = new URL(read.audio[0].url).pathname.split("/").pop()!;
-    await f.t.query(internal.audioPlayback.resolve, { token });
-    await f.t.run(async ctx => { const connection = await ctx.db.query("aiAccessConnections").withIndex("by_owner_client", q => q.eq("ownerUserId", f.owner).eq("verifiedClientId", `key:${keyId}`)).unique(); await ctx.db.patch(connection!._id, { policy: { ...connection!.policy!, revoked: true } }); });
-    await expect(f.t.query(internal.audioPlayback.resolve, { token })).rejects.toThrow();
+    await expectPlaybackBoundary(f.t, read.audio[0], result.photoId, 60_000, () =>
+      f.t.run(async ctx => {
+        const connection = await ctx.db.query("aiAccessConnections").withIndex("by_owner_client", q => q.eq("ownerUserId", f.owner).eq("verifiedClientId", `key:${keyId}`)).unique();
+        await ctx.db.patch(connection!._id, { policy: { ...connection!.policy!, revoked: true } });
+      }),
+    );
   } finally { vi.unstubAllGlobals(); }
 });
 it("accepts a voice note with indeterminate duration by size alone", async () => {
