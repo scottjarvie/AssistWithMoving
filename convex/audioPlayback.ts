@@ -12,6 +12,8 @@ import { requireMcpGrant } from "./lib/mcpGrantAccess";
 import { canViewPhotoAssets } from "./lib/photoVisibility";
 import { audioPlaybackTtlMs } from "../shared/media-limits.mjs";
 
+const agentAudioPlaybackTtlMs = 60_000;
+
 const mintArgs = { photoId: v.id("itemPhotos"), subject: v.string(), clientId: v.optional(v.string()), apiKeyId: v.optional(v.id("apiKeys")), agent: v.boolean() };
 async function readable(ctx: QueryCtx | MutationCtx, cap: Pick<Doc<"audioPlaybackCapabilities">, "photoId" | "subject" | "clientId" | "apiKeyId" | "agent">) {
   const photo = await ctx.db.get(cap.photoId);
@@ -45,7 +47,7 @@ async function personPolicy(ctx: QueryCtx | MutationCtx, subject: string, photo:
 export const mint = internalMutation({ args: mintArgs, handler: async (ctx, args) => {
   const photo = await readable(ctx, args);
   const token = crypto.randomUUID() + crypto.randomUUID();
-  const expiresAt = Date.now() + audioPlaybackTtlMs;
+  const expiresAt = Date.now() + (args.agent ? agentAudioPlaybackTtlMs : audioPlaybackTtlMs);
   await ctx.db.insert("audioPlaybackCapabilities", { ...args, token, expiresAt });
   return { url: new URL(`/api/audio/${token}`, process.env.APP_URL ?? "https://movingmanifest.com").href, expiresAt, mimeType: photo.mimeType, durationSeconds: photo.audioDurationSeconds ?? null, transcript: null };
 } });
