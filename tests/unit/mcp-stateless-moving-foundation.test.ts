@@ -292,6 +292,12 @@ describe("stateless Moving MCP foundation", () => {
         const body = (await metadata.json()) as any;
         expect(body.resource).toBe("https://movingmanifest.test/mcp");
         expect(body.authorization_servers).toEqual([ISSUER]);
+        expect(body.scopes_supported).toEqual([
+          "openid",
+          "profile",
+          "email",
+          "offline_access",
+        ]);
         expect(body.resource_documentation).toBe("https://movingmanifest.test/ai");
         expect(JSON.stringify(body)).not.toContain(SUBJECT);
       },

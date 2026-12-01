@@ -157,7 +157,12 @@ describe("MCP door separation (canonical OAuth, compatibility OAuth, API key)", 
         scopes_supported: string[];
       };
       expect(body.resource).toBe("https://movingmanifest.test/mcp");
-      expect(body.scopes_supported).toEqual(["openid", "profile", "email"]);
+      expect(body.scopes_supported).toEqual([
+        "openid",
+        "profile",
+        "email",
+        "offline_access",
+      ]);
       // Guard the regression directly: no product scope may leak into the
       // list a client hands to Clerk.
       for (const scope of body.scopes_supported) {
@@ -217,10 +222,15 @@ describe("MCP door separation (canonical OAuth, compatibility OAuth, API key)", 
       };
       expect(body.resource).toBe("https://movingmanifest.test/mcp/connect");
       expect(body.authorization_servers).toEqual(["https://clerk.example.test"]);
-      // Identity scopes only — what Clerk can actually issue. The product
-      // ceiling is enforced from grant records and advertised in the
+      // Identity and refresh scopes only — what Clerk can actually issue. The
+      // product ceiling is enforced from grant records and advertised in the
       // x-assistwithmoving vendor block, not here.
-      expect(body.scopes_supported).toEqual(["openid", "profile", "email"]);
+      expect(body.scopes_supported).toEqual([
+        "openid",
+        "profile",
+        "email",
+        "offline_access",
+      ]);
     });
 
     it("mcpOAuthConnectUrl resolves to the /mcp front door", () => {

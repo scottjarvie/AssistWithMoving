@@ -214,13 +214,13 @@ function protectedResourceMetadata(resource: URL, issuer: URL) {
       resource: resource.toString(),
       resource_name: "Assist With Moving",
       authorization_servers: [issuer.toString().replace(/\/$/, "")],
-      // Identity scopes ONLY. `scopes_supported` is what a client may request
-      // of the authorization server, and Clerk can only issue these three.
+      // Identity and refresh scopes ONLY. `scopes_supported` is what a client
+      // may request of the authorization server, and Clerk issues these four.
       // The moving.* scopes are product permission, which lives in the
       // person's grant record and never in the token, so listing them here
       // would both misdescribe the authority model and invite a client to
       // request a scope Clerk will reject. They appear as a vendor hint below.
-      scopes_supported: ["openid", "profile", "email"],
+      scopes_supported: ["openid", "profile", "email", "offline_access"],
       bearer_methods_supported: ["header"],
       resource_documentation: new URL("/ai", resource.origin).toString(),
       // Client ID Metadata Documents are preferred here; dynamic registration

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
 
-const requiredScopes = ["openid", "profile", "email"];
+const requiredScopes = ["openid", "profile", "email", "offline_access"];
 // The canonical stateless OAuth door — /mcp, NOT /api/mcp. /mcp/connect can be
 // passed explicitly to probe the persisted compatibility catalog.
 const defaultEndpoint =

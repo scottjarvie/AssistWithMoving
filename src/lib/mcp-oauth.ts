@@ -33,14 +33,19 @@ import { product } from "@/lib/product";
 // separation.test.ts.
 // ============================================================================
 
-export const mcpOauthScopes = ["openid", "profile", "email"] as const;
+export const mcpOauthScopes = [
+  "openid",
+  "profile",
+  "email",
+  "offline_access",
+] as const;
 
 /**
  * What the OAuth doors advertise in RFC 9728 `scopes_supported`.
  *
- * Identity scopes ONLY, because `scopes_supported` means "what a client may
- * ask the authorization server for". Clerk is that authorization server, and
- * Clerk can only issue `openid profile email`.
+ * Identity and refresh scopes ONLY, because `scopes_supported` means "what a
+ * client may ask the authorization server for". Clerk is that authorization
+ * server, and Clerk issues `openid profile email offline_access`.
  *
  * RULE: never add `movingScopes` here. It was tried once, and it is wrong in
  * both directions:
