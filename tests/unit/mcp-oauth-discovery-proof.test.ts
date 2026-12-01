@@ -31,7 +31,7 @@ describe("MCP OAuth discovery proof", () => {
       resourceMetadata: {
         resource: "https://movingmanifest.test/mcp/connect",
         authorization_servers: ["https://clerk.example.test"],
-        scopes_supported: ["openid", "profile", "email"],
+        scopes_supported: ["openid", "profile", "email", "offline_access"],
       },
       authMetadata: {
         registration_endpoint: "https://clerk.example.test/oauth/register",
@@ -43,6 +43,37 @@ describe("MCP OAuth discovery proof", () => {
     });
 
     expect(results.every((result) => result.status === "pass")).toBe(true);
+  });
+
+  it("blocks when scopes_supported omits offline_access", () => {
+    expect(
+      oauthDiscoveryProofResults({
+        endpointUrl: "https://movingmanifest.test/mcp",
+        endpointStatus: 401,
+        challenge: {
+          resource_metadata:
+            "https://movingmanifest.test/.well-known/oauth-protected-resource/mcp",
+        },
+        resourceMetadata: {
+          resource: "https://movingmanifest.test/mcp",
+          authorization_servers: ["https://clerk.example.test"],
+          scopes_supported: ["openid", "profile", "email"],
+        },
+        authMetadata: {
+          registration_endpoint: "https://clerk.example.test/oauth/register",
+          authorization_endpoint: "https://clerk.example.test/oauth/authorize",
+          token_endpoint: "https://clerk.example.test/oauth/token",
+          code_challenge_methods_supported: ["S256"],
+          token_endpoint_auth_methods_supported: ["none"],
+        },
+      })
+    ).toContainEqual(
+      expect.objectContaining({
+        status: "blocked",
+        label: "OAuth scopes",
+        detail: "missing offline_access",
+      })
+    );
   });
 
   it("blocks when the OAuth challenge omits resource_metadata", () => {
@@ -84,7 +115,7 @@ describe("MCP OAuth discovery proof", () => {
         return Response.json({
           resource: "https://movingmanifest.test/mcp/connect",
           authorization_servers: ["https://clerk.example.test"],
-          scopes_supported: ["openid", "profile", "email"],
+          scopes_supported: ["openid", "profile", "email", "offline_access"],
         });
       }
       if (
