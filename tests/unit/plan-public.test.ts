@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { describe, expect, it } from "vitest";
 
 import type { PlanDocumentInput } from "../../src/lib/plan-describe";

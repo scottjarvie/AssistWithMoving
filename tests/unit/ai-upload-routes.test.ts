@@ -199,7 +199,8 @@ it("holds one bounded byte buffer near the relay ceiling and keeps the website p
   const receipt = (await f.begin([input])).receipts[0];
   const before = process.memoryUsage();
   expect((await f.put(receipt, bytes)).status).toBe(200);
-  expect(process.memoryUsage().arrayBuffers - before.arrayBuffers).toBeLessThan(bytes.length * 3);
+  // Allow small transport allocations while still catching another full payload copy.
+  expect(process.memoryUsage().arrayBuffers - before.arrayBuffers).toBeLessThan(bytes.length * 3 + 4096);
   const relay = readFileSync("convex/aiUploads.ts", "utf8"), proxy = readFileSync("src/app/api/ai-upload/route.ts", "utf8");
   expect(relay.match(/new Uint8Array\(session.expectedSizeBytes\)/g)).toHaveLength(1);
   expect(relay).not.toContain("arrayBuffer()"); expect(relay).not.toContain("new Blob");

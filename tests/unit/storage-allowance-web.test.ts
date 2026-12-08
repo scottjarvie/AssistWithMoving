@@ -1,109 +1,9 @@
+import { storage, png, fixture, drainPurge, deletePhotoAndSettle, approveBucket, deleteSessionApproved, physicalInventory, purgeAuthorizationState } from "./storage-allowance-fixture";
 import { readFileSync } from "node:fs";
-// @vitest-environment node
-import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { convexTest } from "convex-test";
-import sharp from "sharp";
+import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
-import schema from "../../convex/schema";
-import { hashApiKey, generateApiKeySecret, apiKeyPrefix } from "../../convex/lib/apiKeys";
 import { nativeWebsiteIdentity } from "../helpers/website-session";
 import { SETTINGS_REFUSAL } from "../../convex/lib/connectionReduction";
-import { mcpLimitText } from "../../convex/lib/usageLimits/core";
-import { toolErrorResult } from "../../mcp-server/assistwithmoving-api.mjs";
-
-const storage = vi.hoisted(() => ({ objects: new Map<string, { bytes: Uint8Array; mime: string; version: string }>(), deletes: [] as string[], puts: [] as string[], failDelete: false, failPut: false, failHead: new Set<string>(), revealOlder: false, onHead: null as null | ((key: string) => Promise<void>), onSourceRead: null as null | ((url: string) => Promise<void>), sourceReads: [] as string[] }));
-vi.mock("@aws-sdk/client-s3", async importOriginal => {
-  const real = await importOriginal<typeof import("@aws-sdk/client-s3")>();
-  return { ...real, S3Client: class {
-    async send(command: { constructor: { name: string }; input: { Key: string; Body?: Uint8Array; ContentType?: string; VersionId?: string; Range?: string } }) {
-      const key = command.input.Key, object = storage.objects.get(key);
-      if (command.constructor.name === "HeadObjectCommand") await storage.onHead?.(key);
-      if (command.constructor.name === "HeadObjectCommand" && storage.failHead.has(key)) throw Object.assign(new Error("Synthetic metadata outage"), { name: "ServiceUnavailable" });
-      if (command.constructor.name === "PutObjectCommand") { if (storage.failPut) throw new Error("Synthetic PUT failure"); const bytes = new Uint8Array(command.input.Body!); storage.objects.set(key, { bytes, mime: command.input.ContentType ?? "image/webp", version: `version-${storage.puts.length}` }); storage.puts.push(key); return {}; }
-      if (command.constructor.name === "DeleteObjectCommand") { if (storage.failDelete) throw new Error("Synthetic delete failure"); expect(command.input.VersionId).toBeTruthy(); storage.deletes.push(key); storage.objects.delete(key); if (storage.revealOlder) storage.objects.set(key, { bytes: new Uint8Array(1), mime: "image/png", version: "unknown-older-version" }); return {}; }
-      if (!object || (command.input.VersionId && object.version !== command.input.VersionId)) throw Object.assign(new Error("Synthetic missing object"), { name: "NotFound" });
-      if (command.constructor.name === "HeadObjectCommand") return { ContentLength: object.bytes.byteLength, ContentType: object.mime, VersionId: object.version };
-      if (command.constructor.name === "GetObjectCommand") {
-        if (!command.input.Range) return { Body: object.bytes };
-        const match = /bytes=(\d+)-(\d+)/.exec(command.input.Range)!;
-        const bytes = object.bytes.subarray(Number(match[1]), Number(match[2]) + 1);
-        return { ContentLength: bytes.length, Body: { transformToByteArray: async () => bytes } };
-      }
-      throw new Error(`Unmocked storage command ${command.constructor.name}`);
-    }
-  } };
-});
-vi.mock("@aws-sdk/s3-request-presigner", () => ({ getSignedUrl: async (_client: unknown, command: { input: { Key: string } }) => `https://synthetic-put.invalid/${encodeURIComponent(command.input.Key)}` }));
-vi.mock("../../mcp-server/media-ingress.mjs", async importOriginal => {
-  const actual = await importOriginal<typeof import("../../mcp-server/media-ingress.mjs")>();
-  return { ...actual, downloadPublicHttpsMedia: (url: string, options: Parameters<typeof actual.downloadPublicHttpsMedia>[1]) => actual.downloadPublicHttpsMedia(url, { ...options, lookupFn: async () => [{ address: "93.184.216.34", family: 4 }], requestFn: async () => { storage.sourceReads.push(url); await storage.onSourceRead?.(url); return ({ status: 200, headers: new Headers({ "content-length": String(png.byteLength), "content-type": "image/png" }), body: [Buffer.from(png)], destroy: () => {} }); } }) };
-});
-const modules = import.meta.glob("../../convex/**/*.ts");
-let png: Uint8Array;
-beforeEach(async () => {
-  vi.useFakeTimers(); vi.setSystemTime(new Date("2026-01-15T12:00:00.000Z")); storage.objects.clear(); storage.puts.length = 0; storage.deletes.length = 0; storage.failDelete = false; storage.failPut = false; storage.failHead.clear(); storage.revealOlder = false; storage.onHead = null; storage.onSourceRead = null; storage.sourceReads.length = 0;
-  for (const [name, value] of Object.entries({ B2_ENDPOINT: "https://synthetic-storage.invalid", B2_BUCKET_NAME: "synthetic", B2_APPLICATION_KEY_ID: "synthetic-test-only", B2_APPLICATION_KEY: "synthetic-test-only" })) vi.stubEnv(name, value);
-  png = await sharp({ create: { width: 2, height: 2, channels: 3, background: "red" } }).png().toBuffer();
-  vi.stubGlobal("fetch", async (url: string, options?: RequestInit) => {
-    if (!url.startsWith("https://synthetic-put.invalid/")) throw new Error("No network allowed in storage tests");
-    const bytes = new Uint8Array(await new Response(options?.body).arrayBuffer());
-    const key = decodeURIComponent(new URL(url).pathname.slice(1));
-    storage.objects.set(key, { bytes, mime: String((options?.headers as Record<string, string>)?.["Content-Type"] ?? "image/png"), version: "synthetic-put-version" });
-    storage.puts.push(key); return new Response("", { status: 200 });
-  });
-});
-afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
-async function fixture({ cap = 10000, backfilled = true, mode = "on" as "on" | "off" | "warn", transactionLimits = false } = {}) {
-  const t = convexTest({ schema, modules, transactionLimits });
-  const ids = await t.run(async ctx => {
-    const now = Date.now();
-    const owner = await ctx.db.insert("users", { clerkUserId: "synthetic-owner", appRole: "member", status: "active", createdAt: now, updatedAt: now, lastSeenAt: now });
-    const householdId = await ctx.db.insert("households", { name: "Synthetic", ownerUserId: owner, createdByUserId: owner, createdAt: now, updatedAt: now });
-    await ctx.db.insert("householdMemberships", { householdId, userId: owner, role: "owner", status: "active", apiAccessStatus: "enabled", createdAt: now, updatedAt: now });
-    const moveId = await ctx.db.insert("moves", { householdId, title: "Synthetic", type: "local", status: "planning", unitSystem: "imperial", createdByUserId: owner, createdAt: now, updatedAt: now });
-    const settings = await ctx.db.insert("usageLimitSettings", { key: "site", enforcement: mode, planStoredBytes: { free: cap, pro: cap * 10 }, maxFileBytes: { image: 1000000, audio: 1000000, video: 1000000 }, mcpBatchMaxBytes: 1000000, backfillCompletedAt: backfilled ? now : undefined, updatedAt: now, updatedBy: "synthetic-admin" });
-    const adminId = await ctx.db.insert("users", { clerkUserId: "synthetic-admin", appRole: "admin", status: "active", createdAt: now, updatedAt: now, lastSeenAt: now });
-    return { owner, householdId, moveId, settings, adminId };
-  });
-  const person = t.withIdentity(nativeWebsiteIdentity("synthetic-owner"));
-  const admin = t.withIdentity(nativeWebsiteIdentity("synthetic-admin"));
-  const beginArgs = (operationId: string, sizeBytes = png.byteLength) => ({ householdId: ids.householdId, moveId: ids.moveId, operationId, mimeType: "image/png", sizeBytes });
-  const sessionArgs = (operationId: string, bytes = png.byteLength) => ({ householdId: ids.householdId, moveId: ids.moveId, operationId, originalBucket: "synthetic", originalStorageKey: `${operationId}-original`, expectedMimeType: "image/png", expectedSizeBytes: bytes, expiresAt: Date.now() + 900000 });
-  const actor = { apiKeyId: "synthetic-internal-actor", createdByUserId: ids.owner };
-  const summary = () => person.query(api.usageLimits.forHousehold, { householdId: ids.householdId });
-  async function upload(operationId = "image") {
-    const begin = await person.action(api.photos.initUpload, beginArgs(operationId));
-    const key = decodeURIComponent(new URL(begin.uploadUrl).pathname.slice(1));
-    storage.objects.set(key, { bytes: png, mime: "image/png", version: "original-version" });
-    const done = await person.action(api.photos.finalizeUpload, { householdId: ids.householdId, moveId: ids.moveId, uploadSessionId: begin.uploadSessionId as typeof ids.moveId extends never ? never : import("../../convex/_generated/dataModel").Id<"photoUploadSessions">, width: 2, height: 2 });
-    // Completed fixture uploads have no remaining PUT lease; live leases have
-    // their own explicit survival test below.
-    await t.run(ctx => ctx.db.patch(begin.uploadSessionId as import("../../convex/_generated/dataModel").Id<"photoUploadSessions">, { expiresAt: 0 }));
-    return { begin, done, key };
-  }
-  async function key() {
-    const raw = generateApiKeySecret();
-    const id = await t.run(async ctx => ctx.db.insert("apiKeys", { householdId: ids.householdId, name: "Synthetic", prefix: apiKeyPrefix(raw), tokenPreview: "synthetic", secretHash: await hashApiKey(raw), scopes: ["moves/read", "inventory/read", "inventory/write", "photos/write"], scopeChoice: "chosen", status: "active", createdByUserId: ids.owner, createdAt: Date.now(), updatedAt: Date.now() }));
-    await t.mutation(internal.apiKeys.connectCallingKey, { apiKeyId: id });
-    while (!(await t.run(ctx => ctx.db.query("aiAccessOwners").withIndex("by_owner", q => q.eq("ownerUserId", ids.owner)).unique()))?.bootstrapped) await t.mutation(internal.aiGrants.continueBootstrap, { ownerUserId: ids.owner });
-    return { raw, id };
-  }
-  return { t, person, admin, ...ids, beginArgs, sessionArgs, actor, summary, upload, key };
-}
-
-async function drainPurge(f: Awaited<ReturnType<typeof fixture>>) {
-  const run = await f.t.run(ctx => ctx.db.query("movePurges").first());
-  if (!run) return;
-  let next: { runId: typeof run._id } | null = { runId: run._id };
-  while (next) next = await f.t.mutation(internal.moves.purgePage, next);
-}
-
-async function deletePhotoAndSettle(f: Awaited<ReturnType<typeof fixture>>, args: { photoId: import("../../convex/_generated/dataModel").Id<"itemPhotos">; dryRun?: boolean }) {
-  if (args.dryRun === false) await approveBucket(f);
-  const result = await f.t.action(internal.storageDeletion.deletePhoto, args);
-  if (result.deleted) await f.t.finishAllScheduledFunctions(vi.runAllTimers);
-  return result;
-}
 
 describe("storage admission through actual upload doors", () => {
   it("starts a new no-profile account free and enforces immediately after backfill", async () => {
@@ -232,92 +132,6 @@ describe("person-only allowance controls", () => {
     const audit = await f.t.run(ctx => ctx.db.query("usageLimitAudit").collect());
     expect(audit).toHaveLength(2); expect(audit[0].target).not.toBe(f.owner); expect(audit[0].field).toBe("storedBytesPerUser"); expect(audit[0].after).toBe("25");
   });
-});
-
-it("the AI receives shared text first, structured refusal data, and keeps using the same credential", async () => {
-  const refusal = { code: "USAGE_LIMIT_REACHED" as const, limit: "storedBytesPerUser" as const, unit: "bytes" as const, used: 100, cap: 100, requested: 1, remaining: 0, resetsAt: null, retryable: true as const, nothingSaved: true as const, message: "Person sentence" };
-  const result = toolErrorResult(Object.assign(new Error("Person sentence"), { payload: { error: refusal } }));
-  expect(result.isError).toBe(true); expect(result.structuredContent).toEqual(refusal); expect(result.content[0].text).toBe(mcpLimitText(refusal));
-  const f = await fixture({ cap: 1 }); const key = await f.key();
-  const request = (path: string, body?: unknown) => f.t.action(internal.restApiActions.handle, { method: "POST", path, authorization: `Bearer ${key.raw}`, query: {}, idempotencyKey: "same-operation", body });
-  const rejected = await request("uploads/init", { moveId: f.moveId, mimeType: "image/png", sizeBytes: png.byteLength });
-  expect(rejected.status, JSON.stringify(rejected.body)).toBe(413);
-  expect(rejected.body).toMatchObject({ error: { code: "USAGE_LIMIT_REACHED" } });
-  expect(await f.t.run(ctx => ctx.db.query("apiIdempotencyKeys").collect())).toEqual([]);
-  await f.t.run(ctx => ctx.db.patch(f.settings, { planStoredBytes: { free: 10000, pro: 10000 } }));
-  expect((await request("uploads/init", { moveId: f.moveId, mimeType: "image/png", sizeBytes: png.byteLength })).status).toBe(201);
-  expect((await f.t.run(ctx => ctx.db.get(key.id)))?.status).toBe("active");
-});
-
-it("the REST direct-upload pipeline commits every generated copy and never stores an over-cap batch", async () => {
-  const f = await fixture(); const credential = await f.key();
-  const call = (path: string, body: unknown, operation: string) => f.t.action(internal.restApiActions.handle, { method: "POST", path, query: {}, authorization: `Bearer ${credential.raw}`, idempotencyKey: operation, body });
-  const uploaded = await call("photos/upload", { moveId: f.moveId, fileBase64: Buffer.from(png).toString("base64"), mimeType: "image/png" }, "rest-one");
-  expect(uploaded.status, JSON.stringify(uploaded.body)).toBe(201);
-  expect((await f.t.run(ctx => ctx.db.get(f.settings)))?.storageRevision).toBe(9);
-  const used = [...storage.objects.values()].reduce((sum, object) => sum + object.bytes.byteLength, 0);
-  expect(storage.objects.size).toBe(5); expect((await f.summary()).usedBytes).toBe(used);
-  await f.t.run(ctx => ctx.db.patch(f.settings, { planStoredBytes: { free: used + png.byteLength, pro: used + png.byteLength } }));
-  const count = storage.objects.size;
-  const blocked = await call("uploads/batch", { moveId: f.moveId, images: [1, 2].map(() => ({ fileBase64: Buffer.from(png).toString("base64"), mimeType: "image/png" })) }, "rest-batch");
-  expect(blocked.status).toBe(413); expect(blocked.body).toMatchObject({ error: { code: "USAGE_LIMIT_REACHED", requested: png.byteLength * 2, remaining: png.byteLength } });
-  expect(storage.objects.size).toBe(count);
-  const replay = await call("photos/upload", { moveId: f.moveId, fileBase64: Buffer.from(png).toString("base64"), mimeType: "image/png" }, "rest-one");
-  expect(replay.body).toMatchObject({ data: { photoId: (uploaded.body as { data: { photoId: string } }).data.photoId, storage: { capBytes: used + png.byteLength } } }); expect(replay.status).toBe(uploaded.status); expect(storage.objects.size).toBe(count);
-});
-
-it("legacy OAuth returns the family error, then stores originals and all copies through the same connection", async () => {
-  const f = await fixture({ cap: 1 });
-  await f.t.mutation(internal.aiGrants.touchLegacyConnection, { subject: "synthetic-owner", clientId: "synthetic-ai" });
-  while (!(await f.t.run(ctx => ctx.db.query("aiAccessOwners").withIndex("by_owner", q => q.eq("ownerUserId", f.owner)).unique()))?.bootstrapped) await f.t.mutation(internal.aiGrants.continueBootstrap, { ownerUserId: f.owner });
-  const caller = { subject: "synthetic-owner", claims: { client_id: "synthetic-ai" } };
-  const args = { caller, householdId: f.householdId, moveId: f.moveId, operationId: "legacy-image", images: [{ base64: Buffer.from(png).toString("base64"), mimeType: "image/png" }] };
-  const blocked = await f.t.action(internal.mcpToolsImages.addImages, args);
-  expect(blocked.isError).toBe(true); expect(blocked.structuredContent).toMatchObject({ code: "USAGE_LIMIT_REACHED" });
-  expect(blocked.content?.[0].text).toBe(mcpLimitText(blocked.structuredContent as Parameters<typeof mcpLimitText>[0]));
-  expect((await f.person.query(api.aiGrants.listActivity, {})).activity.some(row => row.type === "refused" && row.refusalCode === "USAGE_LIMIT_REACHED")).toBe(true);
-  expect(storage.puts).toHaveLength(0);
-  await f.t.run(ctx => ctx.db.patch(f.settings, { planStoredBytes: { free: 10000, pro: 10000 } }));
-  const accepted = await f.t.action(internal.mcpToolsImages.addImages, args);
-  expect(accepted.results[0], JSON.stringify(accepted)).toMatchObject({ ok: true });
-  expect((await f.t.run(ctx => ctx.db.get(f.settings)))?.storageRevision).toBe(9);
-  expect(storage.objects.size).toBe(5);
-  expect(accepted.storage?.usedBytes).toBe([...storage.objects.values()].reduce((sum, object) => sum + object.bytes.byteLength, 0));
-});
-
-it.each(["key", "oauth"] as const)("refuses a private %s upload if its connection pauses before the photo commit", async kind => {
-  const f = await fixture();
-  const key = kind === "key" ? await f.key() : undefined;
-  if (!key) await f.t.mutation(internal.aiGrants.touchLegacyConnection, { subject: "synthetic-owner", clientId: "synthetic-ai" });
-  const reduceDuringStorageCheck = async () => {
-    storage.onHead = null;
-    const connection = await f.t.run(ctx => ctx.db.query("aiAccessConnections").first());
-    const reduction = { opId: "pause-upload", expectedVersion: connection!.policy!.revision, action: "pause" };
-    if (key) await f.t.mutation(internal.apiKeys.reduceCallingKey, { ...reduction, apiKeyId: key.id });
-    else await f.t.mutation(internal.aiGrants.reduceLegacyConnection, { ...reduction, caller: { subject: "synthetic-owner", claims: { client_id: "synthetic-ai" } } });
-  };
-  while (!(await f.t.run(ctx => ctx.db.query("aiAccessOwners").first()))?.bootstrapped) await f.t.mutation(internal.aiGrants.continueBootstrap, { ownerUserId: f.owner });
-  storage.onHead = reduceDuringStorageCheck;
-  const operationId = "pause-before-commit";
-  const base64 = Buffer.from(png).toString("base64");
-  if (key) {
-    const result = await f.t.action(internal.restApiActions.handle, { method: "POST", path: "photos/upload", query: {}, authorization: `Bearer ${key.raw}`, idempotencyKey: operationId, body: { moveId: f.moveId, fileBase64: base64, mimeType: "image/png" } });
-    expect(result.status).toBeGreaterThanOrEqual(400);
-  } else {
-    const result = await f.t.action(internal.mcpToolsImages.addImages, { caller: { subject: "synthetic-owner", claims: { client_id: "synthetic-ai" } }, householdId: f.householdId, moveId: f.moveId, operationId, images: [{ base64, mimeType: "image/png" }] });
-    expect(result.results[0]).toMatchObject({ ok: false, error: expect.stringContaining("no longer available") });
-  }
-  expect((await f.t.run(ctx => ctx.db.query("aiAccessConnections").first()))?.policy?.pausedAt).toBeDefined();
-  expect(await f.t.run(ctx => ctx.db.query("itemPhotos").collect())).toHaveLength(0);
-});
-
-it("a bad OAuth batch item stays per-item while another valid item succeeds", async () => {
-  const f = await fixture();
-  await f.t.mutation(internal.aiGrants.touchLegacyConnection, { subject: "synthetic-owner", clientId: "synthetic-ai" });
-  while (!(await f.t.run(ctx => ctx.db.query("aiAccessOwners").withIndex("by_owner", q => q.eq("ownerUserId", f.owner)).unique()))?.bootstrapped) await f.t.mutation(internal.aiGrants.continueBootstrap, { ownerUserId: f.owner });
-  const result = await f.t.action(internal.mcpToolsImages.addImages, { caller: { subject: "synthetic-owner", claims: { client_id: "synthetic-ai" } }, householdId: f.householdId, moveId: f.moveId, operationId: "mixed", images: [{ base64: "YmFk", mimeType: "image/png" }, { base64: Buffer.from(png).toString("base64"), mimeType: "image/png" }] });
-  expect(result.results[0]).toMatchObject({ ok: false }); expect(result.results[1]).toMatchObject({ ok: true });
-  expect(result.isError).not.toBe(true);
 });
 
 it("move purge retains every photo, session and byte until confirmed storage removal", async () => {
@@ -484,14 +298,6 @@ it("batch hourly/in-flight checks occur before any reservation is applied", asyn
   expect((await f.summary()).usedBytes).toBe(0);
 });
 
-it("only refusal results bypass idempotency; a normal record with the same code remains cached", async () => {
-  const f = await fixture(); const key = await f.key();
-  const base = { householdId: f.householdId, apiKeyId: key.id, requestHash: "synthetic-request", status: 201 };
-  await f.t.mutation(internal.restApi.storeIdempotency, { ...base, idempotencyKey: "normal", response: { data: { code: "FILE_TOO_LARGE" } } });
-  await f.t.mutation(internal.restApi.storeIdempotency, { ...base, idempotencyKey: "refusal", response: { data: { results: [{ ok: false, code: "FILE_TOO_LARGE", error: "Synthetic file refusal" }] } } });
-  expect((await f.t.run(ctx => ctx.db.query("apiIdempotencyKeys").collect())).map(row => row.idempotencyKey)).toEqual(["normal"]);
-});
-
 it("unknown object sizes are reported per owner and prevent the backfill stamp", async () => {
   const f = await fixture(); const { key } = await f.upload();
   await f.t.run(ctx => ctx.db.patch(f.settings, { backfillCompletedAt: undefined }));
@@ -570,30 +376,6 @@ it("expiry skips a processing lease and still releases another owner's expired u
   const report = await f.t.mutation(internal.usageLimits.expireReservations, {});
   expect(report.processing).toBe(1);
   expect((await f.t.run(ctx => ctx.db.get(active.usageReservationId!)))?.status).toBe("reserved");
-});
-
-it("the real hosted MCP route preserves a refusal through the real REST mapper and keeps the same key usable", async () => {
-  const f = await fixture({ cap: 1 }); const credential = await f.key();
-  vi.stubEnv("CONVEX_HTTP_ACTIONS_URL", "https://synthetic-backend.invalid");
-  const { POST } = await import("../../src/app/api/mcp/route");
-  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
-    const url = new URL(String(input));
-    expect(url.hostname).toBe("synthetic-backend.invalid");
-    const headers = new Headers(init?.headers);
-    const response = await f.t.action(internal.restApiActions.handle, { method: (init?.method ?? "GET") as "GET" | "POST", path: url.pathname.replace(/^\/api\/v1\//, ""), query: Object.fromEntries(url.searchParams), authorization: headers.get("authorization") ?? undefined, idempotencyKey: headers.get("idempotency-key") ?? undefined, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    return Response.json(response.body, { status: response.status });
-  });
-  const call = async (name: string, args: unknown) => {
-    const response = await POST(new Request("https://synthetic-web.invalid/api/mcp", { method: "POST", headers: { authorization: `Bearer ${credential.raw}`, "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-11-25" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) }));
-    const text = await response.text(); return JSON.parse(text.startsWith("event:") || text.startsWith("data:") ? text.split("\n").filter(line => line.startsWith("data:")).at(-1)!.slice(5).trim() : text).result;
-  };
-  const refusal = await call("start_photo_upload", { moveId: f.moveId, mimeType: "image/png", sizeBytes: png.byteLength, operationId: "hosted-refusal" });
-  expect(refusal.isError).toBe(true); expect(refusal.structuredContent).toMatchObject({ code: "USAGE_LIMIT_REACHED", requested: png.byteLength });
-  expect(refusal.content[0].text).toBe(mcpLimitText(refusal.structuredContent));
-  expect(JSON.stringify(refusal)).not.toMatch(/INTERNAL_ERROR|Server Error/);
-  expect((await call("get_api_context", {})).isError).not.toBe(true);
-  const activity = await f.person.query(api.audit.listForHousehold, { householdId: f.householdId });
-  expect(activity.some(row => row.action === "upload.refused" && row.actorType === "agent")).toBe(true);
 });
 
 it("turning enforcement on through the real admin mutation refuses the next public upload", async () => {
@@ -724,27 +506,6 @@ it("export expiry schedules separate transactions, audits removal, and leaves a 
   expect((await f.t.run(ctx => ctx.db.query("auditLogs").collect())).some(event => event.action === "export.artifact_expired" && event.objectId === job.exportJobId)).toBe(true);
 });
 
-it.each(["application/json", "text/event-stream"])("the persisted gateway envelope preserves the OAuth native refusal as %s", async contentType => {
-  const f = await fixture({ cap: 1 });
-  await f.t.mutation(internal.aiGrants.touchLegacyConnection, { subject: "synthetic-owner", clientId: "synthetic-ai" });
-  while (!(await f.t.run(ctx => ctx.db.query("aiAccessOwners").withIndex("by_owner", q => q.eq("ownerUserId", f.owner)).unique()))?.bootstrapped) await f.t.mutation(internal.aiGrants.continueBootstrap, { ownerUserId: f.owner });
-  const { McpGateway } = await import("convex-mcp-gateway"), { components } = await import("../../convex/_generated/api"), { legacyUploadResponse } = await import("../../convex/lib/legacyUploadResponse");
-  const gateway = new McpGateway(components.mcpGateway);
-  const args = { householdId: f.householdId, moveId: f.moveId, operationId: "gateway-refusal", images: [{ base64: Buffer.from(png).toString("base64"), mimeType: "image/png" }] };
-  const caller = { subject: "synthetic-owner", claims: { client_id: "synthetic-ai" } };
-  // The external component's transport is stubbed. Its dispatch crosses our
-  // own hop through the real action and real refusal mapper above.
-  let componentQueries = 0;
-  const ctx = { runQuery: async () => ++componentQueries === 1 ? { identitySubject: caller.subject, expiresAt: Date.now() + 100000 } : { name: "add_images", kind: "action", identityArg: "caller" }, runMutation: async () => undefined, runAction: async () => ({ ok: true, data: await f.t.action(internal.mcpToolsImages.addImages, { ...args, caller }) }) };
-  const request = new Request("https://synthetic-web.invalid/mcp/legacy", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer synthetic-only", accept: "application/json, text/event-stream", "mcp-session-id": "synthetic-session", "mcp-protocol-version": "2025-06-18" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "add_images", arguments: args } }) });
-  const raw = await gateway.handleMcpRequest(ctx as never, request, { requireAuth: true, authorize: async () => ({ allowed: true }), resolveIdentity: async () => caller });
-  const envelope = await raw.json(); expect(envelope.result, JSON.stringify(envelope)).toBeDefined(); expect(envelope.result.isError).toBe(false); // Upstream package's exact successful-data envelope.
-  const body = contentType === "text/event-stream" ? `event: message\ndata: ${JSON.stringify(envelope)}\n\n` : JSON.stringify(envelope);
-  const response = await legacyUploadResponse(new Response(body, { headers: { "content-type": contentType } }));
-  const text = await response.text(); const native = JSON.parse(contentType === "text/event-stream" ? text.split("\n").find(line => line.startsWith("data:"))!.slice(5) : text).result;
-  expect(native.isError).toBe(true); expect(native.structuredContent.code).toBe("USAGE_LIMIT_REACHED"); expect(native.content[0].text).toBe(mcpLimitText(native.structuredContent));
-});
-
 it("a first upload or storage change during final verification blocks the marker with a restart instruction", async () => {
   const f = await fixture({ backfilled: false }); const runId = await f.t.mutation(internal.usageRecount.start, { dryRun: false });
   // Pause a real run at verification, then let a separately signed-in account
@@ -865,15 +626,6 @@ it("both persisted administrators and the existing Convex email list receive Pro
   expect(await f.summary()).toMatchObject({ plan: "pro" });
 });
 
-it("old batch calls remain supported off, and enforcement requires a caller operation id before bytes move", async () => {
-  const f = await fixture({ mode: "off" }); const key = await f.key(); const body = { moveId: f.moveId, images: [{ fileBase64: Buffer.from(png).toString("base64"), mimeType: "image/png" }] };
-  const call = () => f.t.action(internal.restApiActions.handle, { method: "POST", path: "uploads/batch", authorization: `Bearer ${key.raw}`, query: {}, body });
-  expect(await call()).toMatchObject({ status: 200, body: { data: { uploadedCount: 1 } } });
-  const count = storage.puts.length;
-  await f.admin.mutation(api.usageLimits.adminSetLimits, { limits: {}, enforcement: "on", reason: "Synthetic enabled" });
-  expect(await call()).toMatchObject({ status: 400, body: { error: { code: "OPERATION_ID_REQUIRED" } } }); expect(storage.puts).toHaveLength(count);
-});
-
 it("never-stored declared bytes return at expiry without deleting anything, and the same session can reserve its full size again", async () => {
   const f = await fixture({ cap: 20 }); const id = await f.person.mutation(internal.photos.createUploadSession, f.sessionArgs("never-stored", 20));
   await f.person.mutation(api.photos.cancelUploadSession, { householdId: f.householdId, moveId: f.moveId, uploadSessionId: id });
@@ -937,13 +689,6 @@ it("one owner's invalid counter rows are reported without preventing another own
   expect(await f.t.run(ctx => ctx.db.query("usageCounters").withIndex("by_owner", q => q.eq("ownerId", f.adminId)).unique())).toMatchObject({ ready: true });
 });
 
-it("AI file-cap transport text retains exact counts even when decimal formatting rounds both values alike", async () => {
-  const { checkFileSize } = await import("../../convex/lib/usageLimits/core");
-  const refusal = checkFileSize("image", 104857601, 104857600)!;
-  const result = toolErrorResult({ payload: { error: refusal } });
-  expect(result.structuredContent).toEqual(refusal); expect(result.content[0].text).toContain("104857601 bytes"); expect(result.content[0].text).toContain("104857600 bytes");
-});
-
 it("reservation expiry preserves its first timestamp beyond one page", async () => {
   const f = await fixture(), at = Date.now();
   const future = await f.t.run(async ctx => { for (let n = 0; n < 205; n++) await ctx.db.insert("uploadReservations", { ownerId: f.owner, key: `past-${n}`, bytes: 1, day: "synthetic", status: "reserved", expiresAt: at - 1 }); return ctx.db.insert("uploadReservations", { ownerId: f.owner, key: "future", bytes: 1, day: "synthetic", status: "reserved", expiresAt: at + 1000 }); });
@@ -971,13 +716,6 @@ it("photo/session cleanup pagination preserves the original cutoff", async () =>
   expect([...first.candidates, ...next.candidates].map(row => row.id)).toHaveLength(ids.length); expect(next.candidates.some(row => row.id === future)).toBe(false);
 });
 
-it("repeat attachment of the same stored photo changes no bytes", async () => {
-  const f = await fixture(); const { done } = await f.upload(); const itemId = await f.person.mutation(api.items.create, { householdId: f.householdId, moveId: f.moveId, name: "Synthetic replay target" });
-  await f.t.mutation(internal.aiGrants.touchLegacyConnection, { subject: "synthetic-owner", clientId: "synthetic-ai" }); while (!(await f.t.run(ctx => ctx.db.query("aiAccessOwners").withIndex("by_owner", q => q.eq("ownerUserId", f.owner)).unique()))?.bootstrapped) await f.t.mutation(internal.aiGrants.continueBootstrap, { ownerUserId: f.owner });
-  const args = { householdId: f.householdId, moveId: f.moveId, caller: { subject: "synthetic-owner", claims: { client_id: "synthetic-ai" } }, photoIds: [done.photoId as import("../../convex/_generated/dataModel").Id<"itemPhotos">], attachTo: { itemId } };
-  const before = (await f.summary()).usedBytes; await f.t.mutation(internal.mcpToolsImages.attachPhotos, args); await f.t.mutation(internal.mcpToolsImages.attachPhotos, args); expect((await f.summary()).usedBytes).toBe(before);
-});
-
 it("hard deletion waits for a completed photo's remaining PUT lease so a late PUT cannot recreate uncounted bytes", async () => {
   const f = await fixture(); const begin = await f.person.action(api.photos.initUpload, f.beginArgs("live-put-lease"));
   const key = decodeURIComponent(new URL(begin.uploadUrl).pathname.slice(1)); storage.objects.set(key, { bytes: png, mime: "image/png", version: "live-lease-version" });
@@ -1001,14 +739,6 @@ it("an unknown-length URL retry restores its existing declared hold without rese
   expect(await f.t.run(ctx => ctx.db.query("usageCounters").first())).toMatchObject({ storedBytes: 0, reservedBytes: 20, dayUploads: 1 });
 });
 
-it("a completed operation replays through REST before changed file caps or a remote fetch", async () => {
-  const f = await fixture(); const key = await f.key(); const args = { method: "POST" as const, path: "photos/upload", authorization: `Bearer ${key.raw}`, query: {}, body: { moveId: f.moveId, operationId: "operation-only", fileBase64: Buffer.from(png).toString("base64"), mimeType: "image/png" } };
-  const first = await f.t.action(internal.restApiActions.handle, args); expect(first.status).toBe(201); const count = storage.puts.length;
-  await f.t.run(ctx => ctx.db.patch(f.settings, { maxFileBytes: { image: 1 }, planStoredBytes: { free: 0, pro: 0 } }));
-  const replay = await f.t.action(internal.restApiActions.handle, { ...args, body: { moveId: f.moveId, operationId: "operation-only", sourceUrl: "https://synthetic.invalid/must-not-fetch" } });
-  expect(replay).toMatchObject({ status: 201, body: { data: { photoId: (first.body as { data: { photoId: string } }).data.photoId } } }); expect(storage.puts).toHaveLength(count);
-});
-
 it("reopening a closed upload also respects the in-flight slot budget without changing its retained bytes", async () => {
   const f = await fixture(); const first = await f.person.mutation(internal.photos.createUploadSession, f.sessionArgs("first-slot", 20));
   await f.person.mutation(api.photos.cancelUploadSession, { householdId: f.householdId, moveId: f.moveId, uploadSessionId: first });
@@ -1017,20 +747,6 @@ it("reopening a closed upload also respects the in-flight slot budget without ch
   const result = await f.person.mutation(internal.photos.tryCreateUploadSession, f.sessionArgs("first-slot", 20));
   expect(result.refusal).toMatchObject({ code: "USAGE_LIMIT_REACHED", limit: "maxUploadsInFlight", requested: 1 });
   expect((await f.t.run(ctx => ctx.db.get(first)))?.quarantinedBytes).toBe(20); expect((await f.summary()).usedBytes).toBe(40);
-});
-
-it("a source-URL refusal survives the real REST mapper and records one activity receipt", async () => {
-  const f = await fixture({ cap: 1 }); const key = await f.key();
-  const result = await f.t.action(internal.restApiActions.handle, { method: "POST", path: "photos/upload", authorization: `Bearer ${key.raw}`, idempotencyKey: "source-refused", query: {}, body: { moveId: f.moveId, sourceUrl: "https://synthetic.invalid/source.png" } });
-  expect(result).toMatchObject({ status: 413, body: { error: { code: "USAGE_LIMIT_REACHED", requested: png.byteLength, remaining: 1 } } }); expect(storage.puts).toEqual([]);
-  const activity = await f.person.query(api.audit.listForHousehold, { householdId: f.householdId }); expect(activity.filter(row => row.action === "upload.refused")).toHaveLength(1);
-  expect((await f.admin.query(api.usageLimits.adminOverview, {})).events.filter(row => row.source === "fetch")).toHaveLength(1);
-});
-
-it("an early URL batch count refusal reports uploads rather than byte counts", async () => {
-  const f = await fixture(); const key = await f.key(); await f.t.run(ctx => ctx.db.patch(f.settings, { uploadsPerHour: 1 }));
-  const result = await f.t.action(internal.restApiActions.handle, { method: "POST", path: "uploads/batch", authorization: `Bearer ${key.raw}`, idempotencyKey: "url-count", query: {}, body: { moveId: f.moveId, images: [{ sourceUrl: "https://synthetic.invalid/a.png" }, { sourceUrl: "https://synthetic.invalid/b.png" }] } });
-  expect(result).toMatchObject({ status: 413, body: { error: { code: "USAGE_LIMIT_REACHED", limit: "uploadsPerHour", unit: "uploads", used: 0, requested: 2, cap: 1, remaining: 1 } } }); expect(storage.puts).toEqual([]);
 });
 
 it("a post-backfill recount keeps a counted owner enforced if metadata temporarily fails", async () => {
@@ -1058,15 +774,6 @@ it("late cleanup receipts never rewrite a cleaned session's true failure", async
   const before = await f.t.run(ctx => ctx.db.get(sessionId));
   await f.admin.mutation(internal.photos.finishExpiredUploadSessionCleanup, { now: Date.now(), deleteObjects: true, plannedSessionCount: 1, skippedReferencedObjectCount: 0, results: [{ uploadSessionId: sessionId, attemptedObjectCount: 1, deletedObjectCount: 0, error: "Late synthetic error" }] });
   expect(await f.t.run(ctx => ctx.db.get(sessionId))).toEqual(before);
-});
-
-it("a failed original transfer reports failure, frees its slot and retries the same operation instead of caching the error", async () => {
-  const f = await fixture(); const key = await f.key();
-  const args = { method: "POST" as const, path: "photos/upload", authorization: `Bearer ${key.raw}`, idempotencyKey: "transfer-retry", query: {}, body: { moveId: f.moveId, fileBase64: Buffer.from(png).toString("base64"), mimeType: "image/png" } };
-  storage.failPut = true; const failed = await f.t.action(internal.restApiActions.handle, args); expect(failed).toMatchObject({ status: 400, body: { error: { code: "photo_upload_failed" } } });
-  expect(await f.t.run(ctx => ctx.db.query("photoUploadSessions").first())).toMatchObject({ status: "failed", failureCode: "UPLOAD_TRANSFER_FAILED" });
-  expect(await f.t.run(ctx => ctx.db.query("usageCounters").first())).toMatchObject({ inFlight: 0, reservedBytes: 0 });
-  storage.failPut = false; expect((await f.t.action(internal.restApiActions.handle, args)).status).toBe(201);
 });
 
 it("confirmed absence ends a pending generated copy's charge and clears its registered size once", async () => {
@@ -1137,14 +844,6 @@ it.each([1001, 100000])("R3 the purge door pages %i photos with platform transac
   expect(await f.t.run(ctx => ctx.db.query("photoUploadSessions").first())).toBeNull();
 }, 300000);
 
-it("R3 early URL batch refusal explicitly reports unknown total rather than a sized prefix", async () => {
-  const f = await fixture({ cap: png.byteLength + 1 }); const key = await f.key();
-  const result = await f.t.action(internal.restApiActions.handle, { method: "POST", path: "uploads/batch", authorization: `Bearer ${key.raw}`, idempotencyKey: "unknown-total", query: {}, body: { moveId: f.moveId, images: [1, 2, 3].map(i => ({ sourceUrl: `https://synthetic.invalid/${i}.png` })) } });
-  expect(result).toMatchObject({ status: 413, body: { error: { code: "USAGE_LIMIT_REACHED", requested: png.byteLength * 2, batchTotalUnknown: true, remaining: png.byteLength + 1, message: expect.stringContaining("full batch total is unknown") } } });
-  expect(toolErrorResult({ payload: result.body }).content[0].text).toContain("full batch total is unknown");
-  expect(storage.puts).toEqual([]); expect(await f.t.run(ctx => ctx.db.query("usageCounters").first())).toMatchObject({ reservedBytes: 0, inFlight: 0 });
-});
-
 it("R3 cleaned-operation target conflicts remain per item without hidden holds", async () => {
   const f = await fixture(); const id = await f.person.mutation(internal.photos.createUploadSession, { ...f.sessionArgs("cleaned"), room: "A" });
   await f.person.mutation(api.photos.cancelUploadSession, { householdId: f.householdId, moveId: f.moveId, uploadSessionId: id });
@@ -1156,31 +855,6 @@ it("R3 cleaned-operation target conflicts remain per item without hidden holds",
   await f.t.run(ctx => ctx.db.patch(f.settings, { planStoredBytes: { free: 0, pro: 0 } }));
   expect(await f.person.mutation(internal.photos.tryCreateUploadBatch, { files: [f.sessionArgs("refused-new")], requestBytes: 1 })).toHaveProperty("refusal");
   expect(await f.t.run(ctx => ctx.db.query("usageCounters").first())).toMatchObject({ reservedBytes: before.reservedBytes, inFlight: before.inFlight });
-});
-
-it.each([false, true])("R3 real batch validation respects continueOnError=%s", async continueOnError => {
-  const f = await fixture(); const key = await f.key();
-  const response = await f.t.action(internal.restApiActions.handle, { method: "POST", path: "uploads/batch", authorization: `Bearer ${key.raw}`, idempotencyKey: `stop-${continueOnError}`, query: {}, body: { moveId: f.moveId, continueOnError, images: [{ fileBase64: "YmFk", mimeType: "image/png" }, { fileBase64: Buffer.from(png).toString("base64"), mimeType: "image/png" }] } });
-  if (continueOnError) expect(response).toMatchObject({ status: 200, body: { data: { uploadedCount: 1, failedCount: 1 } } });
-  else { expect(response).toMatchObject({ status: 400, body: { partialResults: [{ index: 0, ok: false }] } }); expect(storage.puts).toEqual([]); }
-  expect(await f.t.run(ctx => ctx.db.query("usageCounters").first())).not.toMatchObject({ inFlight: 1 });
-});
-
-it("R3 application failure stops later writes and releases unused batch slots", async () => {
-  const f = await fixture(); const key = await f.key(); storage.failPut = true;
-  const response = await f.t.action(internal.restApiActions.handle, { method: "POST", path: "uploads/batch", authorization: `Bearer ${key.raw}`, idempotencyKey: "stop-put", query: {}, body: { moveId: f.moveId, continueOnError: false, images: [1, 2].map(() => ({ fileBase64: Buffer.from(png).toString("base64"), mimeType: "image/png" })) } });
-  expect(response).toMatchObject({ status: 400, body: { partialResults: [{ index: 0, ok: false }] } });
-  expect(await f.t.run(ctx => ctx.db.query("usageCounters").first())).toMatchObject({ inFlight: 0, reservedBytes: 0 }); expect(storage.puts).toEqual([]);
-});
-
-it("R3 the REST batch door exposes a cleaned target conflict per item and keeps only receipted reservations", async () => {
-  const f = await fixture(); const key = await f.key();
-  const id = await f.t.mutation(internal.photos.createUploadSession, { ...f.sessionArgs("rest-cleaned"), room: "A", apiActor: { apiKeyId: String(key.id), createdByUserId: f.owner } });
-  await f.t.mutation(internal.photos.markUploadSessionFailed, { householdId: f.householdId, moveId: f.moveId, uploadSessionId: id, apiActor: { apiKeyId: String(key.id), createdByUserId: f.owner } });
-  vi.setSystemTime(Date.now() + 25 * 3600000); await deleteSessionApproved(f, { sessionId: id, dryRun: false });
-  const response = await f.t.action(internal.restApiActions.handle, { method: "POST", path: "uploads/batch", authorization: `Bearer ${key.raw}`, idempotencyKey: "mixed-cleaned-rest", query: {}, body: { moveId: f.moveId, continueOnError: true, images: [{ fileBase64: Buffer.from(png).toString("base64"), mimeType: "image/png", room: "A", idempotencyKey: "rest-fresh" }, { fileBase64: Buffer.from(png).toString("base64"), mimeType: "image/png", room: "B", idempotencyKey: "rest-cleaned" }] } });
-  expect(response).toMatchObject({ status: 200, body: { data: { uploadedCount: 1, failedCount: 1, results: [{ index: 0, ok: true }, { index: 1, ok: false, code: "OPERATION_CONFLICT" }] } } });
-  expect(await f.t.run(ctx => ctx.db.query("usageCounters").first())).toMatchObject({ inFlight: 0, reservedBytes: 0 });
 });
 
 it("R4 main's purge erases 1,001 photos without scheduling and leaves the household intact", async () => {
@@ -1254,25 +928,6 @@ it("R4 an existing cleanup tick recovers a failed purge page from its persisted 
   expect(await f.t.run(ctx => ctx.db.query("storageDeletionJobs").first())).toBeNull(); expect(storage.objects.size).toBe(0); expect((await f.summary()).usedBytes).toBe(0);
 });
 
-it.each([false, true])("R4 URL target refusal releases unused fetch holds, continueOnError=%s", async continueOnError => {
-  const f = await fixture(); const key = await f.key(); const missingItem = await f.person.mutation(api.items.create, { householdId: f.householdId, moveId: f.moveId, name: "Synthetic gone" }); storage.onSourceRead = async url => { if (url.endsWith("second.png")) await f.t.run(ctx => ctx.db.delete(missingItem)); };
-  const response = await f.t.action(internal.restApiActions.handle, { method: "POST", path: "uploads/batch", authorization: `Bearer ${key.raw}`, idempotencyKey: `url-target-${continueOnError}`, query: {}, body: { moveId: f.moveId, continueOnError, images: [{ sourceUrl: "https://synthetic.invalid/first.png", itemId: missingItem }, { sourceUrl: "https://synthetic.invalid/second.png" }] } });
-  if (continueOnError) expect(response).toMatchObject({ status: 200, body: { data: { uploadedCount: 1, failedCount: 1 } } });
-  else { expect(response).toMatchObject({ status: 400, body: { partialResults: [{ index: 0, ok: false }] } }); expect(storage.puts).toEqual([]); }
-  expect(await f.t.run(ctx => ctx.db.query("usageCounters").first())).toMatchObject({ inFlight: 0, reservedBytes: 0 });
-  expect(await f.t.run(ctx => ctx.db.query("uploadReservations").withIndex("by_owner_status", q => q.eq("ownerId", f.owner).eq("status", "reserved")).collect())).toEqual([]);
-});
-
-it("R4 a refused URL retry does not release an earlier call's still-live fetch hold", async () => {
-  const f = await fixture(); const key = await f.key(); const itemId = await f.person.mutation(api.items.create, { householdId: f.householdId, moveId: f.moveId, name: "Synthetic gone" }); await f.t.run(ctx => ctx.db.delete(itemId));
-  const held = await f.t.mutation(internal.usageLimits.reserveFetch, { householdId: f.householdId, key: `${f.moveId}:${f.owner}:prior-held-upload`, bytes: png.byteLength, unknownLength: false });
-  expect(held.created).toBe(true);
-  const response = await f.t.action(internal.restApiActions.handle, { method: "POST", path: "uploads/batch", authorization: `Bearer ${key.raw}`, idempotencyKey: "prior-held-batch", query: {}, body: { moveId: f.moveId, continueOnError: false, images: [{ sourceUrl: "https://synthetic.invalid/held.png", itemId, idempotencyKey: "prior-held-upload" }] } });
-  expect(response).toMatchObject({ status: 400 });
-  expect(await f.t.run(ctx => ctx.db.get(held.reservationId!))).toMatchObject({ status: "reserved", bytes: png.byteLength });
-  expect(await f.t.run(ctx => ctx.db.query("usageCounters").first())).toMatchObject({ inFlight: 1, reservedBytes: png.byteLength }); expect(storage.puts).toEqual([]);
-});
-
 it("R4 copy recovery cannot return an erased job's charge twice after confirmed-absence recount", async () => {
   const f = await fixture(); const { done } = await f.upload(); const before = (await f.summary()).usedBytes;
   const photoId = done.photoId as import("../../convex/_generated/dataModel").Id<"itemPhotos">;
@@ -1286,14 +941,6 @@ it("R4 copy recovery cannot return an erased job's charge twice after confirmed-
   await f.t.mutation(internal.storageDeletion.recoveredGenerated, { id: intent._id, exists: false }); expect((await f.summary()).usedBytes).toBe(before);
 });
 
-it("R4 stop-on-error does not read a later URL after the first target refusal", async () => {
-  const f = await fixture(); const key = await f.key(); const itemId = await f.person.mutation(api.items.create, { householdId: f.householdId, moveId: f.moveId, name: "Synthetic gone" }); await f.t.run(ctx => ctx.db.delete(itemId));
-  const response = await f.t.action(internal.restApiActions.handle, { method: "POST", path: "uploads/batch", authorization: `Bearer ${key.raw}`, idempotencyKey: "stop-before-next-source", query: {}, body: { moveId: f.moveId, continueOnError: false, images: [{ sourceUrl: "https://synthetic.invalid/first.png", itemId }, { sourceUrl: "https://synthetic.invalid/second.png" }] } });
-  expect(response).toMatchObject({ status: 400, body: { partialResults: [{ index: 0, ok: false }] } });
-  expect(storage.sourceReads).toEqual(["https://synthetic.invalid/first.png"]); expect(storage.puts).toEqual([]);
-  expect(await f.t.run(ctx => ctx.db.query("usageCounters").first())).toMatchObject({ reservedBytes: 0, inFlight: 0 });
-});
-
 // This bulk test erases 1,001 sessions through real Convex-test DB/claim work.
 // Measured at 3.4s alone and up to 6.9s in a loaded suite; allow 15s here.
 it("R4 household session erasure does not schedule one recount per session", async () => {
@@ -1305,19 +952,6 @@ it("R4 household session erasure does not schedule one recount per session", asy
   expect(await f.t.run(ctx => ctx.db.query("sessionDeletionJobs").collect())).toHaveLength(1001);
   expect(await f.t.run(async ctx => (await ctx.db.system.query("_scheduled_functions").collect()).filter(row => row.name.includes("usageLimitsStorage:recomputeStep")))).toHaveLength(1);
 }, 15000);
-
-
-async function approveBucket(f: Awaited<ReturnType<typeof fixture>>) {
-  await f.t.mutation(internal.usageLimits.operatorSetDeletionModes, { bucket: true, reason: "Synthetic operator approval" });
-}
-async function deleteSessionApproved(f: Awaited<ReturnType<typeof fixture>>, args: { sessionId: import("../../convex/_generated/dataModel").Id<"photoUploadSessions">; dryRun?: boolean }) {
-  if (args.dryRun === false) await approveBucket(f);
-  return f.t.action(internal.storageDeletion.deleteSession, args);
-}
-async function physicalInventory(f: Awaited<ReturnType<typeof fixture>>) {
-  let cursor: string | null = null, bytes = 0, objects = 0;
-  for (;;) { const page: { bytes: number; objects: number; cursor: string; isDone: boolean } = await f.t.action(internal.usageLimitsStorage.dryRunPage, { ownerId: f.owner, cursor }); bytes += page.bytes; objects += page.objects; if (page.isDone) return { bytes, objects }; cursor = page.cursor; }
-}
 
 it("R5 recount counts a shared physical object once across live rows, cleanup jobs and pages", async () => {
   const f = await fixture({ cap: 1000000 }); const { done, key } = await f.upload();
@@ -1448,7 +1082,6 @@ it("R6 reset objects remain counted with deletion off; confirmed absence repairs
   await deletePhotoAndSettle(f, { photoId, dryRun: false }); expect((await f.summary()).usedBytes).toBe(0);
 });
 
-
 it.each(["absent-row", "absent-flags", "off", "on"] as const)("R6 recount repairs inflated shared/reset and unrelated stale charges with deletion %s", async mode => {
   const f = await fixture({ cap: 100 });
   const photoId = await f.t.run(async ctx => {
@@ -1500,16 +1133,6 @@ it.each([false, true])("R6 an interrupted person-requested purge completes with 
   expect((await f.summary()).usedBytes).toBe(before); expect(storage.objects.size).toBe(5); expect(storage.deletes).toEqual([]);
   expect((await f.t.run(ctx => ctx.db.query("usageLimitSettings").first()))?.storageDeletionEnabled).not.toBe(true);
 });
-
-
-async function purgeAuthorizationState(f: Awaited<ReturnType<typeof fixture>>) {
-  return f.t.run(async ctx => ({
-    move: await ctx.db.get(f.moveId),
-    jobs: await ctx.db.query("movePurges").collect(),
-    audit: await ctx.db.query("auditLogs").collect(),
-    scheduled: await ctx.db.system.query("_scheduled_functions").collect(),
-  }));
-}
 
 it.each(["oauth", "oauth-with-native-sid", "ai-access-token"] as const)("R7 refuses %s owner authorization with the existing person refusal and no writes", async kind => {
   const f = await fixture();

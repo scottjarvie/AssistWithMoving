@@ -101,8 +101,7 @@ export async function assertResourceAndZone(
 
 // Every container — box, tote, bin, crate, etc. — draws from ONE shared number
 // pool (B-###). A tote is just a box with a different containerType; it should
-// never get its own number sequence. (Historically totes got T-### — see the
-// renumberTotesIntoBoxPool backfill that merges old T-### codes into this pool.)
+// never get its own number sequence.
 async function generateBoxCode(ctx: MutationCtx, moveId: Id<"moves">) {
   const boxes = await ctx.db
     .query("boxes")
@@ -168,65 +167,6 @@ export const censusBoxCodes = internalQuery({
       tExamples,
       isDone: page.isDone,
       cursor: page.continueCursor,
-    };
-  },
-});
-
-// One-time backfill: merge legacy T-### tote codes into the shared B-### pool,
-// per move, so totes are numbered like every other box. Idempotent — a second
-// run finds no T-### codes. Pass a moveId to scope it; otherwise it renumbers
-// every move that still has T-### codes. Preserves containerType (the "this was a
-// tote" attribute survives — only the CODE changes). Returns the old->new map.
-export const renumberTotesIntoBoxPool = internalMutation({
-  args: { moveId: v.optional(v.id("moves")) },
-  handler: async (ctx, args) => {
-    const now = Date.now();
-    const isToteCode = (code: string) => /^T-\d+$/.test(code);
-    const toteNumber = (code: string) => Number(/^T-(\d+)$/.exec(code)![1]);
-
-    let moveIds: Id<"moves">[];
-    if (args.moveId) {
-      moveIds = [args.moveId];
-    } else {
-      const all = await ctx.db.query("boxes").collect();
-      const ids = new Set<string>();
-      for (const box of all) {
-        if (!box.archivedAt && isToteCode(box.code)) ids.add(String(box.moveId));
-      }
-      moveIds = [...ids] as Id<"moves">[];
-    }
-
-    const renamed: { boxId: string; from: string; to: string }[] = [];
-    for (const moveId of moveIds) {
-      const boxes = await ctx.db
-        .query("boxes")
-        .withIndex("by_move_code", (q) => q.eq("moveId", moveId))
-        .collect();
-      const taken = new Set(boxes.map((box) => box.code));
-      let maxB = 0;
-      for (const box of boxes) {
-        const match = /^B-(\d+)$/.exec(box.code);
-        if (match) maxB = Math.max(maxB, Number(match[1]));
-      }
-      // Renumber in original T-order so the relative ordering is stable.
-      const totes = boxes
-        .filter((box) => !box.archivedAt && isToteCode(box.code))
-        .sort((a, b) => toteNumber(a.code) - toteNumber(b.code));
-      for (const tote of totes) {
-        let next = "";
-        do {
-          next = `B-${String(++maxB).padStart(3, "0")}`;
-        } while (taken.has(next));
-        taken.add(next);
-        taken.delete(tote.code);
-        await ctx.db.patch(tote._id, { code: next, updatedAt: now });
-        renamed.push({ boxId: String(tote._id), from: tote.code, to: next });
-      }
-    }
-    return {
-      movesProcessed: moveIds.length,
-      renamedCount: renamed.length,
-      renamed,
     };
   },
 });

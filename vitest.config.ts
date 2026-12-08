@@ -26,10 +26,23 @@ function stripShebang(): Plugin {
 export default defineConfig({
   plugins: [stripShebang(), react()],
   test: {
-    environment: "jsdom",
+    environment: "node",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    include: ["tests/unit/**/*.test.{ts,tsx}"],
+    projects: [
+      {
+        extends: true,
+        test: { name: "node", include: ["tests/unit/**/*.test.ts"] },
+      },
+      {
+        extends: true,
+        test: {
+          name: "jsdom",
+          environment: "jsdom",
+          include: ["tests/unit/**/*.test.tsx"],
+        },
+      },
+    ],
   },
   resolve: {
     alias: {
