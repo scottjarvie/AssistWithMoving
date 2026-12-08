@@ -1778,6 +1778,8 @@ curl -X DELETE https://movingmanifest.com/api/v1/moves/MOVE_ID/share-links/SHARE
 
 ## MCP Server
 
+Canonical `moving_get_move_brief` without a move ID includes a compact `siteBrief` matching the public AI guides. Successful canonical tool calls include the full JSON in `content[0].text` and, by default, in `structuredContent`. Clients that only consume text can set `params._meta["movingmanifest.com/textOnly"] = true` on a single tool call to skip the duplicate structured copy.
+
 Hosted assistants reach Assist With Moving through **four deliberately separate
 doors — do not confuse their catalogs or credentials**: the canonical OAuth
 `/mcp`, the legacy persisted `/mcp/connect`, the API-key-only `/api/mcp`, and the
@@ -1801,9 +1803,8 @@ and retain only the labeled non-privileged test identity after cleanup.
   browser-sign-in clients.** Discovery:
   `/.well-known/oauth-protected-resource/mcp`.
 - **Legacy persisted OAuth compatibility:**
-  `https://movingmanifest.com/mcp/connect` — preserves the original 29-tool
-  Convex-gateway catalog for already-connected clients plus `reduce_connection`
-  (30 tools total). It is not an alias for
+  `https://movingmanifest.com/mcp/connect` — preserves 34 Convex-gateway tools for
+  already-connected clients, including `describe_connection` and `reduce_connection`. It is not an alias for
   the canonical grant-gated catalog; do not use it for new setup unless
   compatibility is specifically required.
 - **API-key door:** `https://movingmanifest.com/api/mcp` — accepts `mmk_` API

@@ -1,3 +1,4 @@
+import siteBrief from "../../shared/moving-site-brief.json";
 /**
  * The documentation gate for the canonical MCP tool catalog.
  *
@@ -308,4 +309,14 @@ describe("canonical MCP tool catalog cannot drift from documentation", () => {
       /\bUnknown\b/,
     );
   });
+});
+
+
+it("publishes the same compact site brief across discovery surfaces", () => {
+  expect(Buffer.byteLength(JSON.stringify({ siteBrief }))).toBeLessThan(1500);
+  for (const path of ["public/ai.txt", "public/llms.txt", "public/llms-full.txt"]) {
+    expect(read(path).split("\n\n")[1]).toBe(siteBrief);
+  }
+  expect(read("src/app/(marketing)/ai/page.tsx")).toContain("{siteBrief}");
+  expect(read("README.md")).toContain(`preserves ${read("convex/mcp.ts").match(/defineMcp(?:Action|Mutation|Query)\(\{/g)?.length} tools`);
 });

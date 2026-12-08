@@ -1,3 +1,4 @@
+import siteBrief from "../../../../shared/moving-site-brief.json";
 import { MovingExamples } from "@/components/landing/moving-examples";
 import connectionPolicy from "../../../../shared/ai-connection-policy.json";
 import Link from "next/link";
@@ -214,6 +215,7 @@ export default function AiAssistantPage() {
       }}
       visual={<AssistantVisual />}
     >
+      <p className="mx-auto max-w-5xl px-6 pt-6 leading-7">{siteBrief}</p>
       <p className="mx-auto max-w-5xl p-6 leading-7">{connectionPolicy.instructions}</p>
       <PublicBand>
         <div className="grid gap-6 lg:grid-cols-[0.85fr_1.15fr]">
