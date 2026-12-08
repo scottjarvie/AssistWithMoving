@@ -100,6 +100,8 @@ type Overview = {
   generatedAt: number;
   currentAdmin: SafeUser;
   totals: Record<string, number>;
+  /** Totals that hit a server scan cap and are lower bounds. */
+  cappedTotals?: string[];
   distributions: Record<string, CountMap>;
   recentAudit: SafeAudit[];
 };
@@ -109,6 +111,8 @@ type SearchResults = {
   users: SafeUser[];
   households: SafeHousehold[];
   moves: SafeMove[];
+  /** The substring scan stopped at its cap; older rows may also match. */
+  truncated?: boolean;
 };
 
 type MembershipSummary = {
@@ -137,6 +141,8 @@ type HouseholdDetail = {
   kind: "household";
   household: SafeHousehold;
   counts: Record<string, number>;
+  /** Counts that hit a server scan cap and are lower bounds. */
+  cappedCounts?: string[];
   distributions: Record<string, CountMap>;
   members: MembershipSummary[];
   moves: SafeMove[];
@@ -148,6 +154,8 @@ type MoveDetail = {
   move: SafeMove;
   household: SafeHousehold | null;
   counts: Record<string, number>;
+  /** Counts that hit a server scan cap and are lower bounds. */
+  cappedCounts?: string[];
   distributions: Record<string, CountMap>;
   recentAudit: SafeAudit[];
 };
@@ -299,10 +307,10 @@ export function AdminDashboard() {
     }
 
     return [
-      ["AI estimate", formatCents(overview.totals.aiEstimatedCents)],
-      ["Original photo metadata (site total; not allowance)", formatBytes(overview.totals.photoBytes)],
-      ["Temporary exports (excluded from allowance)", formatBytes(overview.totals.exportBytes)],
-      ["Admin users", overview.totals.adminUsers.toLocaleString()],
+      ["AI estimate", formatCents(overview.totals.aiEstimatedCents) + cappedMark(overview.cappedTotals, "aiEstimatedCents")],
+      ["Original photo metadata (site total; not allowance)", formatBytes(overview.totals.photoBytes) + cappedMark(overview.cappedTotals, "photoBytes")],
+      ["Temporary exports (excluded from allowance)", formatBytes(overview.totals.exportBytes) + cappedMark(overview.cappedTotals, "exportBytes")],
+      ["Admin users", overview.totals.adminUsers.toLocaleString() + cappedMark(overview.cappedTotals, "adminUsers")],
     ];
   }, [overview]);
   const adminToolsEnabled = flagEnabled(flags, "adminTools", true);
@@ -384,7 +392,10 @@ export function AdminDashboard() {
                 key={key}
                 icon={Icon}
                 label={label}
-                value={overview.totals[key]?.toLocaleString() ?? "0"}
+                value={
+                  (overview.totals[key]?.toLocaleString() ?? "0") +
+                  cappedMark(overview.cappedTotals, key)
+                }
               />
             ))}
           </div>
@@ -506,16 +517,27 @@ function SearchResultsPanel({
   const total =
     results.users.length + results.households.length + results.moves.length;
 
+  const truncatedNote = results.truncated ? (
+    <p className="text-xs text-muted-foreground">
+      Searched the most recent records only. Use an exact id or email to
+      reach older ones.
+    </p>
+  ) : null;
+
   if (!total) {
     return (
-      <p className="rounded-md border border-border p-3 text-sm text-muted-foreground">
-        No safe matches for &quot;{results.query}&quot;.
-      </p>
+      <div className="space-y-2">
+        <p className="rounded-md border border-border p-3 text-sm text-muted-foreground">
+          No safe matches for &quot;{results.query}&quot;.
+        </p>
+        {truncatedNote}
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
+      {truncatedNote}
       <ResultGroup
         title="Users"
         empty="No matching users"
@@ -682,7 +704,7 @@ function DetailPanel({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <MetricRow counts={detail.counts} />
+          <MetricRow counts={detail.counts} capped={detail.cappedCounts} />
           <DistributionBlock
             title="Membership roles"
             counts={detail.distributions.membershipsByRole}
@@ -705,7 +727,7 @@ function DetailPanel({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <MetricRow counts={detail.counts} />
+        <MetricRow counts={detail.counts} capped={detail.cappedCounts} />
         <DistributionBlock
           title="Item status"
           counts={detail.distributions.itemsByStatus}
@@ -740,7 +762,18 @@ function MetricTile({
   );
 }
 
-function MetricRow({ counts }: { counts: Record<string, number> }) {
+// "+" marks a count the server stopped reading at its scan cap (a lower bound).
+function cappedMark(capped: string[] | undefined, key: string) {
+  return capped?.includes(key) ? "+" : "";
+}
+
+function MetricRow({
+  counts,
+  capped,
+}: {
+  counts: Record<string, number>;
+  capped?: string[];
+}) {
   return (
     <div className="grid gap-2 md:grid-cols-3 xl:grid-cols-4">
       {Object.entries(counts).map(([key, value]) => (
@@ -752,6 +785,7 @@ function MetricRow({ counts }: { counts: Record<string, number> }) {
               : key.toLowerCase().includes("cents")
                 ? formatCents(value)
                 : value.toLocaleString()}
+            {cappedMark(capped, key)}
           </p>
         </div>
       ))}

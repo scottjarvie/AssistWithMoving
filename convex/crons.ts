@@ -35,6 +35,8 @@ crons.interval("expire temporary data exports", { hours: 1 }, internal.exportCle
 crons.interval("process retained photo deletions (dry run until enabled)", { minutes: 30 }, internal.storageDeletion.sweep, {});
 crons.interval("process abandoned sessions (dry run until enabled)", { minutes: 30 }, internal.storageDeletion.sweepSessions, {});
 
+crons.interval("delete expired API rate-limit windows", { hours: 1 }, internal.observability.cleanupExpiredRateLimitWindows, {});
+
 crons.weekly("read-only storage reconciliation", { dayOfWeek: "sunday", hourUTC: 4, minuteUTC: 0 }, internal.usageRecount.start, { dryRun: true });
 
 export default crons;

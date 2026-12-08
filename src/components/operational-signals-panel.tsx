@@ -82,6 +82,8 @@ type ObservabilityStatus = {
   signals: OperationalSignal[];
   reviewQueue: AbuseReviewCard[];
   metrics: Record<string, number>;
+  /** Metrics that hit a server scan cap and are lower bounds. */
+  cappedMetrics?: string[];
   distributions: Record<string, Record<string, number>>;
   healthChecks: Array<{
     key: string;
@@ -257,6 +259,7 @@ export function OperationalSignalsPanel() {
                   <p className="text-xs text-muted-foreground">{labelize(key)}</p>
                   <p className="mt-1 font-mono text-lg font-semibold">
                     {formatMetric(value, key)}
+                    {status.cappedMetrics?.includes(key) ? "+" : ""}
                   </p>
                 </div>
               ))}

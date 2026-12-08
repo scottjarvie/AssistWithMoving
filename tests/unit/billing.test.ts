@@ -13,6 +13,8 @@ import {
   usagePercent,
   type UsageSnapshot,
   usageSnapshotForHousehold,
+  usageSnapshotScanCaps,
+  usageSnapshotWithCoverageForHousehold,
 } from "../../convex/lib/billing";
 
 const emptyUsage: UsageSnapshot = {
@@ -104,6 +106,7 @@ describe("billing readiness helpers", () => {
     const query = vi.fn((table: string) => ({
       withIndex: vi.fn(() => ({
         collect: vi.fn().mockResolvedValue(recordsByTable[table] ?? []),
+        take: vi.fn(async (n: number) => (recordsByTable[table] ?? []).slice(0, n)),
       })),
     }));
     const ctx = { db: { query } } as unknown as QueryCtx;
@@ -115,5 +118,33 @@ describe("billing readiness helpers", () => {
     );
 
     expect(usage.activeApiKeys).toBe(1);
+  });
+
+  it("reports capped usage dimensions as lower bounds instead of reading unbounded", async () => {
+    const now = Date.now();
+    const photos = Array.from(
+      { length: usageSnapshotScanCaps.photos + 5 },
+      () => ({ sizeBytes: 10 }),
+    );
+    const take = vi.fn(async (n: number) => photos.slice(0, n));
+    const query = vi.fn((table: string) => ({
+      withIndex: vi.fn(() => ({
+        collect: vi.fn(() => {
+          throw new Error(`unbounded collect on ${table}`);
+        }),
+        take: table === "itemPhotos" ? take : vi.fn().mockResolvedValue([]),
+      })),
+    }));
+    const ctx = { db: { query } } as unknown as QueryCtx;
+
+    const result = await usageSnapshotWithCoverageForHousehold(
+      ctx,
+      "household_123" as Id<"households">,
+      now,
+    );
+
+    expect(result.usage.photoCount).toBe(usageSnapshotScanCaps.photos);
+    expect(result.truncatedDimensions).toEqual(["photoCount", "photoStorageBytes"]);
+    expect(take).toHaveBeenCalledWith(usageSnapshotScanCaps.photos + 1);
   });
 });

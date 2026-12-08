@@ -1,13 +1,27 @@
-import { mutation, type MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import {
+  internalMutation,
+  mutation,
+  type MutationCtx,
+} from "./_generated/server";
 import { requireAppAdmin, recordAdminAccess } from "./lib/admin";
 import { countBy, safeAuditSummary, sumBy } from "./lib/adminSummaries";
 import { countEffectivelyActiveApiKeys } from "./lib/apiKeys";
+import { takeBounded, truncatedKeys } from "./lib/boundedRead";
 import {
   buildAbuseReviewQueue,
   evaluateOperationalSignals,
   operationalHealth,
   type OperationalMetrics,
 } from "./lib/observability";
+
+export const observabilityScanCaps = {
+  recentRows: 3000,
+  activeRows: 2000,
+  usageOwners: 5000,
+} as const;
+
+const creationSkewMs = 60 * 60 * 1000;
 
 export const status = mutation({
   args: {},
@@ -23,13 +37,13 @@ export const status = mutation({
       aiAudits,
       photoAudits,
       systemAudits,
-      aiJobs,
-      exportJobs,
-      uploadSessions,
-      shareLinks,
-      apiKeys,
-      apiRateLimitWindows,
-      photos,
+      aiJobsScan,
+      exportJobsScan,
+      uploadSessionsScan,
+      shareLinksScan,
+      apiKeysScan,
+      apiRateLimitWindowsScan,
+      usageCountersScan,
     ] = await Promise.all([
       recentAuditsByCategory(ctx, "auth", 100),
       recentAuditsByCategory(ctx, "apiKey", 200),
@@ -38,14 +52,79 @@ export const status = mutation({
       recentAuditsByCategory(ctx, "ai", 200),
       recentAuditsByCategory(ctx, "photo", 200),
       recentAuditsByCategory(ctx, "system", 100),
-      ctx.db.query("aiJobs").collect(),
-      ctx.db.query("exportJobs").collect(),
-      ctx.db.query("photoUploadSessions").collect(),
-      ctx.db.query("shareLinks").collect(),
-      ctx.db.query("apiKeys").collect(),
-      ctx.db.query("apiRateLimitWindows").collect(),
-      ctx.db.query("itemPhotos").collect(),
+      // 24h job/session windows read only the last day through the built-in
+      // creation-time index (createdAt is stamped at insert; a small skew
+      // margin keeps borderline rows, and the JS filter below stays exact).
+      takeBounded(
+        ctx.db
+          .query("aiJobs")
+          .withIndex("by_creation_time", (q) =>
+            q.gte("_creationTime", dayStart - creationSkewMs),
+          )
+          .order("desc"),
+        observabilityScanCaps.recentRows,
+      ),
+      takeBounded(
+        ctx.db
+          .query("exportJobs")
+          .withIndex("by_creation_time", (q) =>
+            q.gte("_creationTime", dayStart - creationSkewMs),
+          )
+          .order("desc"),
+        observabilityScanCaps.recentRows,
+      ),
+      takeBounded(
+        ctx.db
+          .query("photoUploadSessions")
+          .withIndex("by_creation_time", (q) =>
+            q.gte("_creationTime", dayStart - creationSkewMs),
+          )
+          .order("desc"),
+        observabilityScanCaps.recentRows,
+      ),
+      // Only unexpired links can be active.
+      takeBounded(
+        ctx.db
+          .query("shareLinks")
+          .withIndex("by_expires", (q) => q.gt("expiresAt", now)),
+        observabilityScanCaps.activeRows,
+      ),
+      takeBounded(
+        ctx.db.query("apiKeys").order("desc"),
+        observabilityScanCaps.activeRows,
+      ),
+      // A window touched in the last 24h ends at or after dayStart.
+      takeBounded(
+        ctx.db
+          .query("apiRateLimitWindows")
+          .withIndex("by_expires", (q) => q.gte("windowEnd", dayStart)),
+        observabilityScanCaps.recentRows,
+      ),
+      // Stored bytes come from the per-owner usage counters (one row per
+      // owner) instead of summing every photo row.
+      takeBounded(
+        ctx.db.query("usageCounters"),
+        observabilityScanCaps.usageOwners,
+      ),
     ]);
+    const aiJobs = aiJobsScan.rows;
+    const exportJobs = exportJobsScan.rows;
+    const uploadSessions = uploadSessionsScan.rows;
+    const shareLinks = shareLinksScan.rows;
+    const apiKeys = apiKeysScan.rows;
+    const apiRateLimitWindows = apiRateLimitWindowsScan.rows;
+    // Metrics named here hit a scan cap and are lower bounds.
+    const cappedMetrics = truncatedKeys({
+      failedAiJobs24h: aiJobsScan,
+      aiEstimatedCents24h: aiJobsScan,
+      exportJobs24h: exportJobsScan,
+      uploadFailures24h: uploadSessionsScan,
+      activeShareLinks: shareLinksScan,
+      activeApiKeys: apiKeysScan,
+      apiRateLimitedWindows24h: apiRateLimitWindowsScan,
+      apiHighestWindowUsagePercent24h: apiRateLimitWindowsScan,
+      photoStorageBytes: usageCountersScan,
+    });
 
     const audits = [
       ...authAudits,
@@ -90,8 +169,8 @@ export const status = mutation({
         (session) => session.status === "failed"
       ).length,
       photoStorageBytes: sumBy(
-        photos.filter((photo) => !photo.archivedAt),
-        (photo) => photo.sizeBytes
+        usageCountersScan.rows,
+        (counter) => counter.storedBytes,
       ),
       activeApiKeys: countEffectivelyActiveApiKeys(apiKeys, now),
       apiRateLimitedWindows24h: recentApiRateLimitWindows.filter(
@@ -137,6 +216,8 @@ export const status = mutation({
       signals,
       reviewQueue,
       metrics,
+      isCapped: cappedMetrics.length > 0,
+      cappedMetrics,
       distributions: {
         auditByCategory24h: countBy(recentAudits, (entry) => entry.category),
         aiJobsByStatus24h: countBy(recentAiJobs, (job) => job.status),
@@ -177,6 +258,34 @@ export const status = mutation({
         .slice(0, 25)
         .map(safeAuditSummary),
     };
+  },
+});
+
+// REST requests delete a few expired rate-limit windows inline, but a key that
+// stops calling leaves its windows behind forever. This cron sweeps expired
+// windows in bounded batches (same expiry rule as the inline sweep) and
+// re-schedules itself while a full batch was found.
+export const rateLimitWindowCleanupBatchSize = 500;
+
+export const cleanupExpiredRateLimitWindows = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const expired = await ctx.db
+      .query("apiRateLimitWindows")
+      .withIndex("by_expires", (q) => q.lt("windowEnd", now))
+      .take(rateLimitWindowCleanupBatchSize);
+    for (const window of expired) {
+      await ctx.db.delete(window._id);
+    }
+    if (expired.length === rateLimitWindowCleanupBatchSize) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.observability.cleanupExpiredRateLimitWindows,
+        {},
+      );
+    }
+    return { deleted: expired.length };
   },
 });
 

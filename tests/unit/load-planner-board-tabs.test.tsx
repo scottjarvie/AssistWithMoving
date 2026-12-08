@@ -706,12 +706,13 @@ describe("LoadPlannerBoard task tabs", () => {
         "Scan truck and zone assignments with warnings and capacity visible.",
       ),
     ).toBeInTheDocument();
+    // Board, Assign and Loose items panels load in their own chunk on first open.
     expect(
-      screen.getByPlaceholderText(
+      await screen.findByPlaceholderText(
         "Search box codes, rooms, labels, or contents",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("BOX-001")).toBeInTheDocument();
+    expect(await screen.findByText("BOX-001")).toBeInTheDocument();
     expect(screen.queryByText("Bulk assignment")).not.toBeInTheDocument();
     expect(screen.queryByText("Loose item queue")).not.toBeInTheDocument();
 
@@ -721,7 +722,7 @@ describe("LoadPlannerBoard task tabs", () => {
         "Bulk-assign selected boxes after choosing them on the board.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("Bulk assignment")).toBeInTheDocument();
+    expect(await screen.findByText("Bulk assignment")).toBeInTheDocument();
     expect(
       screen.getByLabelText("Bulk assignment resource"),
     ).toBeInTheDocument();
@@ -735,7 +736,7 @@ describe("LoadPlannerBoard task tabs", () => {
         "Find active loose inventory that can move as-is or be packed into boxes later.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("Loose item queue")).toBeInTheDocument();
+    expect(await screen.findByText("Loose item queue")).toBeInTheDocument();
     expect(screen.getByText("Floor lamp")).toBeInTheDocument();
     expect(screen.getByText("first night")).toBeInTheDocument();
     expect(screen.queryByText("Bulk assignment")).not.toBeInTheDocument();
@@ -963,7 +964,7 @@ describe("LoadPlannerBoard task tabs", () => {
 
     await user.click(screen.getByRole("tab", { name: "Loose items: 47 items" }));
 
-    expect(screen.getByText(/Showing 12 of 47/)).toBeInTheDocument();
+    expect(await screen.findByText(/Showing 12 of 47/)).toBeInTheDocument();
     expect(screen.getByText("Loose item 12")).toBeInTheDocument();
     expect(screen.queryByText("Loose item 13")).not.toBeInTheDocument();
   });

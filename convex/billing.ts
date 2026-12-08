@@ -15,7 +15,7 @@ import {
   evaluateEntitlement,
   normalizeBillingTier,
   usageDimensions,
-  usageSnapshotForHousehold,
+  usageSnapshotWithCoverageForHousehold,
 } from "./lib/billing";
 import { requireHouseholdPermission } from "./lib/permissions";
 
@@ -25,9 +25,9 @@ export const statusForHousehold = query({
   },
   handler: async (ctx, args) => {
     await requireHouseholdPermission(ctx, args.householdId, "admin:read");
-    const [profile, usage, gatesEnabled] = await Promise.all([
+    const [profile, { usage, truncatedDimensions }, gatesEnabled] = await Promise.all([
       billingProfileForHousehold(ctx, args.householdId),
-      usageSnapshotForHousehold(ctx, args.householdId),
+      usageSnapshotWithCoverageForHousehold(ctx, args.householdId),
       billingGatesEnabled(ctx),
     ]);
     const tier = effectiveBillingTier(profile);
@@ -51,12 +51,17 @@ export const statusForHousehold = query({
       effectiveTier: tier,
       definition,
       usage,
+      // Dimensions whose usage hit a read cap and is a lower bound.
+      truncatedDimensions,
       gatesEnabled,
       providerDecision: billingProviderDecision,
       dimensions: usageDimensions.map((dimension) => ({
         dimension,
         used: dimension === "photoStorageBytes" ? (storage.ready ? storage.usedBytes : usage.photoStorageBytes) : usage[dimension],
         counting: dimension === "photoStorageBytes" && !storage.ready,
+        truncated:
+          truncatedDimensions.includes(dimension) &&
+          !(dimension === "photoStorageBytes" && storage.ready),
         limit: definition.limits[dimension],
         evaluation: evaluateEntitlement(usage, definition.limits, dimension, 0),
       })),

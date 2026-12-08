@@ -17,45 +17,108 @@ import {
   safeUserSummary,
   sumBy,
 } from "./lib/adminSummaries";
+import { takeBounded, truncatedKeys } from "./lib/boundedRead";
+
+// Whole-table scans are capped so the dashboard can never hit Convex's
+// per-transaction read limits. A capped table reports a lower bound and its
+// total keys are listed in `cappedTotals` so the UI shows "N+".
+export const adminOverviewScanCaps = {
+  users: 2000,
+  households: 2000,
+  moves: 2000,
+  items: 1000,
+  boxes: 1000,
+  itemPhotos: 1000,
+  photoUploadSessions: 1000,
+  exportJobs: 1000,
+  aiJobs: 1000,
+  apiKeys: 1000,
+  shareLinks: 1000,
+} as const;
+
+const overviewTotalsByScan: Record<keyof typeof adminOverviewScanCaps, string[]> = {
+  users: ["users", "activeUsers", "adminUsers"],
+  households: ["households", "activeHouseholds"],
+  moves: ["moves", "activeMoves"],
+  items: ["items"],
+  boxes: ["boxes"],
+  itemPhotos: ["photos", "photoBytes"],
+  photoUploadSessions: ["uploadSessions"],
+  exportJobs: ["exportJobs", "exportBytes"],
+  aiJobs: ["aiJobs", "aiEstimatedCents"],
+  apiKeys: ["activeApiKeys"],
+  shareLinks: ["activeShareLinks"],
+};
 
 export const overview = mutation({
   args: {},
   handler: async (ctx) => {
     const admin = await requireAppAdmin(ctx);
     const now = Date.now();
+    const caps = adminOverviewScanCaps;
     const [
-      users,
-      households,
-      moves,
-      items,
-      boxes,
-      photos,
-      uploadSessions,
-      exportJobs,
-      aiJobs,
-      apiKeys,
-      shareLinks,
+      usersScan,
+      householdsScan,
+      movesScan,
+      itemsScan,
+      boxesScan,
+      photosScan,
+      uploadSessionsScan,
+      exportJobsScan,
+      aiJobsScan,
+      apiKeysScan,
+      shareLinksScan,
       adminAudits,
       apiAudits,
       exportAudits,
       aiAudits,
     ] = await Promise.all([
-      ctx.db.query("users").collect(),
-      ctx.db.query("households").collect(),
-      ctx.db.query("moves").collect(),
-      ctx.db.query("items").collect(),
-      ctx.db.query("boxes").collect(),
-      ctx.db.query("itemPhotos").collect(),
-      ctx.db.query("photoUploadSessions").collect(),
-      ctx.db.query("exportJobs").collect(),
-      ctx.db.query("aiJobs").collect(),
-      ctx.db.query("apiKeys").collect(),
-      ctx.db.query("shareLinks").collect(),
+      takeBounded(ctx.db.query("users").order("desc"), caps.users),
+      takeBounded(ctx.db.query("households").order("desc"), caps.households),
+      takeBounded(ctx.db.query("moves").order("desc"), caps.moves),
+      takeBounded(ctx.db.query("items").order("desc"), caps.items),
+      takeBounded(ctx.db.query("boxes").order("desc"), caps.boxes),
+      takeBounded(ctx.db.query("itemPhotos").order("desc"), caps.itemPhotos),
+      takeBounded(
+        ctx.db.query("photoUploadSessions").order("desc"),
+        caps.photoUploadSessions,
+      ),
+      takeBounded(ctx.db.query("exportJobs").order("desc"), caps.exportJobs),
+      takeBounded(ctx.db.query("aiJobs").order("desc"), caps.aiJobs),
+      takeBounded(ctx.db.query("apiKeys").order("desc"), caps.apiKeys),
+      takeBounded(ctx.db.query("shareLinks").order("desc"), caps.shareLinks),
       recentAuditsByCategory(ctx, "admin", 10),
       recentAuditsByCategory(ctx, "apiKey", 8),
       recentAuditsByCategory(ctx, "export", 8),
       recentAuditsByCategory(ctx, "ai", 8),
     ]);
+    const users = usersScan.rows;
+    const households = householdsScan.rows;
+    const moves = movesScan.rows;
+    const items = itemsScan.rows;
+    const boxes = boxesScan.rows;
+    const photos = photosScan.rows;
+    const uploadSessions = uploadSessionsScan.rows;
+    const exportJobs = exportJobsScan.rows;
+    const aiJobs = aiJobsScan.rows;
+    const apiKeys = apiKeysScan.rows;
+    const shareLinks = shareLinksScan.rows;
+    const truncatedScans = truncatedKeys({
+      users: usersScan,
+      households: householdsScan,
+      moves: movesScan,
+      items: itemsScan,
+      boxes: boxesScan,
+      itemPhotos: photosScan,
+      photoUploadSessions: uploadSessionsScan,
+      exportJobs: exportJobsScan,
+      aiJobs: aiJobsScan,
+      apiKeys: apiKeysScan,
+      shareLinks: shareLinksScan,
+    }) as Array<keyof typeof adminOverviewScanCaps>;
+    const cappedTotals = truncatedScans.flatMap(
+      (scan) => overviewTotalsByScan[scan],
+    );
 
     const recentAudit = [...adminAudits, ...apiAudits, ...exportAudits, ...aiAudits]
       .sort((a, b) => b.createdAt - a.createdAt)
@@ -68,6 +131,7 @@ export const overview = mutation({
         households: households.length,
         moves: moves.length,
       },
+      isCapped: cappedTotals.length > 0,
     });
 
     return {
@@ -97,6 +161,10 @@ export const overview = mutation({
           (link) => link.status === "active" && link.expiresAt > now
         ).length,
       },
+      // Totals listed here hit a scan cap and are lower bounds (show "N+").
+      isCapped: cappedTotals.length > 0,
+      cappedTotals,
+      scanCaps: caps,
       distributions: {
         usersByStatus: countBy(users, (user) => user.status),
         usersByRole: countBy(users, (user) => user.appRole),
@@ -125,14 +193,25 @@ export const search = mutation({
     const limit = clampLimit(args.limit, 8, 20);
 
     if (query.length < 2) {
-      return { query, users: [], households: [], moves: [] };
+      return { query, users: [], households: [], moves: [], truncated: false };
     }
 
-    const [users, households, moves] = await Promise.all([
-      ctx.db.query("users").collect(),
-      ctx.db.query("households").collect(),
-      ctx.db.query("moves").collect(),
-    ]);
+    // Exact id / email hits are point reads and always found; the substring
+    // scan covers the most recent rows of each table up to a cap.
+    const [usersScan, householdsScan, movesScan, exactUsers, exactHouseholds, exactMoves] =
+      await Promise.all([
+        takeBounded(ctx.db.query("users").order("desc"), adminSearchScanCap),
+        takeBounded(ctx.db.query("households").order("desc"), adminSearchScanCap),
+        takeBounded(ctx.db.query("moves").order("desc"), adminSearchScanCap),
+        exactUserMatches(ctx, query),
+        exactDoc(ctx, "households", query),
+        exactDoc(ctx, "moves", query),
+      ]);
+    const users = uniqueById([...exactUsers, ...usersScan.rows]);
+    const households = uniqueById([...exactHouseholds, ...householdsScan.rows]);
+    const moves = uniqueById([...exactMoves, ...movesScan.rows]);
+    const searchTruncated =
+      usersScan.truncated || householdsScan.truncated || movesScan.truncated;
 
     const matchingUsers = users
       .filter((user) =>
@@ -180,6 +259,9 @@ export const search = mutation({
       users: matchingUsers,
       households: matchingHouseholds,
       moves: matchingMoves,
+      // True when the substring scan stopped at its cap: older rows may match
+      // too; search by exact id or email to reach them.
+      truncated: searchTruncated,
     };
   },
 });
@@ -201,11 +283,11 @@ export const getUser = mutation({
         ctx.db
           .query("households")
           .withIndex("by_owner", (q) => q.eq("ownerUserId", args.userId))
-          .collect(),
+          .take(adminDetailScanCaps.relatedRecords),
         ctx.db
           .query("moves")
           .withIndex("by_created_by", (q) => q.eq("createdByUserId", args.userId))
-          .collect(),
+          .take(adminDetailScanCaps.relatedRecords),
         ctx.db
           .query("auditLogs")
           .withIndex("by_shared_actor_time", (q) =>
@@ -269,66 +351,94 @@ export const getHousehold = mutation({
       return null;
     }
 
+    const caps = adminDetailScanCaps;
     const [
-      memberships,
-      moves,
-      items,
-      boxes,
-      photos,
-      exportJobs,
-      aiJobs,
-      apiKeys,
-      shareLinks,
+      membershipsScan,
+      movesScan,
+      itemsScan,
+      boxesScan,
+      photosScan,
+      exportJobsScan,
+      aiJobsScan,
+      apiKeysScan,
+      shareLinksScan,
       recentAudit,
     ] = await Promise.all([
-      ctx.db
+      takeBounded(
+        ctx.db
         .query("householdMemberships")
         .withIndex("by_household_status_role", (q) =>
           q.eq("householdId", args.householdId)
         )
-        .collect(),
-      ctx.db
+        ,
+        caps.memberships,
+      ),
+      takeBounded(
+        ctx.db
         .query("moves")
         .withIndex("by_household_status", (q) =>
           q.eq("householdId", args.householdId)
         )
-        .collect(),
-      ctx.db
+        ,
+        caps.moves,
+      ),
+      takeBounded(
+        ctx.db
         .query("items")
         .withIndex("by_household", (q) => q.eq("householdId", args.householdId))
-        .collect(),
-      ctx.db
+        ,
+        caps.items,
+      ),
+      takeBounded(
+        ctx.db
         .query("boxes")
         .withIndex("by_household", (q) => q.eq("householdId", args.householdId))
-        .collect(),
-      ctx.db
+        ,
+        caps.boxes,
+      ),
+      takeBounded(
+        ctx.db
         .query("itemPhotos")
         .withIndex("by_household", (q) => q.eq("householdId", args.householdId))
-        .collect(),
-      ctx.db
+        ,
+        caps.photos,
+      ),
+      takeBounded(
+        ctx.db
         .query("exportJobs")
         .withIndex("by_household_created", (q) =>
           q.eq("householdId", args.householdId)
         )
-        .collect(),
-      ctx.db
+        ,
+        caps.jobs,
+      ),
+      takeBounded(
+        ctx.db
         .query("aiJobs")
         .withIndex("by_household_created", (q) =>
           q.eq("householdId", args.householdId)
         )
-        .collect(),
-      ctx.db
+        ,
+        caps.jobs,
+      ),
+      takeBounded(
+        ctx.db
         .query("apiKeys")
         .withIndex("by_household_status", (q) =>
           q.eq("householdId", args.householdId)
         )
-        .collect(),
-      ctx.db
+        ,
+        caps.keysAndLinks,
+      ),
+      takeBounded(
+        ctx.db
         .query("shareLinks")
         .withIndex("by_household_status", (q) =>
           q.eq("householdId", args.householdId)
         )
-        .collect(),
+        ,
+        caps.keysAndLinks,
+      ),
       ctx.db
         .query("auditLogs")
         .withIndex("by_shared_household_time", (q) =>
@@ -337,6 +447,27 @@ export const getHousehold = mutation({
         .order("desc")
         .take(25),
     ]);
+
+    const memberships = membershipsScan.rows;
+    const moves = movesScan.rows;
+    const items = itemsScan.rows;
+    const boxes = boxesScan.rows;
+    const photos = photosScan.rows;
+    const exportJobs = exportJobsScan.rows;
+    const aiJobs = aiJobsScan.rows;
+    const apiKeys = apiKeysScan.rows;
+    const shareLinks = shareLinksScan.rows;
+    const cappedCounts = truncatedKeys({
+      memberships: membershipsScan,
+      moves: movesScan,
+      items: itemsScan,
+      boxes: boxesScan,
+      photos: photosScan,
+      exportJobs: exportJobsScan,
+      aiJobs: aiJobsScan,
+      activeApiKeys: apiKeysScan,
+      activeShareLinks: shareLinksScan,
+    });
 
     const memberSummaries = await Promise.all(
       memberships.map(async (membership) => {
@@ -391,6 +522,9 @@ export const getHousehold = mutation({
         movesByType: countBy(moves, (move) => move.type),
         aiJobsByStatus: countBy(aiJobs, (job) => job.status),
       },
+      // Counts named here hit a scan cap and are lower bounds (show "N+").
+      isCapped: cappedCounts.length > 0,
+      cappedCounts,
       members: memberSummaries,
       moves: moves.map(safeMoveSummary),
       recentAudit: recentAudit.map(safeAuditSummary),
@@ -410,62 +544,111 @@ export const getMove = mutation({
       return null;
     }
 
+    const caps = adminDetailScanCaps;
     const [
       household,
-      items,
-      boxes,
-      boxItems,
-      photos,
-      uploadSessions,
-      exportJobs,
-      aiJobs,
-      apiKeys,
-      shareLinks,
+      itemsScan,
+      boxesScan,
+      boxItemsScan,
+      photosScan,
+      uploadSessionsScan,
+      exportJobsScan,
+      aiJobsScan,
+      apiKeysScan,
+      shareLinksScan,
       recentAudit,
     ] = await Promise.all([
       ctx.db.get(move.householdId),
-      ctx.db
+      takeBounded(
+        ctx.db
         .query("items")
         .withIndex("by_move_status", (q) => q.eq("moveId", args.moveId))
-        .collect(),
-      ctx.db
+        ,
+        caps.items,
+      ),
+      takeBounded(
+        ctx.db
         .query("boxes")
         .withIndex("by_move_status", (q) => q.eq("moveId", args.moveId))
-        .collect(),
-      ctx.db
+        ,
+        caps.boxes,
+      ),
+      takeBounded(
+        ctx.db
         .query("boxItems")
         .withIndex("by_move", (q) => q.eq("moveId", args.moveId))
-        .collect(),
-      ctx.db
+        ,
+        caps.items,
+      ),
+      takeBounded(
+        ctx.db
         .query("itemPhotos")
         .withIndex("by_move_created", (q) => q.eq("moveId", args.moveId))
-        .collect(),
-      ctx.db
+        ,
+        caps.photos,
+      ),
+      takeBounded(
+        ctx.db
         .query("photoUploadSessions")
         .withIndex("by_move_status", (q) => q.eq("moveId", args.moveId))
-        .collect(),
-      ctx.db
+        ,
+        caps.jobs,
+      ),
+      takeBounded(
+        ctx.db
         .query("exportJobs")
         .withIndex("by_move_created", (q) => q.eq("moveId", args.moveId))
-        .collect(),
-      ctx.db
+        ,
+        caps.jobs,
+      ),
+      takeBounded(
+        ctx.db
         .query("aiJobs")
         .withIndex("by_move_created", (q) => q.eq("moveId", args.moveId))
-        .collect(),
-      ctx.db
+        ,
+        caps.jobs,
+      ),
+      takeBounded(
+        ctx.db
         .query("apiKeys")
         .withIndex("by_move_status", (q) => q.eq("moveId", args.moveId))
-        .collect(),
-      ctx.db
+        ,
+        caps.keysAndLinks,
+      ),
+      takeBounded(
+        ctx.db
         .query("shareLinks")
         .withIndex("by_move_status", (q) => q.eq("moveId", args.moveId))
-        .collect(),
+        ,
+        caps.keysAndLinks,
+      ),
       ctx.db
         .query("auditLogs")
         .withIndex("by_shared_move_time", (q) => q.eq("moveId", args.moveId).eq("projectionOnly", undefined))
         .order("desc")
         .take(25),
     ]);
+
+    const items = itemsScan.rows;
+    const boxes = boxesScan.rows;
+    const boxItems = boxItemsScan.rows;
+    const photos = photosScan.rows;
+    const uploadSessions = uploadSessionsScan.rows;
+    const exportJobs = exportJobsScan.rows;
+    const aiJobs = aiJobsScan.rows;
+    const apiKeys = apiKeysScan.rows;
+    const shareLinks = shareLinksScan.rows;
+    const cappedCounts = truncatedKeys({
+      items: itemsScan,
+      boxes: boxesScan,
+      assignments: boxItemsScan,
+      photos: photosScan,
+      uploadSessions: uploadSessionsScan,
+      exportJobs: exportJobsScan,
+      aiJobs: aiJobsScan,
+      activeApiKeys: apiKeysScan,
+      activeShareLinks: shareLinksScan,
+    });
 
     await recordAdminAccess(
       ctx,
@@ -502,10 +685,62 @@ export const getMove = mutation({
         exportsByStatus: countBy(exportJobs, (job) => job.status),
         aiJobsByStatus: countBy(aiJobs, (job) => job.status),
       },
+      // Counts named here hit a scan cap and are lower bounds (show "N+").
+      isCapped: cappedCounts.length > 0,
+      cappedCounts,
       recentAudit: recentAudit.map(safeAuditSummary),
     };
   },
 });
+
+const adminSearchScanCap = 3000;
+
+export const adminDetailScanCaps = {
+  relatedRecords: 500,
+  memberships: 500,
+  moves: 500,
+  items: 1500,
+  boxes: 1500,
+  photos: 1500,
+  jobs: 1000,
+  keysAndLinks: 500,
+} as const;
+
+function uniqueById<T extends { _id: string }>(rows: T[]) {
+  const seen = new Set<string>();
+  return rows.filter((row) => {
+    if (seen.has(row._id)) return false;
+    seen.add(row._id);
+    return true;
+  });
+}
+
+async function exactDoc<TableName extends "households" | "moves">(
+  ctx: MutationCtx,
+  table: TableName,
+  query: string,
+): Promise<Doc<TableName>[]> {
+  const id = ctx.db.normalizeId(table, query);
+  if (!id) return [];
+  const doc = await ctx.db.get(id);
+  return doc ? [doc as Doc<TableName>] : [];
+}
+
+async function exactUserMatches(ctx: MutationCtx, query: string) {
+  const [byId, byEmail] = await Promise.all([
+    (async () => {
+      const id = ctx.db.normalizeId("users", query);
+      return id ? await ctx.db.get(id) : null;
+    })(),
+    query.includes("@")
+      ? ctx.db
+          .query("users")
+          .withIndex("by_email", (q) => q.eq("email", query.toLowerCase()))
+          .take(5)
+      : Promise.resolve([] as Doc<"users">[]),
+  ]);
+  return [...(byId ? [byId] : []), ...byEmail];
+}
 
 async function recentAuditsByCategory(
   ctx: MutationCtx,

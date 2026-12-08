@@ -9,6 +9,7 @@ import {
   type MutationCtx,
 } from "./_generated/server";
 import { recordAuditEvent } from "./lib/audit";
+import { takeBounded, truncatedKeys } from "./lib/boundedRead";
 import {
   requiresOverrideReason,
   validateAssignment,
@@ -606,11 +607,7 @@ export const listForMove = query({
       "inventory:read",
     );
 
-    const items = await ctx.db
-      .query("items")
-      .withIndex("by_move_updated", (q) => q.eq("moveId", args.moveId))
-      .order("desc")
-      .collect();
+    const items = await readMoveItemsForList(ctx, args);
 
     return filterItemRecords(items, args).map((item) =>
       redactItemForVisibility(item, policy.visibility),
@@ -746,43 +743,129 @@ function buildItemsWithSignals({
   }));
 }
 
-async function fetchMoveSignalData(
-  ctx: Parameters<typeof requireMovePermission>[0],
-  moveId: Id<"moves">,
+// Per-move read caps for the inventory list paths. A move far larger than any
+// real household stays readable (newest rows first) instead of tripping
+// Convex's per-transaction document/byte limits and failing the whole page.
+export const moveListReadCaps = {
+  items: 5000,
+  boxItems: 5000,
+  boxes: 2000,
+  photos: 4000,
+  planning: 500,
+} as const;
+
+type ItemReadCtx = Parameters<typeof requireMovePermission>[0];
+
+// Reads the move's items for a list, narrowing through the most selective
+// single-field index when a filter is set. Rows always come back newest
+// updated first, matching the by_move_updated desc order.
+async function readMoveItemsForList(
+  ctx: ItemReadCtx,
+  args: { moveId: Id<"moves"> } & ItemListFilterArgs,
 ) {
+  const cap = moveListReadCaps.items;
+  const moveId = args.moveId;
+  let rows: Doc<"items">[];
+  if (args.status) {
+    const status = args.status;
+    rows = await ctx.db
+      .query("items")
+      .withIndex("by_move_status", (q) => q.eq("moveId", moveId).eq("status", status))
+      .take(cap);
+  } else if (args.disposition) {
+    const disposition = args.disposition;
+    rows = await ctx.db
+      .query("items")
+      .withIndex("by_move_disposition", (q) =>
+        q.eq("moveId", moveId).eq("disposition", disposition),
+      )
+      .take(cap);
+  } else if (args.room) {
+    const room = args.room;
+    rows = await ctx.db
+      .query("items")
+      .withIndex("by_move_room", (q) => q.eq("moveId", moveId).eq("room", room))
+      .take(cap);
+  } else if (args.category) {
+    const category = args.category;
+    rows = await ctx.db
+      .query("items")
+      .withIndex("by_move_category", (q) => q.eq("moveId", moveId).eq("category", category))
+      .take(cap);
+  } else {
+    return await ctx.db
+      .query("items")
+      .withIndex("by_move_updated", (q) => q.eq("moveId", moveId))
+      .order("desc")
+      .take(cap);
+  }
+  return rows.sort(
+    (first, second) =>
+      second.updatedAt - first.updatedAt ||
+      second._creationTime - first._creationTime,
+  );
+}
+
+async function fetchMoveSignalData(ctx: ItemReadCtx, moveId: Id<"moves">) {
+  const caps = moveListReadCaps;
   const [items, boxItems, boxes, photos, resources, zones, people] =
     await Promise.all([
-      ctx.db
-        .query("items")
-        .withIndex("by_move_updated", (q) => q.eq("moveId", moveId))
-        .order("desc")
-        .collect(),
-      ctx.db
-        .query("boxItems")
-        .withIndex("by_move", (q) => q.eq("moveId", moveId))
-        .collect(),
-      ctx.db
-        .query("boxes")
-        .withIndex("by_move_updated", (q) => q.eq("moveId", moveId))
-        .collect(),
-      ctx.db
-        .query("itemPhotos")
-        .withIndex("by_move_created", (q) => q.eq("moveId", moveId))
-        .collect(),
-      ctx.db
-        .query("transportResources")
-        .withIndex("by_move_sort", (q) => q.eq("moveId", moveId))
-        .collect(),
-      ctx.db
-        .query("transportZones")
-        .withIndex("by_move_sort", (q) => q.eq("moveId", moveId))
-        .collect(),
-      ctx.db
-        .query("movePeople")
-        .withIndex("by_move_sort", (q) => q.eq("moveId", moveId))
-        .collect(),
+      takeBounded(
+        ctx.db
+          .query("items")
+          .withIndex("by_move_updated", (q) => q.eq("moveId", moveId))
+          .order("desc"),
+        caps.items,
+      ),
+      takeBounded(
+        ctx.db
+          .query("boxItems")
+          .withIndex("by_move", (q) => q.eq("moveId", moveId)),
+        caps.boxItems,
+      ),
+      takeBounded(
+        ctx.db
+          .query("boxes")
+          .withIndex("by_move_updated", (q) => q.eq("moveId", moveId)),
+        caps.boxes,
+      ),
+      takeBounded(
+        ctx.db
+          .query("itemPhotos")
+          .withIndex("by_move_created", (q) => q.eq("moveId", moveId))
+          .order("desc"),
+        caps.photos,
+      ),
+      takeBounded(
+        ctx.db
+          .query("transportResources")
+          .withIndex("by_move_sort", (q) => q.eq("moveId", moveId)),
+        caps.planning,
+      ),
+      takeBounded(
+        ctx.db
+          .query("transportZones")
+          .withIndex("by_move_sort", (q) => q.eq("moveId", moveId)),
+        caps.planning,
+      ),
+      takeBounded(
+        ctx.db
+          .query("movePeople")
+          .withIndex("by_move_sort", (q) => q.eq("moveId", moveId)),
+        caps.planning,
+      ),
     ]);
-  return { items, boxItems, boxes, photos, resources, zones, people };
+  return {
+    items: items.rows,
+    boxItems: boxItems.rows,
+    boxes: boxes.rows,
+    photos: photos.rows,
+    resources: resources.rows,
+    zones: zones.rows,
+    people: people.rows,
+    // Names of reads that hit their cap (the list or its signals are partial).
+    truncated: truncatedKeys({ items, boxItems, boxes, photos, resources, zones, people }),
+  };
 }
 
 // Disposition facet grouping for the inventory chip counts.
@@ -876,27 +959,59 @@ export const facetedListForMove = query({
       visibility: policy.visibility,
     });
 
-    return { items, facets };
+    return {
+      items,
+      facets,
+      // Set only when a read hit its cap: the list and facet counts are partial.
+      ...(data.truncated.length > 0 ? { truncated: data.truncated } : {}),
+    };
   },
 });
 
-export async function generateItemCode(ctx: MutationCtx, moveId: Id<"moves">) {
-  const items = await ctx.db
+async function itemCodeTaken(ctx: MutationCtx, moveId: Id<"moves">, sequence: number) {
+  const code = formatItemCode(sequence);
+  const existing = await ctx.db
     .query("items")
-    .withIndex("by_move_code", (q) => q.eq("moveId", moveId))
-    .collect();
-  const existing = new Set(
-    items
-      .map((item) => item.code)
-      .filter((code): code is string => Boolean(code)),
-  );
-  for (let index = items.length + 1; index < items.length + 2000; index += 1) {
-    const code = formatItemCode(index);
-    if (!existing.has(code)) {
-      return code;
-    }
+    .withIndex("by_move_code", (q) => q.eq("moveId", moveId).eq("code", code))
+    .first();
+  return existing !== null;
+}
+
+// Finds an unused item-NNNN code with a handful of indexed point reads instead
+// of reading every item in the move. Starts after the highest generated code
+// it can see, then gallops/bisects to a verified-free sequence number.
+export async function generateItemCode(ctx: MutationCtx, moveId: Id<"moves">) {
+  const recentCodes = await ctx.db
+    .query("items")
+    .withIndex("by_move_code", (q) =>
+      q.eq("moveId", moveId).gte("code", "item-").lt("code", "item."),
+    )
+    .order("desc")
+    .take(25);
+  let taken = 0;
+  for (const item of recentCodes) {
+    const match = /^item-(\d+)$/.exec(item.code ?? "");
+    if (match) taken = Math.max(taken, Number(match[1]));
   }
-  throw new Error("Could not generate a unique item code.");
+
+  // Gallop: lo is known taken (or 0), hi is the first probe found free.
+  let lo = taken;
+  let step = 1;
+  let hi = lo + step;
+  let probes = 0;
+  while (await itemCodeTaken(ctx, moveId, hi)) {
+    if (++probes > 64) throw new Error("Could not generate a unique item code.");
+    lo = hi;
+    step *= 2;
+    hi = lo + step;
+  }
+  // Bisect toward the lowest free code above lo; hi always stays verified free.
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (await itemCodeTaken(ctx, moveId, mid)) lo = mid;
+    else hi = mid;
+  }
+  return formatItemCode(hi);
 }
 
 export const create = mutation({

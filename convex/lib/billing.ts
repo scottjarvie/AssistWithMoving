@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { countEffectivelyActiveApiKeys } from "./apiKeys";
+import { takeBounded, truncatedKeys } from "./boundedRead";
 import { applyFlagOverrides, featureEnvironment } from "./featureFlags";
 
 export const billingTiers = ["free", "launch", "plus", "pro", "unlimited"] as const;
@@ -218,60 +219,110 @@ export async function assertHouseholdEntitlement(
   }
 }
 
+// Per-dimension scan caps. Every capped dimension is a lower bound, which is
+// safe for gating: a lower bound already over the limit still refuses, and the
+// largest finite tier limits are far above what one household reaches today.
+export const usageSnapshotScanCaps = {
+  moves: 1000,
+  photos: 4000,
+  aiJobs: 2000,
+  exportJobs: 2000,
+  auditLogs: 4000,
+  apiKeys: 500,
+  shareLinks: 1000,
+} as const;
+
+export type UsageSnapshotCoverage = {
+  usage: UsageSnapshot;
+  /** Dimensions whose value hit a scan cap and is a lower bound. */
+  truncatedDimensions: UsageDimension[];
+};
+
 export async function usageSnapshotForHousehold(
   ctx: QueryCtx | MutationCtx,
   householdId: Id<"households">,
   now = Date.now()
 ): Promise<UsageSnapshot> {
-  const monthStart = now - 30 * 24 * 60 * 60 * 1000;
-  const [
-    moves,
-    photos,
-    aiJobs,
-    exportJobs,
-    apiAudits,
-    apiKeys,
-    shareLinks,
-  ] = await Promise.all([
-    ctx.db
-      .query("moves")
-      .withIndex("by_household_status", (q) => q.eq("householdId", householdId))
-      .collect(),
-    ctx.db
-      .query("itemPhotos")
-      .withIndex("by_household", (q) => q.eq("householdId", householdId))
-      .collect(),
-    ctx.db
-      .query("aiJobs")
-      .withIndex("by_household_created", (q) =>
-        q.eq("householdId", householdId).gte("createdAt", monthStart)
-      )
-      .collect(),
-    ctx.db
-      .query("exportJobs")
-      .withIndex("by_household_created", (q) =>
-        q.eq("householdId", householdId).gte("createdAt", monthStart)
-      )
-      .collect(),
-    ctx.db
-      .query("auditLogs")
-      .withIndex("by_shared_household_time", (q) =>
-        q.eq("householdId", householdId).eq("projectionOnly", undefined).gte("createdAt", monthStart)
-      )
-      .collect(),
-    ctx.db
-      .query("apiKeys")
-      .withIndex("by_household_status", (q) => q.eq("householdId", householdId))
-      .collect(),
-    ctx.db
-      .query("shareLinks")
-      .withIndex("by_household_status", (q) =>
-        q.eq("householdId", householdId)
-      )
-      .collect(),
-  ]);
+  return (await usageSnapshotWithCoverageForHousehold(ctx, householdId, now))
+    .usage;
+}
 
-  return {
+export async function usageSnapshotWithCoverageForHousehold(
+  ctx: QueryCtx | MutationCtx,
+  householdId: Id<"households">,
+  now = Date.now()
+): Promise<UsageSnapshotCoverage> {
+  const monthStart = now - 30 * 24 * 60 * 60 * 1000;
+  const caps = usageSnapshotScanCaps;
+  const [
+    movesScan,
+    photosScan,
+    aiJobsScan,
+    exportJobsScan,
+    apiAuditsScan,
+    apiKeysScan,
+    shareLinksScan,
+  ] = await Promise.all([
+    takeBounded(
+      ctx.db
+        .query("moves")
+        .withIndex("by_household_status", (q) => q.eq("householdId", householdId)),
+      caps.moves,
+    ),
+    takeBounded(
+      ctx.db
+        .query("itemPhotos")
+        .withIndex("by_household", (q) => q.eq("householdId", householdId)),
+      caps.photos,
+    ),
+    takeBounded(
+      ctx.db
+        .query("aiJobs")
+        .withIndex("by_household_created", (q) =>
+          q.eq("householdId", householdId).gte("createdAt", monthStart)
+        ),
+      caps.aiJobs,
+    ),
+    takeBounded(
+      ctx.db
+        .query("exportJobs")
+        .withIndex("by_household_created", (q) =>
+          q.eq("householdId", householdId).gte("createdAt", monthStart)
+        ),
+      caps.exportJobs,
+    ),
+    takeBounded(
+      ctx.db
+        .query("auditLogs")
+        .withIndex("by_shared_household_time", (q) =>
+          q.eq("householdId", householdId).eq("projectionOnly", undefined).gte("createdAt", monthStart)
+        ),
+      caps.auditLogs,
+    ),
+    takeBounded(
+      ctx.db
+        .query("apiKeys")
+        .withIndex("by_household_status", (q) => q.eq("householdId", householdId)),
+      caps.apiKeys,
+    ),
+    takeBounded(
+      ctx.db
+        .query("shareLinks")
+        .withIndex("by_household_status", (q) =>
+          q.eq("householdId", householdId)
+        ),
+      caps.shareLinks,
+    ),
+  ]);
+  const moves = movesScan.rows;
+  const photos = photosScan.rows;
+  const aiJobs = aiJobsScan.rows;
+  const exportJobs = exportJobsScan.rows;
+  const apiAudits = apiAuditsScan.rows;
+  const apiKeys = apiKeysScan.rows;
+  const shareLinks = shareLinksScan.rows;
+
+  const usage: UsageSnapshot = {
     activeMoves: moves.filter((move) => move.status !== "archived").length,
     photoCount: photos.filter((photo) => !photo.archivedAt).length,
     photoStorageBytes: photos.reduce((total, photo) => total + photo.sizeBytes, 0),
@@ -288,4 +339,16 @@ export async function usageSnapshotForHousehold(
       (link) => link.status === "active" && link.expiresAt > now
     ).length,
   };
+  const truncatedDimensions = truncatedKeys({
+    activeMoves: movesScan,
+    photoCount: photosScan,
+    photoStorageBytes: photosScan,
+    aiJobsMonthly: aiJobsScan,
+    aiEstimatedCentsMonthly: aiJobsScan,
+    exportJobsMonthly: exportJobsScan,
+    apiCallsMonthly: apiAuditsScan,
+    activeApiKeys: apiKeysScan,
+    activeShareLinks: shareLinksScan,
+  }) as UsageDimension[];
+  return { usage, truncatedDimensions };
 }

@@ -1,3 +1,4 @@
+import { AppProviders } from "@/components/app-providers";
 import { AppShell } from "@/components/app-shell";
 import { MediaUploadProvider } from "@/components/media-upload-provider";
 import { MoveWorkspaceProvider } from "@/components/move-workspace-context";
@@ -16,19 +17,23 @@ export default function ProductLayout({
 }>) {
   if (!hasPublicConvexUrl()) {
     return (
-      <AppShell workspaceEnabled={false}>
-        <ProductBackendUnavailable />
-      </AppShell>
+      <AppProviders>
+        <AppShell workspaceEnabled={false}>
+          <ProductBackendUnavailable />
+        </AppShell>
+      </AppProviders>
     );
   }
 
   return (
-    <MoveWorkspaceProvider>
-      {/* Background photo uploads live here, above the AppShell and both capture
-          Sheets, so jobs survive a Sheet closing and any in-app navigation. */}
-      <MediaUploadProvider>
-        <AppShell>{children}</AppShell>
-      </MediaUploadProvider>
-    </MoveWorkspaceProvider>
+    <AppProviders>
+      <MoveWorkspaceProvider>
+        {/* Background photo uploads live here, above the AppShell and both capture
+            Sheets, so jobs survive a Sheet closing and any in-app navigation. */}
+        <MediaUploadProvider>
+          <AppShell>{children}</AppShell>
+        </MediaUploadProvider>
+      </MoveWorkspaceProvider>
+    </AppProviders>
   );
 }
