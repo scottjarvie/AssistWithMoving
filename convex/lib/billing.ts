@@ -3,7 +3,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { countEffectivelyActiveApiKeys } from "./apiKeys";
-import { createReadBudget, takeBounded, truncatedKeys } from "./boundedRead";
+import { createReadBudget, estimateDocumentBytes, takeBounded, truncatedKeys } from "./boundedRead";
 import { applyFlagOverrides, featureEnvironment } from "./featureFlags";
 
 export const billingTiers = ["free", "launch", "plus", "pro", "unlimited"] as const;
@@ -216,133 +216,157 @@ export async function assertHouseholdEntitlement(
   }
 }
 
-// Enforcement reads only the one dimension being checked and decides exactly:
-//  - count dimensions read only rows that count (e.g. unarchived photos, via a
-//    query filter) and stop at the first row past the limit, so an archived
-//    backlog never blocks and a household under its limit is never refused;
-//  - sum and effective-status dimensions read that dimension's scoped rows.
-// The read is never larger than the unbounded snapshot the check used before,
-// and it stops as soon as the answer is known.
+// Enforcement reads only the one dimension being checked, through its index
+// range, counting matching rows in JS (a query `.filter` would still charge
+// every scanned row toward Convex's limits). It stops as soon as the answer is
+// known: at the first row that puts usage over the limit (refuse), or at the
+// end of the range (exact allow). Scanned rows and bytes are capped safely
+// below Convex's 32k-document / 16 MiB transaction limits; a household too
+// large to decide within them (e.g. a Pro household past ~30k photos) is
+// allowed and reported `exact: false` rather than crashing the write or
+// refusing it below its quota. Exact enforcement past that size needs a
+// denormalized counter (a schema change).
+export const entitlementScanCeiling = {
+  documents: 30_000,
+  bytes: 14 * 1024 * 1024,
+} as const;
 
-/** Rows that count toward a count dimension, stopping after `stopAfter` of them. */
-async function countedRows(
-  ctx: QueryCtx | MutationCtx,
-  householdId: Id<"households">,
-  dimension: Exclude<UsageDimension, "photoStorageBytes" | "aiEstimatedCentsMonthly" | "activeApiKeys">,
-  monthStart: number,
-  now: number,
-  stopAfter: number,
-): Promise<number> {
-  switch (dimension) {
-    case "activeMoves":
-      return (
-        await ctx.db
-          .query("moves")
-          .withIndex("by_household_status", (q) => q.eq("householdId", householdId))
-          .filter((q) => q.neq(q.field("status"), "archived"))
-          .take(stopAfter)
-      ).length;
-    case "photoCount":
-      return (
-        await ctx.db
-          .query("itemPhotos")
-          .withIndex("by_household", (q) => q.eq("householdId", householdId))
-          .filter((q) => q.eq(q.field("archivedAt"), undefined))
-          .take(stopAfter)
-      ).length;
-    case "aiJobsMonthly":
-      return (
-        await ctx.db
-          .query("aiJobs")
-          .withIndex("by_household_created", (q) =>
-            q.eq("householdId", householdId).gte("createdAt", monthStart),
-          )
-          .take(stopAfter)
-      ).length;
-    case "exportJobsMonthly":
-      return (
-        await ctx.db
-          .query("exportJobs")
-          .withIndex("by_household_created", (q) =>
-            q.eq("householdId", householdId).gte("createdAt", monthStart),
-          )
-          .take(stopAfter)
-      ).length;
-    case "apiCallsMonthly":
-      return (
-        await ctx.db
-          .query("auditLogs")
-          .withIndex("by_shared_household_time", (q) =>
-            q
-              .eq("householdId", householdId)
-              .eq("projectionOnly", undefined)
-              .gte("createdAt", monthStart),
-          )
-          .filter((q) => q.eq(q.field("category"), "apiKey"))
-          .take(stopAfter)
-      ).length;
-    case "activeShareLinks":
-      return (
-        await ctx.db
-          .query("shareLinks")
-          .withIndex("by_household_status", (q) =>
-            q.eq("householdId", householdId).eq("status", "active"),
-          )
-          .filter((q) => q.gt(q.field("expiresAt"), now))
-          .take(stopAfter)
-      ).length;
-  }
-}
+type EntitlementScan = {
+  rows: AsyncIterable<Record<string, unknown>>;
+  /** How much one scanned row adds to usage (0 when it does not count). */
+  value: (row: Record<string, unknown>) => number;
+};
 
-async function exactDimensionUsage(
+function entitlementScan(
   ctx: QueryCtx | MutationCtx,
   householdId: Id<"households">,
   dimension: UsageDimension,
   monthStart: number,
   now: number,
-  stopAfter: number,
-) {
+): EntitlementScan {
+  const rows = <T>(query: AsyncIterable<T>) =>
+    query as unknown as AsyncIterable<Record<string, unknown>>;
   switch (dimension) {
-    case "photoStorageBytes": {
-      let total = 0;
-      for await (const photo of ctx.db
-        .query("itemPhotos")
-        .withIndex("by_household", (q) => q.eq("householdId", householdId))) {
-        total += photo.sizeBytes;
-        if (total >= stopAfter) break;
-      }
-      return total;
-    }
-    case "aiEstimatedCentsMonthly": {
-      let total = 0;
-      for await (const job of ctx.db
-        .query("aiJobs")
-        .withIndex("by_household_created", (q) =>
-          q.eq("householdId", householdId).gte("createdAt", monthStart),
-        )) {
-        total += job.cost?.estimatedCents ?? 0;
-        if (total >= stopAfter) break;
-      }
-      return total;
-    }
-    case "activeApiKeys": {
-      // Stored-active keys only; expiry and pause are applied exactly in JS.
-      const keys = await ctx.db
-        .query("apiKeys")
-        .withIndex("by_household_status", (q) =>
-          q.eq("householdId", householdId).eq("status", "active"),
-        )
-        .collect();
-      return countEffectivelyActiveApiKeys(keys, now);
-    }
-    default:
-      return await countedRows(ctx, householdId, dimension, monthStart, now, stopAfter);
+    case "activeMoves":
+      return {
+        rows: rows(
+          ctx.db
+            .query("moves")
+            .withIndex("by_household_status", (q) => q.eq("householdId", householdId)),
+        ),
+        value: (move) => (move.status !== "archived" ? 1 : 0),
+      };
+    case "photoCount":
+      return {
+        rows: rows(
+          ctx.db
+            .query("itemPhotos")
+            .withIndex("by_household", (q) => q.eq("householdId", householdId)),
+        ),
+        value: (photo) => (photo.archivedAt === undefined ? 1 : 0),
+      };
+    case "photoStorageBytes":
+      return {
+        rows: rows(
+          ctx.db
+            .query("itemPhotos")
+            .withIndex("by_household", (q) => q.eq("householdId", householdId)),
+        ),
+        value: (photo) => Number(photo.sizeBytes ?? 0),
+      };
+    case "aiJobsMonthly":
+    case "aiEstimatedCentsMonthly":
+      return {
+        rows: rows(
+          ctx.db
+            .query("aiJobs")
+            .withIndex("by_household_created", (q) =>
+              q.eq("householdId", householdId).gte("createdAt", monthStart),
+            ),
+        ),
+        value:
+          dimension === "aiJobsMonthly"
+            ? () => 1
+            : (job) => (job.cost as { estimatedCents?: number } | undefined)?.estimatedCents ?? 0,
+      };
+    case "exportJobsMonthly":
+      return {
+        rows: rows(
+          ctx.db
+            .query("exportJobs")
+            .withIndex("by_household_created", (q) =>
+              q.eq("householdId", householdId).gte("createdAt", monthStart),
+            ),
+        ),
+        value: () => 1,
+      };
+    case "apiCallsMonthly":
+      return {
+        rows: rows(
+          ctx.db
+            .query("auditLogs")
+            .withIndex("by_shared_household_time", (q) =>
+              q
+                .eq("householdId", householdId)
+                .eq("projectionOnly", undefined)
+                .gte("createdAt", monthStart),
+            ),
+        ),
+        value: (entry) => (entry.category === "apiKey" ? 1 : 0),
+      };
+    case "activeApiKeys":
+      return {
+        rows: rows(
+          ctx.db
+            .query("apiKeys")
+            .withIndex("by_household_status", (q) =>
+              q.eq("householdId", householdId).eq("status", "active"),
+            ),
+        ),
+        value: (key) =>
+          countEffectivelyActiveApiKeys(
+            [key as unknown as Parameters<typeof countEffectivelyActiveApiKeys>[0][number]],
+            now,
+          ),
+      };
+    case "activeShareLinks":
+      return {
+        rows: rows(
+          ctx.db
+            .query("shareLinks")
+            .withIndex("by_household_status", (q) =>
+              q.eq("householdId", householdId).eq("status", "active"),
+            ),
+        ),
+        value: (link) => (Number(link.expiresAt) > now ? 1 : 0),
+      };
   }
 }
 
+/** Sums a dimension until it reaches `refuseAt`, the range ends, or a ceiling is hit. */
+export async function scanEntitlementUsage(
+  scan: EntitlementScan,
+  refuseAt: number,
+  ceiling: { documents: number; bytes: number } = entitlementScanCeiling,
+) {
+  let used = 0;
+  let documents = 0;
+  let bytes = 0;
+  for await (const row of scan.rows) {
+    documents += 1;
+    bytes += estimateDocumentBytes(row);
+    used += scan.value(row);
+    if (used >= refuseAt) return { used, decided: true };
+    if (documents >= ceiling.documents || bytes >= ceiling.bytes) {
+      return { used, decided: false };
+    }
+  }
+  return { used, decided: true };
+}
+
 /**
- * Decides one entitlement exactly from that dimension's own rows: refuses only
- * when usage plus the increment is over the limit.
+ * Decides one entitlement from that dimension's own rows. Refuses only when
+ * usage plus the increment is over the limit; never refuses below quota.
  */
 export async function checkHouseholdEntitlementUsage(
   ctx: QueryCtx | MutationCtx,
@@ -358,26 +382,29 @@ export async function checkHouseholdEntitlementUsage(
   if (!Number.isFinite(args.limit)) {
     return { allowed: true, used: 0, exact: true, reason: undefined as string | undefined };
   }
-  const monthStart = now - 30 * 24 * 60 * 60 * 1000;
   // Usage at or above this already refuses, so reading further cannot change
   // the answer.
   const refuseAt = Math.max(0, Math.floor(args.limit - args.increment) + 1);
-  const used =
-    refuseAt === 0
-      ? 0
-      : await exactDimensionUsage(
-          ctx,
-          args.householdId,
-          args.dimension,
-          monthStart,
-          now,
-          refuseAt,
-        );
-  const allowed = used + args.increment <= args.limit;
+  if (refuseAt === 0) {
+    return {
+      allowed: false,
+      used: 0,
+      exact: true,
+      reason: `This household has reached the ${args.dimension} limit for its current tier.`,
+    };
+  }
+  const monthStart = now - 30 * 24 * 60 * 60 * 1000;
+  const result = await scanEntitlementUsage(
+    entitlementScan(ctx, args.householdId, args.dimension, monthStart, now),
+    refuseAt,
+  );
+  const allowed = result.used + args.increment <= args.limit;
   return {
     allowed,
-    used,
-    exact: true,
+    used: result.used,
+    // false: the household is too large to count here; allowed rather than
+    // refused below quota (see entitlementScanCeiling).
+    exact: result.decided,
     reason: allowed
       ? undefined
       : `This household has reached the ${args.dimension} limit for its current tier.`,

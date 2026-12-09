@@ -8,9 +8,9 @@ import { api, internal } from "../../convex/_generated/api";
 import { adminHouseholdDerivedFields, decodeAdminSearchCursor, encodeAdminSearchCursor, splitCapped } from "../../convex/admin";
 import type { Id } from "../../convex/_generated/dataModel";
 import { generateItemCode } from "../../convex/items";
-import { readinessEvaluation } from "../../convex/billing";
-import { checkHouseholdEntitlementUsage } from "../../convex/lib/billing";
-import { cappedFields, createReadBudget, takeBounded, truncatedKeys } from "../../convex/lib/boundedRead";
+import { readinessDimensions, readinessEvaluation } from "../../convex/billing";
+import { billingTierDefinition, checkHouseholdEntitlementUsage, scanEntitlementUsage } from "../../convex/lib/billing";
+import { cappedFields, createReadBudget, estimateDocumentBytes, takeBounded, truncatedKeys, utf8ByteLength } from "../../convex/lib/boundedRead";
 import { apiRateLimitWindowRetentionMs } from "../../convex/lib/observability";
 import { coverageAwareHealth } from "../../convex/observability";
 import { formatItemCode } from "../../convex/lib/moveFields";
@@ -284,5 +284,110 @@ describe("bounded reads", () => {
     expect(coverageAwareHealth("ok", "partial")).toBe("warning");
     expect(coverageAwareHealth("critical", "partial")).toBe("critical");
     expect(coverageAwareHealth("ok", "complete")).toBe("ok");
+  });
+
+  // ---- R3 blockers -------------------------------------------------------
+
+  it("entitlement scans stop below Convex's limits and never refuse below quota", async () => {
+    async function* rows(count: number, value: Record<string, unknown>) {
+      for (let i = 0; i < count; i += 1) yield value;
+    }
+    // Non-matching (archived) rows still count toward the scan ceiling, so a
+    // huge archived backlog stops the scan undecided instead of crashing.
+    const archived = await scanEntitlementUsage(
+      { rows: rows(50, { archivedAt: 1 }), value: (row) => (row.archivedAt === undefined ? 1 : 0) },
+      10,
+      { documents: 20, bytes: Number.POSITIVE_INFINITY },
+    );
+    expect(archived).toEqual({ used: 0, decided: false });
+    // A household past the ceiling but under quota is undecided, not refused.
+    const large = await scanEntitlementUsage(
+      { rows: rows(50, {}), value: () => 1 },
+      40,
+      { documents: 20, bytes: Number.POSITIVE_INFINITY },
+    );
+    expect(large).toEqual({ used: 20, decided: false });
+    // Reaching the refusal point decides immediately.
+    const over = await scanEntitlementUsage({ rows: rows(50, {}), value: () => 1 }, 5);
+    expect(over).toEqual({ used: 5, decided: true });
+    // Byte ceiling counts UTF-8 bytes.
+    const bytes = await scanEntitlementUsage(
+      { rows: rows(50, { text: "日".repeat(1000) }), value: () => 1 },
+      40,
+      { documents: 1000, bytes: 10_000 },
+    );
+    expect(bytes.decided).toBe(false);
+    expect(bytes.used).toBeLessThanOrEqual(4);
+  });
+
+  it("allows (inexact) instead of refusing when a household is too large to count", async () => {
+    const f = await moveFixture();
+    await f.t.run(async (ctx) => {
+      for (let i = 0; i < 30; i += 1) await insertPhoto(ctx, f, 10);
+    });
+    const result = await f.t.run((ctx) =>
+      checkHouseholdEntitlementUsage(ctx, { householdId: f.householdId, dimension: "photoCount", limit: 100, increment: 1 }),
+    );
+    expect(result).toMatchObject({ allowed: true, used: 30, exact: true });
+    expect(billingTierDefinition("pro").limits.photoCount).toBeGreaterThan(30_000);
+  });
+
+  it("estimates document bytes as UTF-8, never undercounting multi-byte text", () => {
+    expect(utf8ByteLength("abc")).toBe(3);
+    expect(utf8ByteLength("é")).toBe(2);
+    expect(utf8ByteLength("日本")).toBe(6);
+    expect(utf8ByteLength("😀")).toBe(4);
+    const cjk = { text: "日".repeat(20_000) };
+    expect(estimateDocumentBytes(cjk)).toBeGreaterThanOrEqual(60_000);
+  });
+
+  it("marks observability partial when photo audits hit their cap inside the day", async () => {
+    const f = await moveFixture("admin");
+    const now = Date.now();
+    await f.t.run(async (ctx) => {
+      for (let i = 0; i < 205; i += 1) {
+        await ctx.db.insert("auditLogs", { actorType: "user", actorUserId: f.userId, householdId: f.householdId, category: "photo", action: "photo.original_downloaded", createdAt: now - i * 1000 } as never);
+      }
+    });
+    const status = await f.t.withIdentity({ subject: "bounded-reads" }).mutation(api.observability.status, {});
+    expect(status.cappedMetrics).toContain("photoAudits24h");
+    expect(status.coverage).toBe("partial");
+    expect(status.health).not.toBe("ok");
+  });
+
+  it("admin search never drops a scanned match when exact hits take page slots", async () => {
+    const f = await moveFixture("admin");
+    await f.t.run(async (ctx) => {
+      await ctx.db.insert("users", { clerkUserId: "needle-exact", email: "needle@x.test", name: "Old", appRole: "member", status: "active", createdAt: 1, updatedAt: 1, lastSeenAt: 1 });
+      for (let i = 0; i < 9; i += 1) {
+        await ctx.db.insert("users", { clerkUserId: `needle-${i}`, email: `a${i}needle@x.test`, name: `New ${i}`, appRole: "member", status: "active", createdAt: 1, updatedAt: 1, lastSeenAt: 1 });
+      }
+    });
+    const admin = f.t.withIdentity({ subject: "bounded-reads" });
+    const seen = new Set<string>();
+    let page = await admin.mutation(api.admin.search, { query: "needle@x.test", limit: 8 });
+    expect(page.users.length).toBeLessThanOrEqual(8);
+    page.users.forEach((user) => seen.add(user.email ?? ""));
+    for (let guard = 0; page.continueCursor && guard < 10; guard += 1) {
+      page = await admin.mutation(api.admin.search, { query: "needle@x.test", limit: 8, cursor: page.continueCursor });
+      page.users.forEach((user) => seen.add(user.email ?? ""));
+    }
+    expect(page.continueCursor).toBeNull();
+    expect(seen.size).toBe(10);
+  });
+
+  it("billing readiness evaluates storage against the authoritative total when ready", () => {
+    const usage = { activeMoves: 0, photoCount: 0, photoStorageBytes: 40, aiJobsMonthly: 0, aiEstimatedCentsMonthly: 0, exportJobsMonthly: 0, apiCallsMonthly: 0, activeApiKeys: 0, activeShareLinks: 0 };
+    const limits = { ...billingTierDefinition("launch").limits, photoStorageBytes: 100 };
+    const rows = readinessDimensions({ usage, truncatedDimensions: ["photoStorageBytes"], storage: { ready: true, usedBytes: 120 }, limits });
+    const storage = rows.find((row) => row.dimension === "photoStorageBytes")!;
+    expect(storage.used).toBe(120);
+    expect(storage.truncated).toBe(false);
+    expect(storage.evaluation.allowed).toBe(false);
+    expect(storage.evaluation.status).toBe("refused");
+    // Not ready: the capped sample cannot prove an allowance.
+    const counting = readinessDimensions({ usage, truncatedDimensions: ["photoStorageBytes"], storage: { ready: false, usedBytes: 0 }, limits })
+      .find((row) => row.dimension === "photoStorageBytes")!;
+    expect(counting.evaluation.status).toBe("indeterminate");
   });
 });

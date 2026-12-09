@@ -16,6 +16,9 @@ import {
   normalizeBillingTier,
   usageDimensions,
   usageSnapshotWithCoverageForHousehold,
+  type EntitlementLimits,
+  type UsageDimension,
+  type UsageSnapshot,
 } from "./lib/billing";
 import { requireHouseholdPermission } from "./lib/permissions";
 
@@ -55,25 +58,49 @@ export const statusForHousehold = query({
       truncatedDimensions,
       gatesEnabled,
       providerDecision: billingProviderDecision,
-      dimensions: usageDimensions.map((dimension) => ({
-        dimension,
-        used: dimension === "photoStorageBytes" ? (storage.ready ? storage.usedBytes : usage.photoStorageBytes) : usage[dimension],
-        counting: dimension === "photoStorageBytes" && !storage.ready,
-        truncated:
-          truncatedDimensions.includes(dimension) &&
-          !(dimension === "photoStorageBytes" && storage.ready),
-        limit: definition.limits[dimension],
-        evaluation: readinessEvaluation(
-          evaluateEntitlement(usage, definition.limits, dimension, 0),
-          truncatedDimensions.includes(dimension) &&
-            !(dimension === "photoStorageBytes" && storage.ready),
-        ),
-      })),
+      dimensions: readinessDimensions({
+        usage,
+        truncatedDimensions,
+        storage,
+        limits: definition.limits,
+      }),
       upgradeMessage:
         "Usage limits are configured. Payment collection remains inactive until pricing and provider setup are approved.",
     };
   },
 });
+
+/**
+ * Per-dimension readiness rows. When the storage counter is ready its
+ * authoritative total replaces the capped photo sample for BOTH the displayed
+ * value and the allowance, so an over-cap total can never read as allowed.
+ */
+export function readinessDimensions(args: {
+  usage: UsageSnapshot;
+  truncatedDimensions: UsageDimension[];
+  storage: { ready: boolean; usedBytes: number };
+  limits: EntitlementLimits;
+}) {
+  const { storage, limits, truncatedDimensions } = args;
+  const usage: UsageSnapshot = storage.ready
+    ? { ...args.usage, photoStorageBytes: storage.usedBytes }
+    : args.usage;
+  return usageDimensions.map((dimension) => {
+    const authoritative = dimension === "photoStorageBytes" && storage.ready;
+    const truncated = truncatedDimensions.includes(dimension) && !authoritative;
+    return {
+      dimension,
+      used: usage[dimension],
+      counting: dimension === "photoStorageBytes" && !storage.ready,
+      truncated,
+      limit: limits[dimension],
+      evaluation: readinessEvaluation(
+        evaluateEntitlement(usage, limits, dimension, 0),
+        truncated,
+      ),
+    };
+  });
+}
 
 /**
  * A capped usage sample is a lower bound: it can prove a refusal (already over

@@ -7,7 +7,13 @@ import {
 import { requireAppAdmin, recordAdminAccess } from "./lib/admin";
 import { countBy, safeAuditSummary, sumBy } from "./lib/adminSummaries";
 import { countEffectivelyActiveApiKeys } from "./lib/apiKeys";
-import { createReadBudget, takeBounded, truncatedKeys } from "./lib/boundedRead";
+import {
+  cappedFields,
+  createReadBudget,
+  takeBounded,
+  truncatedKeys,
+  type ReadBudget,
+} from "./lib/boundedRead";
 import {
   apiRateLimitWindowDeleteBefore,
   buildAbuseReviewQueue,
@@ -34,13 +40,13 @@ export const status = mutation({
     const now = Date.now();
     const dayStart = now - 24 * 60 * 60 * 1000;
     const [
-      authAudits,
-      apiAudits,
-      shareAudits,
-      exportAudits,
-      aiAudits,
-      photoAudits,
-      systemAudits,
+      authAuditsScan,
+      apiAuditsScan,
+      shareAuditsScan,
+      exportAuditsScan,
+      aiAuditsScan,
+      photoAuditsScan,
+      systemAuditsScan,
       aiJobsScan,
       exportJobsScan,
       uploadSessionsScan,
@@ -49,13 +55,13 @@ export const status = mutation({
       apiRateLimitWindowsScan,
       photosScan,
     ] = await Promise.all([
-      recentAuditsByCategory(ctx, "auth", 100),
-      recentAuditsByCategory(ctx, "apiKey", 200),
-      recentAuditsByCategory(ctx, "shareLink", 200),
-      recentAuditsByCategory(ctx, "export", 200),
-      recentAuditsByCategory(ctx, "ai", 200),
-      recentAuditsByCategory(ctx, "photo", 200),
-      recentAuditsByCategory(ctx, "system", 100),
+      recentAuditsByCategory(ctx, "auth", 100, budget),
+      recentAuditsByCategory(ctx, "apiKey", 200, budget),
+      recentAuditsByCategory(ctx, "shareLink", 200, budget),
+      recentAuditsByCategory(ctx, "export", 200, budget),
+      recentAuditsByCategory(ctx, "ai", 200, budget),
+      recentAuditsByCategory(ctx, "photo", 200, budget),
+      recentAuditsByCategory(ctx, "system", 100, budget),
       // 24h job/session windows read only the last day through the built-in
       // creation-time index (createdAt is stamped at insert; a small skew
       // margin keeps borderline rows, and the JS filter below stays exact).
@@ -121,7 +127,7 @@ export const status = mutation({
     const apiKeys = apiKeysScan.rows;
     const apiRateLimitWindows = apiRateLimitWindowsScan.rows;
     // Metrics named here hit a scan cap and are lower bounds.
-    const cappedMetrics = truncatedKeys({
+    const cappedScanMetrics = truncatedKeys({
       failedAiJobs24h: aiJobsScan,
       aiEstimatedCents24h: aiJobsScan,
       exportJobs24h: exportJobsScan,
@@ -131,21 +137,32 @@ export const status = mutation({
       apiRateLimitedWindows24h: apiRateLimitWindowsScan,
       apiHighestWindowUsagePercent24h: apiRateLimitWindowsScan,
       photoStorageBytes: photosScan,
-      // Audit reads take the newest N per category; if all N are still inside
-      // the 24h window, older same-day events were not counted.
-      authFailures24h: auditWindowScan(authAudits, 100, dayStart),
-      apiEvents24h: auditWindowScan(apiAudits, 200, dayStart),
-      shareLinkAccesses24h: auditWindowScan(shareAudits, 200, dayStart),
     });
+    // Audit reads take the newest N per category (inside the read budget); if
+    // a read stopped while still inside the 24h window, older same-day events
+    // were not seen by the metrics or the abuse review.
+    const cappedAuditFields = cappedFields(
+      {
+        auth: auditWindowScan(authAuditsScan, dayStart),
+        apiKey: auditWindowScan(apiAuditsScan, dayStart),
+        shareLink: auditWindowScan(shareAuditsScan, dayStart),
+        export: auditWindowScan(exportAuditsScan, dayStart),
+        ai: auditWindowScan(aiAuditsScan, dayStart),
+        photo: auditWindowScan(photoAuditsScan, dayStart),
+        system: auditWindowScan(systemAuditsScan, dayStart),
+      },
+      auditCoverageFields,
+    );
+    const cappedMetrics = [...new Set([...cappedScanMetrics, ...cappedAuditFields])];
 
     const audits = [
-      ...authAudits,
-      ...apiAudits,
-      ...shareAudits,
-      ...exportAudits,
-      ...aiAudits,
-      ...photoAudits,
-      ...systemAudits,
+      ...authAuditsScan.rows,
+      ...apiAuditsScan.rows,
+      ...shareAuditsScan.rows,
+      ...exportAuditsScan.rows,
+      ...aiAuditsScan.rows,
+      ...photoAuditsScan.rows,
+      ...systemAuditsScan.rows,
     ];
     const recentAudits = audits.filter((entry) => entry.createdAt >= dayStart);
     const recentAiJobs = aiJobs.filter((job) => job.createdAt >= dayStart);
@@ -323,13 +340,25 @@ export const cleanupExpiredRateLimitWindows = internalMutation({
 
 /** A "newest N" audit read is partial for 24h metrics when all N fall inside the day. */
 export function auditWindowScan(
-  entries: Array<{ createdAt: number }>,
-  limit: number,
+  scan: { rows: Array<{ createdAt: number }>; truncated: boolean },
   dayStart: number,
 ) {
-  const oldest = entries[entries.length - 1];
-  return { truncated: entries.length >= limit && oldest !== undefined && oldest.createdAt >= dayStart };
+  const oldest = scan.rows[scan.rows.length - 1];
+  // Stopped (by row cap or read budget) while still inside the day: older
+  // same-day events were not read.
+  return { truncated: scan.truncated && (oldest === undefined || oldest.createdAt >= dayStart) };
 }
+
+/** Every metric/coverage key fed by each audit category's newest-N read. */
+export const auditCoverageFields = {
+  auth: ["authFailures24h", "authAudits24h"],
+  apiKey: ["apiEvents24h", "apiKeyAudits24h"],
+  shareLink: ["shareLinkAccesses24h", "shareLinkAudits24h"],
+  export: ["exportAudits24h"],
+  ai: ["aiAudits24h"],
+  photo: ["photoAudits24h"],
+  system: ["systemAudits24h"],
+} as const;
 
 export function coverageAwareHealth(
   health: ReturnType<typeof operationalHealth>,
@@ -354,6 +383,7 @@ export function coverageReviewCard(cappedMetrics: string[], now: number): AbuseR
   };
 }
 
+/** Newest `limit` audits of one category, inside the shared read budget. */
 async function recentAuditsByCategory(
   ctx: MutationCtx,
   category:
@@ -364,11 +394,15 @@ async function recentAuditsByCategory(
     | "ai"
     | "photo"
     | "system",
-  limit: number
+  limit: number,
+  budget: ReadBudget,
 ) {
-  return await ctx.db
-    .query("auditLogs")
-    .withIndex("by_shared_category_time", (q) => q.eq("category", category).eq("projectionOnly", undefined))
-    .order("desc")
-    .take(limit);
+  return await takeBounded(
+    ctx.db
+      .query("auditLogs")
+      .withIndex("by_shared_category_time", (q) => q.eq("category", category).eq("projectionOnly", undefined))
+      .order("desc"),
+    limit,
+    budget,
+  );
 }

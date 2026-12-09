@@ -236,44 +236,50 @@ export const search = mutation({
     const position = decodeAdminSearchCursor(args.cursor);
     const budget = createReadBudget();
     const firstPage = args.cursor === undefined;
-    const [usersPage, householdsPage, movesPage, exactUsers, exactHouseholds, exactMoves] =
-      await Promise.all([
-        searchTablePage(ctx, "users", position.users, limit, budget, (user) =>
-          matchesAdminSearch(query, [user._id, user.email, user.name])
-        ),
-        searchTablePage(ctx, "households", position.households, limit, budget, (household) =>
-          matchesAdminSearch(query, [
-            household._id,
-            household.name,
-            household.slug,
-            household.ownerUserId,
-          ])
-        ),
-        searchTablePage(ctx, "moves", position.moves, limit, budget, (move) =>
-          matchesAdminSearch(query, [
-            move._id,
-            move.householdId,
-            move.title,
-            move.type,
-            move.status,
-            move.origin,
-            move.destination,
-          ])
-        ),
-        // Exact id / email hits are point reads, returned on the first page.
-        firstPage ? exactUserMatches(ctx, query) : Promise.resolve([] as Doc<"users">[]),
-        firstPage ? exactDoc(ctx, "households", query) : Promise.resolve([] as Doc<"households">[]),
-        firstPage ? exactDoc(ctx, "moves", query) : Promise.resolve([] as Doc<"moves">[]),
-      ]);
+    // Exact id / email hits are point reads, returned on the first page.
+    // They take their page slots first, so the scan only gathers as many
+    // matches as still fit: the cursor never moves past a scanned match that
+    // was not returned.
+    const [exactUsers, exactHouseholds, exactMoves] = firstPage
+      ? await Promise.all([
+          exactUserMatches(ctx, query),
+          exactDoc(ctx, "households", query),
+          exactDoc(ctx, "moves", query),
+        ])
+      : [[] as Doc<"users">[], [] as Doc<"households">[], [] as Doc<"moves">[]];
+    const slots = (exact: unknown[]) => Math.max(0, limit - exact.length);
+    const [usersPage, householdsPage, movesPage] = await Promise.all([
+      searchTablePage(ctx, "users", position.users, slots(exactUsers), budget, (user) =>
+        matchesAdminSearch(query, [user._id, user.email, user.name])
+      ),
+      searchTablePage(ctx, "households", position.households, slots(exactHouseholds), budget, (household) =>
+        matchesAdminSearch(query, [
+          household._id,
+          household.name,
+          household.slug,
+          household.ownerUserId,
+        ])
+      ),
+      searchTablePage(ctx, "moves", position.moves, slots(exactMoves), budget, (move) =>
+        matchesAdminSearch(query, [
+          move._id,
+          move.householdId,
+          move.title,
+          move.type,
+          move.status,
+          move.origin,
+          move.destination,
+        ])
+      ),
+    ]);
 
-    const matchingUsers = uniqueById([...exactUsers, ...usersPage.matches])
-      .slice(0, limit)
+    // Every scanned match is returned; exact hits beyond `limit` (only when an
+    // email has more accounts than the page holds) are still found by the scan.
+    const matchingUsers = uniqueById([...exactUsers.slice(0, limit), ...usersPage.matches])
       .map(safeUserSummary);
-    const matchingHouseholds = uniqueById([...exactHouseholds, ...householdsPage.matches])
-      .slice(0, limit)
+    const matchingHouseholds = uniqueById([...exactHouseholds.slice(0, limit), ...householdsPage.matches])
       .map(safeHouseholdSummary);
-    const matchingMoves = uniqueById([...exactMoves, ...movesPage.matches])
-      .slice(0, limit)
+    const matchingMoves = uniqueById([...exactMoves.slice(0, limit), ...movesPage.matches])
       .map(safeMoveSummary);
     const continueCursor = encodeAdminSearchCursor({
       users: usersPage.nextBefore,
@@ -351,7 +357,8 @@ async function searchTablePage<TableName extends "users" | "households" | "moves
     return { matches: [], nextBefore: null };
   }
   const found: Doc<TableName>[] = [];
-  if (budget.remainingBytes <= 0) {
+  if (limit <= 0 || budget.remainingBytes <= 0) {
+    // No room on this page: continue from the same position next time.
     return { matches: found, nextBefore: before };
   }
   let scanned = 0;

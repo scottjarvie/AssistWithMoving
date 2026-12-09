@@ -34,15 +34,35 @@ export function createReadBudget(bytes = defaultReadBudgetBytes): ReadBudget {
   return { remainingBytes: bytes, tail: Promise.resolve() };
 }
 
+/** Fixed per-document allowance for Convex's own fields and encoding overhead. */
+export const documentOverheadBytes = 128;
+
+/** Exact UTF-8 byte length of a string, without allocating an encoded copy. */
+export function utf8ByteLength(text: string) {
+  let bytes = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      // A surrogate pair is one 4-byte code point; a lone surrogate encodes
+      // as 3 bytes (U+FFFD), so 4 is a safe upper bound either way.
+      bytes += 4;
+      index += 1;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
 /**
- * Conservative size of a document as read. Convex bills stored size; JSON
- * text is a close upper-ish estimate for the plain values documents hold.
+ * Conservative size of a document as read: the UTF-8 bytes of its JSON text
+ * (so multi-byte text is never undercounted) plus a fixed overhead.
  */
 export function estimateDocumentBytes(doc: unknown) {
   try {
-    return JSON.stringify(doc)?.length ?? 0;
+    return utf8ByteLength(JSON.stringify(doc) ?? "") + documentOverheadBytes;
   } catch {
-    return 1024;
+    return 64 * 1024;
   }
 }
 
