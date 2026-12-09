@@ -34,6 +34,27 @@ export type PublicReleaseEntry = Omit<ReleaseEntry, "items"> & {
   items: PublicReleaseItem[];
 };
 
+export function toPublicReleaseEntry(entry: ReleaseEntry): PublicReleaseEntry {
+  return {
+    version: entry.version,
+    releasedAt: entry.releasedAt,
+    timezone: entry.timezone,
+    title: entry.title,
+    summary: entry.summary,
+    ...(entry.backfillNote ? { backfillNote: entry.backfillNote } : {}),
+    items: entry.items.map(
+      ({ id, category, impactTier, impactRank, short, long }) => ({
+        id,
+        category,
+        impactTier,
+        impactRank,
+        short,
+        long,
+      }),
+    ),
+  };
+}
+
 const impactTierOrder: Record<ImpactTier, number> = {
   major: 0,
   meaningful: 1,

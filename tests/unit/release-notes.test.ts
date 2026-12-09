@@ -3,16 +3,20 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import packageJson from "../../package.json";
+import releaseNotes from "@/data/release-notes.json";
 import {
-  appVersion,
   formatReleaseTimestamp,
   getReleaseItems,
   impactTiers,
-  latestRelease,
-  publicReleaseEntries,
   releaseCategories,
-  releaseEntries,
-} from "@/lib/release-notes";
+  toPublicReleaseEntry,
+  type ReleaseEntry,
+} from "@/lib/release-note-contract";
+import { appVersion } from "@/lib/release-version";
+
+const releaseEntries = releaseNotes as ReleaseEntry[];
+const latestRelease = releaseEntries[0];
 
 type LedgerSource = {
   id: string;
@@ -38,9 +42,8 @@ function readLedger() {
 
 describe("release notes", () => {
   it("keeps the visible app version aligned to the proposed latest release", () => {
-    expect(appVersion).toBe("0.7.0");
-    expect(latestRelease.version).toBe("0.7.0");
-    expect(releaseEntries[0].version).toBe("0.7.0");
+    expect(appVersion).toBe(packageJson.version);
+    expect(latestRelease.version).toBe(appVersion);
   });
 
   it("uses the exact impact-sorted Created, Fixed, and Upgraded story", () => {
@@ -150,9 +153,19 @@ describe("release notes", () => {
   });
 
   it("keeps private source references out of public release data", () => {
-    expect(publicReleaseEntries).toHaveLength(releaseEntries.length);
-    expect(publicReleaseEntries[0].items[0]).not.toHaveProperty("sourceRefs");
-    expect(publicReleaseEntries[0].items[0]).not.toHaveProperty("audiences");
+    for (const entry of releaseEntries) {
+      const { items, ...release } = entry;
+      expect(toPublicReleaseEntry(entry)).toEqual({
+        ...release,
+        items: items.map((item) =>
+          Object.fromEntries(
+            Object.entries(item).filter(
+              ([key]) => key !== "sourceRefs" && key !== "audiences",
+            ),
+          ),
+        ),
+      });
+    }
   });
 
   it("renders evidence-backed date, time, and timezone", () => {

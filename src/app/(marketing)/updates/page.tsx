@@ -6,7 +6,16 @@ import {
 } from "@/components/public-page-chrome";
 import { UpdatesReleaseList } from "@/components/updates-release-list";
 import { Badge } from "@/components/ui/badge";
-import { appVersion, publicReleaseEntries } from "@/lib/release-notes";
+import releaseNotes from "@/data/release-notes.json";
+import {
+  toPublicReleaseEntry,
+  type ReleaseEntry,
+} from "@/lib/release-note-contract";
+import { appVersion } from "@/lib/release-version";
+
+const publicReleaseEntries = (releaseNotes as ReleaseEntry[]).map(
+  toPublicReleaseEntry,
+);
 
 export const metadata: Metadata = {
   title: "What's New",

@@ -1,11 +1,20 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import packageJson from "../../package.json";
+import releaseNotes from "@/data/release-notes.json";
 import {
   agentJourneySmokeScriptResult,
   buildCommandResult,
   expectedVercelConvexBuildCommand,
   releaseReadinessResults,
+  releaseVersionResult,
 } from "../../scripts/release-readiness.mjs";
+
+const versionSource = readFileSync(
+  new URL("../../src/lib/release-version.ts", import.meta.url),
+  "utf8",
+);
 
 describe("release readiness", () => {
   it("passes when Vercel build deploys Convex before Next.js", () => {
@@ -31,11 +40,9 @@ describe("release readiness", () => {
         {
           buildCommand: expectedVercelConvexBuildCommand,
         },
-        {
-          scripts: {
-            "smoke:agent-journey": "node scripts/agent-journey-smoke.mjs",
-          },
-        }
+        packageJson,
+        releaseNotes,
+        versionSource,
       )
     ).toEqual([
       expect.objectContaining({
@@ -46,7 +53,22 @@ describe("release readiness", () => {
         status: "pass",
         label: "Agent journey smoke script",
       }),
+      expect.objectContaining({
+        status: "pass",
+        label: "Release version parity",
+      }),
     ]);
+  });
+
+  it("fails when the package, app, or first release is out of sync", () => {
+    expect(releaseVersionResult("0.0.0", releaseNotes, versionSource).status)
+      .toBe("fail");
+    expect(releaseVersionResult(packageJson.version, releaseNotes.slice(1), versionSource).status)
+      .toBe("fail");
+    expect(releaseVersionResult(packageJson.version, [], versionSource).status)
+      .toBe("fail");
+    expect(releaseVersionResult(packageJson.version, releaseNotes, "").status)
+      .toBe("fail");
   });
 
   it("allows benign agent journey smoke script command variations", () => {
