@@ -1,12 +1,16 @@
 // Generated from the synced usage-limits core. Do not edit.
-// assist-usage-limits-core v2.0.0 sha256:c9e38095b8688b9098cf93088332d9f7f76d0bca53b0bcb0b894ab075714baac
+// assist-usage-limits-core v2.0.1 sha256:42ccbe7ffaaf3f30ec007234101a985b1107813dc66cf688763793b042c7e0d5
 // Synced from assistwithlife shared/usage-limits/core.ts. Do not edit here; change it upstream and re-sync.
 /**
  * Assist family upload and usage limits — framework-free core.
  * Design: docs/upload-limits-design.md. Canonical copy lives in assistwithlife;
  * sites receive it through scripts/sync-usage-limits.mjs and must not edit it locally.
  */
-export const USAGE_LIMITS_CORE_VERSION = "2.0.0";
+export const USAGE_LIMITS_CORE_VERSION = "2.0.1";
+// Object.hasOwn, captured once and typed here so sites whose Convex tsconfig uses lib ES2021 still
+// compile, and so neither a replaced Object.prototype.hasOwnProperty nor a later Object.hasOwn
+// swap changes how own properties are read.
+const hasOwn = Object.hasOwn;
 /** Decimal units: 1 GB = 10^9 bytes. */
 export const DEFAULT_LIMITS = Object.freeze({
     storedBytesPerUser: 10_000_000_000,
@@ -33,7 +37,7 @@ export const PRO_PLAN_STORED_BYTES_PRESETS = Object.freeze({
     large: Object.freeze({ free: 2_000_000_000, pro: 50_000_000_000 }),
 });
 // Unknown keys must not resolve to inherited Object properties.
-const tableValue = (table, key) => table && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+const tableValue = (table, key) => table && hasOwn(table, key) ? table[key] : undefined;
 export const LIMIT_NAMES = Object.keys(DEFAULT_LIMITS);
 /** Code defaults ← site settings row ← owner override. No settings row means enforcement off. */
 export function effectiveLimits(site, override, plan) {
@@ -288,7 +292,7 @@ const LIMIT_LABELS = {
     mcpBatchMaxBytes: "size per call",
 };
 // A refusal can arrive from JSON with any `limit`; never read an inherited Object.prototype member.
-const ownLabel = (table, key) => Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+const ownLabel = (table, key) => hasOwn(table, key) ? table[key] : undefined;
 const limitLabel = (limit) => ownLabel(LIMIT_LABELS, limit) ?? "usage";
 const amount = (r, n) => (r.unit === "bytes" ? formatBytes(n) : count(n));
 /**
