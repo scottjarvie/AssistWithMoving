@@ -3,7 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { UpdatesReleaseList } from "@/components/updates-release-list";
-import { publicReleaseEntries } from "@/lib/release-notes";
+import releaseNotes from "@/data/release-notes.json";
+import {
+  toPublicReleaseEntry,
+  type ReleaseEntry,
+} from "@/lib/release-note-contract";
+
+const publicReleaseEntries = (releaseNotes as ReleaseEntry[]).map(
+  toPublicReleaseEntry,
+);
 
 describe("UpdatesReleaseList", () => {
   it("renders semantic, compact release sections with accessible controls", () => {

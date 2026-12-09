@@ -49,10 +49,37 @@ export function agentJourneySmokeScriptResult(packageJson) {
   };
 }
 
-export function releaseReadinessResults(vercelConfig, packageJson = {}) {
+export function releaseVersionResult(packageVersion, releaseNotes, versionSource) {
+  const appVersion = versionSource.match(
+    /^export const appVersion = "([^"]+)";$/m
+  )?.[1];
+  const latestVersion = Array.isArray(releaseNotes)
+    ? releaseNotes[0]?.version
+    : undefined;
+  const aligned =
+    Boolean(appVersion) &&
+    appVersion === packageVersion &&
+    appVersion === latestVersion;
+
+  return {
+    status: aligned ? "pass" : "fail",
+    label: "Release version parity",
+    detail: aligned
+      ? `Package, app, and latest release all report v${appVersion}.`
+      : `Match package.json (${packageVersion ?? "missing"}), src/lib/release-version.ts (${appVersion ?? "missing"}), and the first entry in src/data/release-notes.json (${latestVersion ?? "missing"}).`,
+  };
+}
+
+export function releaseReadinessResults(
+  vercelConfig,
+  packageJson,
+  releaseNotes,
+  versionSource
+) {
   return [
     buildCommandResult(vercelConfig?.buildCommand),
     agentJourneySmokeScriptResult(packageJson),
+    releaseVersionResult(packageJson?.version, releaseNotes, versionSource),
   ];
 }
 
@@ -80,7 +107,21 @@ export async function main() {
     return;
   }
 
-  results.push(...releaseReadinessResults(vercelConfig, packageJson));
+  try {
+    const releaseNotes = JSON.parse(
+      readFileSync("src/data/release-notes.json", "utf8")
+    );
+    const versionSource = readFileSync("src/lib/release-version.ts", "utf8");
+    results.push(
+      ...releaseReadinessResults(vercelConfig, packageJson, releaseNotes, versionSource)
+    );
+  } catch (error) {
+    record(
+      "fail",
+      "Release version parity",
+      error instanceof Error ? error.message : "Could not read release notes and version"
+    );
+  }
 }
 
 async function runCli() {
