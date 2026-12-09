@@ -1,7 +1,8 @@
+import siteBrief from "../../shared/moving-site-brief.json";
 import { ConvexError } from "convex/values";
 import { canonicalRequestBytes } from "../lib/aiUploadCaps";
 import { refusalOf, aiRefusal } from "../lib/usageLimits/refusal";
-import { movingToolListResponse, movingToolRequest, normalizeMovingToolCall } from "../../shared/moving-mcp-tool-names.mjs";
+import { movingToolListResponse, normalizeMovingToolCall } from "../../shared/moving-mcp-tool-names.mjs";
 import { movingConnectorInstructions } from "../lib/mcpConnector/instructions";
 /**
  * Stateless dual-era remote MCP endpoint and Moving-native workflow tools.
@@ -14,6 +15,7 @@ import { movingConnectorInstructions } from "../lib/mcpConnector/instructions";
 import {
   McpServer,
   createMcpHandler,
+  isJsonContentType,
   type AuthInfo,
 } from "@modelcontextprotocol/server";
 import { errors as joseErrors, createRemoteJWKSet, jwtVerify } from "jose";
@@ -374,12 +376,7 @@ async function sha256(value: unknown) {
     .join("");
 }
 
-function toolResult(data: unknown) {
-  return {
-    content: [{ type: "text" as const, text: JSON.stringify(data) }],
-    structuredContent: data as Record<string, unknown>,
-  };
-}
+const GRANT_USE_DEBOUNCE_MS = 60_000;
 
 function toolError(error: unknown) {
   if (error instanceof ConvexError && typeof error.data === "object" && error.data?.code === "INVALID_UPLOAD") return { isError: true, structuredContent: error.data, content: [{ type: "text" as const, text: JSON.stringify(error.data) }] };
@@ -558,7 +555,14 @@ export function createMovingServer(
   principal: VerifiedPrincipal,
   grantedScopes: readonly MovingScope[] = movingScopes,
   connectionState?: { status: string; changedAt?: number | null; expiresAt?: number | null },
+  options: { lastUsedAt?: number | null; textOnly?: boolean } = {},
 ) {
+  function toolResult(data: unknown) {
+    return {
+      content: [{ type: "text" as const, text: JSON.stringify(data) }],
+      ...(options.textOnly ? {} : { structuredContent: data as Record<string, unknown> }),
+    };
+  }
   const granted = new Set<MovingScope>(grantedScopes);
   const server = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
@@ -585,7 +589,24 @@ export function createMovingServer(
     const scope = scopeForTool(name);
     if (!scope || !granted.has(scope)) return;
     if (config.annotations?.readOnlyHint === false) {
-      config = { ...config, inputSchema: config.inputSchema.extend({ acknowledgeContactDetails: z.object({ emails: z.number().int().nonnegative(), phones: z.number().int().nonnegative(), addresses: z.number().int().nonnegative() }).optional(), restorePrivately: z.boolean().optional() }), description: config.description + " Edits/additions/restores reachable by a share link are publishing: remove secrets and the person's own private details. Business contacts are expected; acknowledgeContactDetails must exactly match the one summary for the whole batch (also accepted on the first call). Retry a refused restore with restorePrivately:true to revoke affected links." };
+      config = { ...config, inputSchema: config.inputSchema.extend({ acknowledgeContactDetails: z.object({ emails: z.number().int().nonnegative(), phones: z.number().int().nonnegative(), addresses: z.number().int().nonnegative() }).optional(), restorePrivately: z.boolean().optional() }), description: config.description + " For shared records, remove secrets and private personal details. Keep business contacts. Acknowledge exact batch contact counts. Use restorePrivately to revoke affected links on restore." };
+    }
+    // Reuse published JSON Schema definitions while retaining Zod validation.
+    if (name === "save_complete_result") {
+      const schema: z.ZodType = config.inputSchema;
+      const standard = schema["~standard"];
+      config = {
+        ...config,
+        inputSchema: {
+          "~standard": {
+            ...standard,
+            jsonSchema: {
+              ...standard.jsonSchema,
+              input: () => z.toJSONSchema(schema, { io: "input", reused: "ref" }),
+            },
+          },
+        },
+      };
     }
     (server.registerTool as any)(name, config, async (input: any) => {
       let outcome: { isError?: boolean };
@@ -594,9 +615,10 @@ export function createMovingServer(
       } catch (error) {
         return toolError(error);
       }
-      if (!outcome?.isError) {
+      if (!outcome?.isError && Date.now() - (options.lastUsedAt ?? 0) > GRANT_USE_DEBOUNCE_MS) {
         try {
-          await actionCtx.runMutation((internal as any).aiGrants.noteGrantUse, {
+          await actionCtx.scheduler.runAfter(0, internal.aiGrants.noteGrantUse, {
+            debounceMs: GRANT_USE_DEBOUNCE_MS,
             subject: principal.subject,
             toolName: name,
             scope,
@@ -675,12 +697,11 @@ export function createMovingServer(
     },
     async ({ moveId }) => {
       try {
-        return toolResult(
-          await actionCtx.runQuery(mcpQueries.getMoveBrief, {
-            principal: convexPrincipal(principal),
-            moveId: moveId as any,
-          }),
-        );
+        const brief = await actionCtx.runQuery(mcpQueries.getMoveBrief, {
+          principal: convexPrincipal(principal),
+          moveId: moveId as any,
+        });
+        return toolResult(moveId ? brief : { ...brief, siteBrief });
       } catch (error) {
         return toolError(error);
       }
@@ -847,7 +868,7 @@ export function createMovingServer(
     {
       title: "Save Move context",
       description:
-        "Optimistically update move route/timing/notes and upsert durable rooms or locations in one replay-safe operation. Omitted fields stay unchanged; null clears supported optional fields.",
+        "Replay-safe route, timing, notes and room updates. Omit to keep values; use null to clear nullable fields.",
       inputSchema: z
         .object({
           moveId: id,
@@ -896,7 +917,7 @@ export function createMovingServer(
     {
       title: "Save inventory",
       description:
-        "Create replay-safe inventory rows or optimistically correct existing items in a bounded batch. Preserve estimates, confidence, review flags, and item-level source provenance.",
+        "Create inventory by createKey or correct by itemId and expectedUpdatedAt. Include estimates, review flags and sources.",
       inputSchema: z
         .object({
           moveId: id,
@@ -930,7 +951,7 @@ export function createMovingServer(
     {
       title: "Save planning record",
       description:
-        "Create or optimistically correct one durable decision, estimate, readable plan result, or source check. Stable keys make retries update instead of duplicate.",
+        "Save one decision, estimate, plan result or source check by stableKey. Use expectedVersion for corrections.",
       inputSchema: z
         .object({
           moveId: id,
@@ -964,7 +985,7 @@ export function createMovingServer(
     {
       title: "Save complete Move result",
       description:
-        "Preferred happy path. Atomically save one readable planning result plus bounded inventory, locations, decisions, estimates, plan sections, and honest source checks in one approval and one replay-safe operation.",
+        "Atomically save a readable result, related records and optional Queue completion. Reuse operationId on retry.",
       inputSchema: z
         .object({
           moveId: id,
@@ -1390,7 +1411,15 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
   if (typeof subject !== "string" || typeof principalIssuer !== "string") {
     return challenge(resource);
   }
-  if ((await request.clone().arrayBuffer()).byteLength > MAX_MCP_REQUEST_BYTES) {
+  let body: ArrayBuffer | null;
+  try {
+    body = Number(request.headers.get("content-length")) > MAX_MCP_REQUEST_BYTES
+      ? null
+      : await request.arrayBuffer();
+  } catch {
+    return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error: the request body could not be read" } }, { status: 400 });
+  }
+  if (!body || body.byteLength > MAX_MCP_REQUEST_BYTES) {
     return new Response(
       JSON.stringify({
         error: "request_too_large",
@@ -1402,8 +1431,17 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
       },
     );
   }
-  const initialization = await request.clone().json().catch(() => null);
-  const initializeName = initialization?.method === "initialize" ? initialization.params?.clientInfo?.name : undefined;
+  let envelope;
+  try {
+    envelope = JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    const isJson = isJsonContentType(request.headers.get("content-type"));
+    const error = isJson
+      ? { code: -32700, message: "Parse error: the request body is not valid JSON" }
+      : { code: -32000, message: "Unsupported Media Type: Content-Type must be application/json" };
+    return Response.json({ jsonrpc: "2.0", id: null, error }, { status: isJson ? 400 : 415 });
+  }
+  const initializeName = envelope?.method === "initialize" ? envelope.params?.clientInfo?.name : undefined;
   const registeredName = auth.extra?.clientName;
   const declaredClientName = typeof registeredName === "string" ? registeredName.slice(0, 160) : typeof initializeName === "string" ? initializeName.slice(0, 160) : undefined;
 
@@ -1417,6 +1455,7 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
   >;
   let grantedScopes: MovingScope[] = [];
   let roomGrantId: string | undefined;
+  let lastUsedAt: number | null = null;
   let connectionState: { status: string; changedAt?: number | null; expiresAt?: number | null } | undefined;
   try {
     // Validate required client metadata before any issuance or binding. The
@@ -1430,16 +1469,18 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
     });
     const clientId = identity.clientId;
     try {
-      const connected = await actionCtx.runMutation((internal as any).aiGrants.touchLegacyConnection, {
-        subject, clientId, clientName: identity.clientName ?? declaredClientName,
-      });
-      const access = (await actionCtx.runQuery(
-        (internal as any).aiGrants.grantsForPrincipal,
-        { subject, clientId },
-      )) as { scopes: MovingScope[]; grants: { grantId: string }[]; connectionState?: { status: string; changedAt?: number | null; expiresAt?: number | null } };
-      grantedScopes = access.scopes ?? [];
+      const lookup = () => actionCtx.runQuery(internal.aiGrants.grantsForPrincipal, { subject, clientId });
+      let access = await lookup();
+      if (access.needsConnectionTouch || envelope?.method === "initialize") {
+        await actionCtx.runMutation(internal.aiGrants.touchLegacyConnection, {
+          subject, clientId, clientName: identity.clientName ?? declaredClientName,
+        });
+        access = await lookup();
+      }
+      grantedScopes = access.scopes;
       roomGrantId = access.grants?.[0]?.grantId;
-      connectionState = access.connectionState ?? (connected?.block ? { status: connected.block } : undefined);
+      lastUsedAt = access.lastUsedAt;
+      connectionState = access.connectionState;
     } catch (error) {
       console.error("[MCP] Could not read product grants", error);
       connectionState = { status: "lookup-unavailable" };
@@ -1465,6 +1506,13 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
     throw error;
   }
 
+  const normalized = normalizeMovingToolCall(envelope);
+  if (normalized !== envelope && request.headers.get("mcp-name") === envelope.params.name) {
+    const headers = new Headers(request.headers);
+    headers.set("mcp-name", normalized.params.name);
+    headers.delete("content-length");
+    request = new Request(request.url, { method: request.method, headers, signal: request.signal });
+  }
   const handler = createMcpHandler(
     () =>
       createMovingServer(
@@ -1480,6 +1528,7 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
         },
         grantedScopes,
         connectionState,
+        { lastUsedAt, textOnly: normalized?.params?._meta?.["movingmanifest.com/textOnly"] === true },
       ).server,
     {
       legacy: "stateless",
@@ -1488,9 +1537,8 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
       onerror: (error) => console.error("[MCP] Protocol error", error),
     },
   );
-  const envelope = await request.clone().json().catch(() => null);
-  const normalized = normalizeMovingToolCall(envelope);
-  const response = await handler.fetch(movingToolRequest(request, envelope, normalized), { authInfo: auth });
+  // The SDK can route both protocol eras without re-reading the consumed body.
+  const response = await handler.fetch(request, { authInfo: auth, parsedBody: normalized });
   const power = normalized?.method === "tools/call" && typeof normalized.params?.name === "string" ? scopeForTool(normalized.params.name) : null;
   // Filtered tools remain discoverable through describe_connection. A client
   // with a cached catalogue must receive the real missing-power recovery,

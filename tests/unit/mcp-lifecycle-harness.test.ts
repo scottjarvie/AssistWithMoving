@@ -267,6 +267,7 @@ function handlerFor(
     runQuery: (ref: any, args: any) => fixture.t.query(ref, args),
     runMutation: (ref: any, args: any) => fixture.t.mutation(ref, args),
     runAction: (ref: any, args: any) => fixture.t.action(ref, args),
+    scheduler: { runAfter: (delay: number, ref: any, args: any) => fixture.t.run(ctx => ctx.scheduler.runAfter(delay, ref, args)) },
   } as any;
   return createMcpHandler(
     () =>
@@ -553,6 +554,8 @@ describe("Bring Your AI lifecycle (synthetic, marked, reversible)", () => {
     expect(again.isError).toBeFalsy();
     await reconnected.close();
 
+    await fixture.t.finishAllScheduledFunctions(() => {});
+
     // Attribution survives revocation: the person can still read what happened.
     const activity = await fixture.t.run((ctx) =>
       ctx.db
@@ -560,7 +563,7 @@ describe("Bring Your AI lifecycle (synthetic, marked, reversible)", () => {
         .withIndex("by_grant_created", (q) => q.eq("grantId", grantId))
         .collect(),
     );
-    expect(activity.length).toBeGreaterThan(0);
+    expect(activity.filter(row => row.type === "scopeUsed")).toHaveLength(1);
     record(
       "8. Revoke and reconnect",
       "Immediate",
@@ -590,6 +593,8 @@ describe("Bring Your AI lifecycle (synthetic, marked, reversible)", () => {
     expect(before.items).toBeGreaterThan(1);
     expect(before.grants).toBeGreaterThan(0);
     expect(before.operations).toBeGreaterThan(0);
+
+    await fixture.t.finishAllScheduledFunctions(() => {});
 
     // Cleanup is exact because everything carries the marker. Nothing here
     // touches a record that was not created by this run.

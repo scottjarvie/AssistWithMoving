@@ -141,7 +141,7 @@ describe("#220 canonical /mcp metadata grant gate", () => {
     let connected = false;
     const ctx = {
       runMutation: vi.fn(async () => { connected = true; return { grants: [] }; }),
-      runQuery: vi.fn(async () => ({ scopes: connected ? movingScopes : [] })),
+      runQuery: vi.fn(async () => ({ scopes: connected ? movingScopes : [], needsConnectionTouch: !connected })),
       runAction: vi.fn(),
     } as any;
     const { handleMcpRequestForTests, STATELESS_MOVING_TOOL_NAMES } = await loadRoute();
@@ -151,6 +151,41 @@ describe("#220 canonical /mcp metadata grant gate", () => {
       .toEqual(STATELESS_MOVING_TOOL_NAMES.map(name => `moving_${name}`).sort());
     expect(getFunctionName(ctx.runMutation.mock.calls[0][0])).toBe("aiGrants:touchLegacyConnection");
     expect(ctx.runMutation.mock.calls[0][1]).toMatchObject({ subject: SUBJECT, clientId: CLIENT_ID });
+  });
+
+  it.each([
+    { age: 0, textOnly: false, schedules: false },
+    { age: 61_000, textOnly: true, schedules: true },
+  ])("serves established reads without synchronous writes ($age ms since last use)", async ({ age, textOnly, schedules }) => {
+    const ctx = {
+      runMutation: vi.fn(),
+      runQuery: vi.fn(async ref => getFunctionName(ref) === "aiGrants:grantsForPrincipal"
+        ? { scopes: ["moving.context.read"], grants: [], lastUsedAt: Date.now() - age }
+        : { moves: [] }),
+      scheduler: { runAfter: vi.fn() },
+    } as any;
+    const { handleMcpRequestForTests } = await loadRoute();
+    const req = protocolRequest(JSON.stringify({
+      jsonrpc: "2.0", id: 2, method: "tools/call",
+      params: { name: "moving_get_move_brief", arguments: {} },
+    }));
+    const body = await req.json();
+    body.params._meta["movingmanifest.com/textOnly"] = textOnly;
+    const call = new Request(req.url, {
+      method: req.method, headers: req.headers, body: JSON.stringify(body),
+    });
+    const readBody = vi.spyOn(call, "arrayBuffer");
+    const clone = vi.spyOn(call, "clone");
+    const response = await handleMcpRequestForTests(ctx, call);
+    expect(readBody).toHaveBeenCalledTimes(1);
+    expect(clone).not.toHaveBeenCalled();
+    const { result } = await response.json();
+    const payload = JSON.parse(result.content[0].text);
+    expect(payload.siteBrief).toContain("https://movingmanifest.com/mcp");
+    expect(new TextEncoder().encode(payload.siteBrief).length).toBeLessThan(1500);
+    expect(result.structuredContent).toEqual(textOnly ? undefined : payload);
+    expect(ctx.runMutation).not.toHaveBeenCalled();
+    expect(ctx.scheduler.runAfter).toHaveBeenCalledTimes(Number(schedules));
   });
 
   it("validates metadata without domain scopes and still gives connection guidance", async () => {
@@ -187,7 +222,7 @@ describe("#220 canonical /mcp metadata grant gate", () => {
     expect(reply.error.message).toContain("moving.work.write");
     expect(reply.error.message).toContain("Only the person can restore");
     expect(reply.error.message).toContain("https://movingmanifest.com/settings/ai");
-    expect(ctx.runMutation).toHaveBeenCalledTimes(1);
+    expect(ctx.runMutation).not.toHaveBeenCalled();
   });
 
   it("fails closed on grant lookup failure after required safe metadata validation", async () => {
@@ -215,13 +250,13 @@ describe("#220 canonical /mcp metadata grant gate", () => {
     vi.stubGlobal("fetch", fetchMock);
     const ctx = {
       runMutation: vi.fn(async () => { order.push("connect"); return { grants: [] }; }),
-      runQuery: vi.fn(async () => { order.push("grant"); return { scopes: ["moving.context.read"] }; }),
+      runQuery: vi.fn(async () => { order.push("grant"); return { scopes: ["moving.context.read"], needsConnectionTouch: !order.includes("connect") }; }),
       runAction: vi.fn(async () => { order.push("metadata"); return metadata; }),
     } as any;
     const { handleMcpRequestForTests } = await loadRoute();
     const response = await handleMcpRequestForTests(ctx, listTools());
     expect(response.status).toBe(200);
-    expect(order).toEqual(["metadata", "connect", "grant"]);
+    expect(order).toEqual(["metadata", "grant", "connect", "grant"]);
     expect(ctx.runMutation).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ clientId: metadataClientId }));
     expect(getFunctionName(ctx.runMutation.mock.calls[0][0])).toBe("aiGrants:touchLegacyConnection");
     expect(ctx.runAction).toHaveBeenCalledWith(expect.anything(), { clientId: metadataClientId });

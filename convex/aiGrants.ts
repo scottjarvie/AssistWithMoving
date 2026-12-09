@@ -44,13 +44,13 @@ export const touchLegacyConnection = internalMutation({ args: { subject: v.strin
 } });
 export const grantsForPrincipal = internalQuery({ args: { subject: v.string(), clientId: v.optional(v.string()) }, handler: async (ctx, args) => {
   const user = await ctx.db.query("users").withIndex("by_clerk_user_id", q => q.eq("clerkUserId", args.subject)).unique();
-  if (!user || user.status !== "active" || !args.clientId) return { grants: [], scopes: [], connectionState: { status: "noProfile", changedAt: null, expiresAt: null } };
+  if (!user || user.status !== "active" || !args.clientId) return { grants: [], scopes: [], needsConnectionTouch: false, lastUsedAt: null, connectionState: { status: "noProfile", changedAt: null, expiresAt: null } };
   const [root, connection] = await Promise.all([readAccess(ctx, user._id), readConnection(ctx, user._id, oauthIdentity(args.clientId))]);
   const access = root && connection ? connectionAccess(root, connection) : root;
   const state = accessState(access, connection);
   const projected = state === "active" && connection ? await projectedGrant(ctx, connection, access) : null;
   const grants = projected ? [projected] : [];
-  return { scopes: grants.length && access ? oauthScopes(access) : [], grants: grants.map(grant => ({ grantId: grant._id, version: grant.version, label: grant.label, scopes: grant.scopes, scopeChoice: grant.scopeChoice, moveScope: grant.moveScope, moveIds: grant.moveIds ?? [], expiresAt: grant.expiresAt ?? null, boundClientId: grant.clientId ?? null })), connectionState: { status: state, changedAt: access ? snapshot(access, connection).changedAt ?? null : null, expiresAt: access?.endsAt ?? null } };
+  return { needsConnectionTouch: !root || !connection?.policy || (connection.pendingFloor === true && root.bootstrapped), lastUsedAt: connection?.lastUsedAt ?? null, scopes: grants.length && access ? oauthScopes(access) : [], grants: grants.map(grant => ({ grantId: grant._id, version: grant.version, label: grant.label, scopes: grant.scopes, scopeChoice: grant.scopeChoice, moveScope: grant.moveScope, moveIds: grant.moveIds ?? [], expiresAt: grant.expiresAt ?? null, boundClientId: grant.clientId ?? null })), connectionState: { status: state, changedAt: access ? snapshot(access, connection).changedAt ?? null : null, expiresAt: access?.endsAt ?? null } };
 } });
 async function describe(ctx: Ctx, subject: string, clientId: string, legacy = false) {
   const user = await requireSubject(ctx, subject);
@@ -79,11 +79,13 @@ export async function reduceOwnConnection(ctx: MutationCtx, subject: string, cli
 }
 export const reduceConnection = internalMutation({ args: { subject: v.string(), clientId: v.string(), ...reductionArgs }, handler: (ctx, { subject, clientId, ...input }) => reduceOwnConnection(ctx, subject, clientId, input) });
 export const reduceLegacyConnection = internalMutation({ args: { caller: mcpCallerValidator, ...reductionArgs }, handler: (ctx, { caller, ...input }) => reduceOwnConnection(ctx, caller.subject, legacyClient(caller), input) });
-export const noteGrantUse = internalMutation({ args: { subject: v.string(), toolName: v.string(), scope: v.string(), moveId: v.optional(v.id("moves")), clientId: v.string(), clientName: v.optional(v.string()), registrationMethod: v.optional(v.string()), clientMetadataDigest: v.optional(v.string()) }, handler: async (ctx, args) => {
+export const noteGrantUse = internalMutation({ args: { subject: v.string(), toolName: v.string(), scope: v.string(), moveId: v.optional(v.id("moves")), clientId: v.string(), clientName: v.optional(v.string()), registrationMethod: v.optional(v.string()), clientMetadataDigest: v.optional(v.string()), debounceMs: v.optional(v.number()) }, handler: async (ctx, args) => {
   const user = await requireSubject(ctx, args.subject);
   const connection = await readConnection(ctx, user._id, oauthIdentity(args.clientId));
   if (!connection) return null;
-  await ctx.db.patch(connection._id, { lastUsedAt: Date.now(), lastToolName: args.toolName });
+  const now = Date.now();
+  if (args.debounceMs && connection.lastUsedAt !== undefined && now - connection.lastUsedAt <= args.debounceMs) return null;
+  await ctx.db.patch(connection._id, { lastUsedAt: now, lastToolName: args.toolName });
   if (connection.grantId) {
     const grant = await ctx.db.get(connection.grantId);
     if (grant) {
