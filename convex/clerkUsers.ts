@@ -5,8 +5,8 @@ import { appRoleForEmail } from "./lib/admin";
 import { recordAuditEvent } from "./lib/audit";
 import {
   clerkSubjectDigest,
+  ensureDeletionRecorded,
   forgetClerkSubject,
-  isAccountDeleted,
   isClerkSubjectDeleted,
   recordVerifiedEmails,
   startProPassErasure,
@@ -43,8 +43,9 @@ export const upsertFromWebhook = internalMutation({
       && (args.verifiedEmails ?? []).some((email) => normalizeProPassEmail(email) === primary);
 
     if (existing) {
-      // A Moving-deleted account stays deleted: a Clerk update never reactivates or refills it.
-      if (existing.status === "disabled" && (await isAccountDeleted(ctx, existing._id))) return null;
+      // A deleted account stays deleted: a Clerk update never reactivates or refills it. One deleted
+      // before tombstones existed is recognized and gets its tombstone and erasure now.
+      if (existing.status === "disabled" && (await ensureDeletionRecorded(ctx, existing, args.clerkUserId))) return null;
       // A user snapshot older than one already applied changes nothing: not the profile, not the
       // verified addresses and not the admin role.
       const syncedAt = await verifiedEmailsSyncedAt(ctx, existing._id);
@@ -312,6 +313,7 @@ export const upsertOrganizationMembershipFromWebhook = internalMutation({
       .query("users")
       .withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", args.clerkUserId))
       .unique();
+    if (user && user.status === "disabled" && (await ensureDeletionRecorded(ctx, user, args.clerkUserId))) return null;
     const existing = await ctx.db
       .query("clerkOrganizationMemberships")
       .withIndex("by_clerk_membership_id", (q) =>

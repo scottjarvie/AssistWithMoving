@@ -10,7 +10,13 @@
  *   a digest and a repeat returns the result or is refused.
  * - A grant resolves the person once, and every change leaves one live pass per person; Revoke
  *   ends all of that person's live passes at once.
- * - A deleted or disabled account cannot be given Pro (grant, +1 year or Give Pro again).
+ * - A deleted account cannot be given Pro (grant, +1 year or Give Pro again), and its passes leave
+ *   the list as soon as it is deleted (they are being erased), so no button the server would refuse
+ *   is shown. A new grant to a turned-off account is refused; a pass it already has can be managed
+ *   but gives no Pro while the account is off.
+ * - An address verified on more than one account names nobody: giving Pro to it needs the account.
+ * - An operation id is bound to its request: a retry returns what the first request did, and the
+ *   same id with a different request is refused.
  */
 import { paginationOptsValidator, type GenericDataModel, type GenericQueryCtx } from "convex/server";
 import { ConvexError, v } from "convex/values";
@@ -20,13 +26,18 @@ import { requireAppAdmin } from "./lib/admin";
 import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
 import {
   activeAccount,
-  activeAccountsWithVerifiedEmail,
   consolidateProPerson,
   currentVerifiedEmails,
+  isDeletedUser,
   isPassPendingErasure,
   liveBound,
   liveForEmail,
+  pendingErasureFilter,
+  ProPassReads,
   proPassOperationDigest,
+  proPassRequestFingerprint,
+  TOO_MANY_LINKED,
+  verifiedHolders,
   recordProPassAudit,
   recordProPassEpoch,
   recordProPassOperation,
@@ -112,7 +123,17 @@ export const listProPasses = query({
   args: { paginationOpts: paginationOptsValidator, ...listArgs },
   handler: async (ctx, args) => {
     await adminOrRefuse(ctx);
-    return handlers.list(ctx as unknown as GenericQueryCtx<GenericDataModel>, { paginationOpts: args.paginationOpts, status: args.status, search: args.search });
+    const result = await handlers.list(ctx as unknown as GenericQueryCtx<GenericDataModel>, { paginationOpts: args.paginationOpts, status: args.status, search: args.search });
+    // A deleted account's passes are being erased: they leave the list (and the counts) at once.
+    const hidden = await pendingErasureFilter(ctx);
+    if (!hidden) return result;
+    const page = [];
+    for (const row of result.page) {
+      const id = ctx.db.normalizeId("proPasses", row.id);
+      const doc = id ? await ctx.db.get(id) : null;
+      if (doc && !(await hidden(doc))) page.push(row);
+    }
+    return { ...result, page };
   },
 });
 
@@ -133,11 +154,13 @@ export const countProPasses = query({
     let cappedBy: "rows" | "bytes" | null = null;
     let nextBoundaryAt: number | null = null;
     let scanned = 0;
+    const hidden = await pendingErasureFilter(ctx);
     for await (const doc of ctx.db.query("proPasses")) {
       if (scanned === PRO_PASS_COUNT_SCAN_LIMIT) { cappedBy = "rows"; break; }
       scanned += 1;
       bytes += estimateProPassDocBytes(doc as unknown as Record<string, unknown>);
       if (bytes > PRO_PASS_COUNT_BYTE_BUDGET) { cappedBy = "bytes"; break; }
+      if (hidden && (await hidden(doc))) continue;
       const row = toProPassAdminRow(toMovingProPass(doc), now);
       if (doc.revokedAt === null) {
         for (const at of [doc.expiresAt - PRO_PASS_EXPIRING_SOON_DAYS * DAY_MS, doc.expiresAt]) {
@@ -165,13 +188,17 @@ async function passFor(ctx: MutationCtx, passId: string) {
   return id ? await ctx.db.get(id) : null;
 }
 
-/** A pass bound to an account that is gone, deleted or turned off is never given time again. */
-async function refuseUnavailableAccount(ctx: MutationCtx, passId: string) {
+/**
+ * A pass of a deleted account is never given time again. The list never shows one (it is being
+ * erased), so this only stops a stale page or a direct call. A turned-off account's pass can be
+ * managed; it gives no Pro while the account is off.
+ */
+async function refuseDeletedAccount(ctx: MutationCtx, passId: string) {
   const pass = await passFor(ctx, passId);
-  if (pass && pass.userId !== null && !(await activeAccount(ctx, pass.userId))) {
-    throw refuse("account_unavailable", ACCOUNT_UNAVAILABLE);
-  }
-  if (pass && (await isPassPendingErasure(ctx, pass))) {
+  if (!pass) return;
+  const userId = pass.userId === null ? null : ctx.db.normalizeId("users", pass.userId);
+  const user = userId ? await ctx.db.get(userId) : null;
+  if ((pass.userId !== null && !user) || (user && (await isDeletedUser(ctx, user))) || (await isPassPendingErasure(ctx, pass, new ProPassReads()))) {
     throw refuse("account_unavailable", "This pass belongs to a deleted account and is being erased. Give Pro by email to start a new pass.");
   }
 }
@@ -183,30 +210,33 @@ const digestOf = async (operationId: string) => (isProPassOperationId(operationI
  * Run one admin change exactly once: a repeat (even after erasure) never applies again; an applied
  * change records its digest, then `after` keeps the person to one live pass (or ends them all).
  */
+type OperationInput = { actor: string; operationId: string; digest: string; fingerprint: string; now: number };
+
 async function exactlyOnce(
-  ctx: MutationCtx, actor: string, operationId: string,
+  ctx: MutationCtx, actor: string, operationId: string, request: Record<string, unknown>,
   run: () => Promise<ProPassMutationResult>,
-  after: (passId: Id<"proPasses">, input: { actor: string; operationId: string; digest: string; now: number }) => Promise<unknown>,
+  after: (passId: Id<"proPasses">, input: OperationInput) => Promise<unknown>,
 ): Promise<ProPassMutationResult> {
   const digest = await digestOf(operationId);
+  const fingerprint = await proPassRequestFingerprint(request);
   const now = Date.now();
   if (digest) {
-    const repeat = await replayedProPassOperation(ctx, digest, now);
+    const repeat = await replayedProPassOperation(ctx, digest, fingerprint, now);
     if (repeat) return repeat;
   }
   const result = await run();
   if (result.action === "unchanged" || !digest) return result;
   const passId = ctx.db.normalizeId("proPasses", result.pass.id);
   if (!passId) return result;
-  await recordProPassOperation(ctx, digest, passId);
-  await after(passId, { actor, operationId, digest, now });
+  await recordProPassOperation(ctx, digest, passId, { fingerprint, action: result.action });
+  await after(passId, { actor, operationId, digest, fingerprint, now });
   const saved = await ctx.db.get(passId);
   return saved ? { action: result.action, pass: toProPassAdminRow(toMovingProPass(saved), now) } : result;
 }
 
 /** After a change that gave `days`, keep the person to one live pass, `days` past their real end. */
 const keepOne = (ctx: MutationCtx, days: unknown) =>
-  (passId: Id<"proPasses">, input: { actor: string; operationId: string; digest: string; now: number }) =>
+  (passId: Id<"proPasses">, input: OperationInput) =>
     consolidateProPerson(ctx, passId, { ...input, addedMs: (typeof days === "number" && Number.isSafeInteger(days) ? days : DEFAULT_PRO_PASS_DAYS) * DAY_MS });
 
 /** The kit's plain-English refusal as a ConvexError, so the admin sees it in production too. */
@@ -234,15 +264,25 @@ const storedPass = (pass: ProPassRecord, appliedOperationIds: string[]) => ({
   appliedOperationIds,
 });
 
-/** Live passes a grant could renew: bound to the account, or email-only for the address. Live index only. */
-async function grantCandidates(ctx: MutationCtx, userId: string | null, email: string | null, now: number) {
+/** Most live passes one key may have before a grant refuses (never reads a cut-short list). */
+const GRANT_CANDIDATES_PER_KEY = 50;
+
+/**
+ * Live passes a grant could renew: bound to the account, or email-only for the address. Live
+ * index only, every one of them or a refusal, under one read budget.
+ */
+async function grantCandidates(ctx: MutationCtx, userId: string | null, email: string | null, now: number, reads: ProPassReads) {
   const found = new Map<string, ReturnType<typeof toMovingProPass>>();
-  const docs = [
-    ...(userId ? await liveBound(ctx, userId, now).take(50) : []),
-    ...(email ? await liveForEmail(ctx, email, now).take(50) : []),
-  ];
+  const docs = [];
+  for (const query of [userId ? liveBound(ctx, userId, now) : null, email ? liveForEmail(ctx, email, now) : null]) {
+    if (!query) continue;
+    reads.spend();
+    const page = await query.take(GRANT_CANDIDATES_PER_KEY + 1);
+    if (page.length > GRANT_CANDIDATES_PER_KEY) throw refuse(TOO_MANY_LINKED.code, TOO_MANY_LINKED.message);
+    docs.push(...page);
+  }
   // A pass that a pending account erasure will delete is never renewed: the grant makes a new one.
-  for (const doc of docs) if (!(await isPassPendingErasure(ctx, doc))) found.set(String(doc._id), toMovingProPass(doc));
+  for (const doc of docs) if (!(await isPassPendingErasure(ctx, doc, reads))) found.set(String(doc._id), toMovingProPass(doc));
   return [...found.values()];
 }
 
@@ -265,8 +305,10 @@ export const grantFriendProPass = mutation({
     if (!isProPassOperationId(args.operationId)) {
       throw refuse("invalid_operation_id", "operationId must be 8 to 128 lowercase letters, digits or :._- characters");
     }
-    return exactlyOnce(ctx, actor, args.operationId, async () => {
+    const request = { kind: "grant", email: args.email, userId: args.userId, durationDays: args.durationDays, note: args.note };
+    return exactlyOnce(ctx, actor, args.operationId, request, async () => {
       const now = Date.now();
+      const reads = new ProPassReads();
       const raw = { email: args.email ?? null, userId: args.userId ?? null };
       // Malformed input is refused by the kit's own rules, with the same words the form shows.
       plainRefusal(() => applyProPassGrant([], { ...raw, durationDays: args.durationDays, note: args.note, grantedBy: actor, now }));
@@ -283,9 +325,9 @@ export const grantFriendProPass = mutation({
           );
         }
         userId = String(account._id);
-        const verified = await currentVerifiedEmails(ctx, account._id);
+        const verified = await currentVerifiedEmails(ctx, account._id, reads);
         if (email && !verified.includes(email)
-          && (await activeAccountsWithVerifiedEmail(ctx, email)).some((other) => other._id !== account._id)) {
+          && (await verifiedHolders(ctx, email, reads)).accountIds.some((other) => other !== String(account._id))) {
           throw refuse("identity_conflict", "That email is verified on a different account. Give Pro by the email or by the account id, not both.");
         }
         if (!email) {
@@ -294,9 +336,12 @@ export const grantFriendProPass = mutation({
         }
         userEmailVerified = email !== null && verified.includes(email);
       } else if (email) {
-        const accounts = await activeAccountsWithVerifiedEmail(ctx, email);
-        if (accounts.length === 1) {
-          userId = String(accounts[0]._id);
+        const holders = await verifiedHolders(ctx, email, reads);
+        if (holders.ambiguous) {
+          throw refuse("ambiguous_email", "That email is verified on more than one Moving account. Give Pro by account id instead.");
+        }
+        if (holders.accountIds.length === 1) {
+          userId = holders.accountIds[0];
           userEmailVerified = true;
         }
       }
@@ -305,7 +350,7 @@ export const grantFriendProPass = mutation({
       // ended pass stays as history and the person gets a fresh one.
       // Named account plus an address it has not verified: they are not proven to be one person,
       // so an email-only pass is never renewed for the account (it gets its own bound pass).
-      const candidates = await grantCandidates(ctx, userId, userId && !userEmailVerified ? null : email, now);
+      const candidates = await grantCandidates(ctx, userId, userId && !userEmailVerified ? null : email, now, reads);
       const result = plainRefusal(() => applyProPassGrant(candidates, {
         email, userId, durationDays: args.durationDays, ...(args.note !== undefined ? { note: args.note } : {}),
         grantedBy: actor, now, userEmailVerified,
@@ -330,8 +375,9 @@ export const extendFriendProPass = mutation({
   args: { ...rowArgs, extraDays: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const actor = await adminOrRefuse(ctx);
-    return exactlyOnce(ctx, actor, args.operationId, async () => {
-      await refuseUnavailableAccount(ctx, args.passId);
+    const request = { kind: "extend", passId: args.passId, expectedRevision: args.expectedRevision, extraDays: args.extraDays };
+    return exactlyOnce(ctx, actor, args.operationId, request, async () => {
+      await refuseDeletedAccount(ctx, args.passId);
       return handlers.extend(ctx, args);
     }, keepOne(ctx, args.extraDays));
   },
@@ -341,8 +387,9 @@ export const regrantFriendProPass = mutation({
   args: { ...rowArgs, durationDays: v.optional(v.number()), note: optionalText },
   handler: async (ctx, args) => {
     const actor = await adminOrRefuse(ctx);
-    return exactlyOnce(ctx, actor, args.operationId, async () => {
-      await refuseUnavailableAccount(ctx, args.passId);
+    const request = { kind: "regrant", passId: args.passId, expectedRevision: args.expectedRevision, durationDays: args.durationDays, note: args.note };
+    return exactlyOnce(ctx, actor, args.operationId, request, async () => {
+      await refuseDeletedAccount(ctx, args.passId);
       return handlers.regrant(ctx, args);
     }, keepOne(ctx, args.durationDays));
   },
@@ -354,7 +401,8 @@ export const revokeFriendProPass = mutation({
     const actor = await adminOrRefuse(ctx);
     // Only a revoke that applies now ends the linked passes. A repeat returns "unchanged" and must
     // not end a pass someone gave again after the first attempt.
-    return exactlyOnce(ctx, actor, args.operationId, () => handlers.revoke(ctx, args), async (passId, input) => {
+    const request = { kind: "revoke", passId: args.passId, expectedRevision: args.expectedRevision, reason: args.reason };
+    return exactlyOnce(ctx, actor, args.operationId, request, () => handlers.revoke(ctx, args), async (passId, input) => {
       const pass = await ctx.db.get(passId);
       if (pass) await revokeSiblingProPasses(ctx, pass, { ...input, now: pass.revokedAt ?? input.now });
     });

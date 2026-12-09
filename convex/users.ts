@@ -8,7 +8,7 @@ import { getCurrentUser } from "./lib/auth";
 import { claimPendingHouseholdInvitationsForUser } from "./lib/householdInvitations";
 import { normalizeCollaboratorEmail } from "./lib/householdMembers";
 import { claimPendingMoveParticipantsForUser } from "./lib/moveParticipantClaim";
-import { isAccountDeleted, isClerkSubjectDeleted, isVerifiedEmailFor, recordVerifiedEmails } from "./lib/proPassAccess";
+import { isClerkSubjectDeleted, isDeletedUser, isVerifiedEmailFor, recordVerifiedEmails } from "./lib/proPassAccess";
 
 export const current = query({
   args: {},
@@ -137,10 +137,10 @@ export const upsertCurrent = mutation({
       .query("users")
       .withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", identity.subject))
       .unique();
-    // A deleted account stays deleted: a still-valid sign-in token can neither recreate it nor
-    // write its email, name or picture back.
+    // A deleted account stays deleted (including one deleted before tombstones existed): a
+    // still-valid sign-in token can neither recreate it nor write its email, name or picture back.
     if (
-      (existing && existing.status === "disabled" && (await isAccountDeleted(ctx, existing._id)))
+      (existing && existing.status === "disabled" && (await isDeletedUser(ctx, existing)))
       || (await isClerkSubjectDeleted(ctx, identity.subject))
     ) {
       throw new ConvexError({ code: "account_deleted", message: "This account was deleted." });

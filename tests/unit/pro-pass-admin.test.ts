@@ -6,7 +6,7 @@ import { api, internal } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import schema from "../../convex/schema";
 import { ACCOUNT_DELETION_CONFIRMATION } from "../../convex/lib/accountPrivacy";
-import { activeProPassForAccount, PRO_PASS_ERASE_STEP_ROWS } from "../../convex/lib/proPassAccess";
+import { activeProPassForAccount, PRO_PASS_ERASE_STEP_ROWS, ProPassReads } from "../../convex/lib/proPassAccess";
 import { DAY_MS, MAX_PRO_PASS_TIME_MS } from "../../convex/lib/usageLimits/proPasses";
 import { storagePlan } from "../../convex/usageLimits";
 import { nativeWebsiteIdentity } from "../helpers/website-session";
@@ -179,7 +179,8 @@ describe("giving Pro", () => {
     const id = opId();
     await admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", operationId: id });
     const again = await admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", operationId: id });
-    expect(again.action).toBe("unchanged");
+    // A retry reports what the first request did, so the card still says the pass was created.
+    expect(again.action).toBe("create");
     expect((await passes())[0].expiresAt).toBe(NOW + 365 * DAY_MS);
     const receipts = await t.run((ctx) => ctx.db.query("auditLogs").collect());
     expect(receipts.some((r) => r.action.startsWith("pro_pass."))).toBe(true);
@@ -406,7 +407,7 @@ describe("ending Pro", () => {
     await admin.mutation(api.proPasses.regrantFriendProPass, { passId: ended.id, operationId: opId(), expectedRevision: ended.revision, durationDays: 365 });
     expect(await proFor(friend)).not.toBeNull();
     const retry = await admin.mutation(api.proPasses.revokeFriendProPass, { passId: bound.id, operationId: revokeOp, expectedRevision: bound.revision });
-    expect(retry.action).toBe("unchanged");
+    expect(retry.action).toBe("revoke");
     expect((await proFor(friend))?.id).toBe(emailId);
   });
 
@@ -423,15 +424,19 @@ describe("ending Pro", () => {
     expect((await proFor(friend))?.id).toBe(String(liveId));
   });
 
-  it("a disabled account never has Pro from a pass", async () => {
+  it("a turned-off account never has Pro from a pass; its pass can be managed but still gives none", async () => {
     const { t, admin, addUser, proFor } = await setup();
     const friend = await addUser({ clerk: "user_friend", email: "friend@example.com" });
     await admin.mutation(api.proPasses.grantFriendProPass, { userId: friend, operationId: opId() });
     await t.run((ctx) => ctx.db.patch(friend, { status: "disabled" }));
     expect(await proFor(friend)).toBeNull();
+    // The card shows +1 year on this row, so the server accepts it (it never shows a refused button).
     const row = (await admin.query(api.proPasses.listProPasses, page)).page[0];
-    await expect(admin.mutation(api.proPasses.extendFriendProPass, { passId: row.id, operationId: opId(), expectedRevision: row.revision, extraDays: 365 }))
-      .rejects.toThrow(/deleted or turned off/);
+    const extended = await admin.mutation(api.proPasses.extendFriendProPass, { passId: row.id, operationId: opId(), expectedRevision: row.revision, extraDays: 365 });
+    expect(extended.action).toBe("extend");
+    expect(await proFor(friend)).toBeNull();
+    // A new grant to it is still refused.
+    await expect(admin.mutation(api.proPasses.grantFriendProPass, { userId: friend, operationId: opId() })).rejects.toThrow(/deleted or turned off/);
   });
 });
 
@@ -617,9 +622,10 @@ describe("account deletion", () => {
   it("leaves a pass given after the deletion alone, and sweeps every verified address however many", async () => {
     const s = await seedFriendWithPasses();
     await s.t.run(async (ctx) => {
+      // Sixty addresses it verified and later stopped verifying (after the old pass was created).
       for (let i = 0; i < 60; i += 1) {
         await ctx.db.insert("accountVerifiedEmails", {
-          userId: s.friend, email: `old${i}@example.com`, current: false, source: "clerk_webhook", verifiedAt: NOW, updatedAt: NOW,
+          userId: s.friend, email: `old${i}@example.com`, current: false, source: "clerk_webhook", verifiedAt: NOW, updatedAt: NOW + 500,
         });
       }
       await ctx.db.insert("proPasses", { ...s.base, email: "old59@example.com", userId: null });
@@ -642,8 +648,13 @@ describe("account deletion", () => {
     const fresh = await s.admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", operationId: opId() });
     expect(fresh.action).toBe("create");
     expect(fresh.pass.id).not.toBe(String(doomed));
-    const row = (await s.admin.query(api.proPasses.listProPasses, page)).page.find((p) => p.id === String(doomed))!;
-    await expect(s.admin.mutation(api.proPasses.extendFriendProPass, { passId: row.id, operationId: opId(), expectedRevision: row.revision, extraDays: 365 }))
+    // The pass being erased leaves the list and the counts at once, so no refused button shows.
+    const rows = (await s.admin.query(api.proPasses.listProPasses, page)).page;
+    expect(rows.some((p) => p.id === String(doomed))).toBe(false);
+    expect(rows.some((p) => p.id === fresh.pass.id)).toBe(true);
+    expect((await s.admin.query(api.proPasses.countProPasses, {})).counts.all).toBe(rows.length);
+    // A stale page or direct call is still refused.
+    await expect(s.admin.mutation(api.proPasses.extendFriendProPass, { passId: String(doomed), operationId: opId(), expectedRevision: "stale", extraDays: 365 }))
       .rejects.toThrow(/being erased/);
     await drain(s.t);
     const left = (await s.passes()).map((p) => String(p._id));
@@ -676,5 +687,136 @@ describe("account deletion", () => {
     expect(JSON.stringify(await s.t.run((ctx) => ctx.db.query("clerkOrganizationMemberships").collect()))).not.toContain("user_friend");
     expect(JSON.stringify(await s.t.run((ctx) => ctx.db.query("auditLogs").collect()))).not.toContain("user_friend");
     expect(JSON.stringify(await s.t.run((ctx) => ctx.db.query("proPassErasureJobs").collect()))).not.toContain("user_friend");
+  });
+});
+
+describe("R4: ownership, legacy deletions, one pass per person, limits and retries", () => {
+  it("erases email passes only through addresses the deleted account verified, and only those created while it did", async () => {
+    const s = await setup();
+    // Someone else's pending pass, for an address the deleting account only typed in (never verified).
+    const victim = await s.t.run((ctx) => ctx.db.insert("proPasses", { ...s.base, email: "victim@example.com", userId: null }));
+    const attacker = await s.addUser({ clerk: "user_attacker", email: "victim@example.com", verified: false });
+    // An address the account stopped verifying before a pass for it was created: that pass is someone else's.
+    await s.t.run((ctx) => ctx.db.insert("accountVerifiedEmails", {
+      userId: attacker, email: "moved@example.com", current: false, source: "clerk_webhook", verifiedAt: NOW - 2000, updatedAt: NOW - 1000,
+    }));
+    const moved = await s.t.run((ctx) => ctx.db.insert("proPasses", { ...s.base, email: "moved@example.com", userId: null }));
+    await s.t.mutation(internal.clerkUsers.disableFromWebhook, { clerkUserId: "user_attacker" });
+    await drain(s.t);
+    const left = (await s.passes()).map((p) => String(p._id));
+    expect(left).toContain(String(victim));
+    expect(left).toContain(String(moved));
+    expect(await s.t.run((ctx) => ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", attacker)).collect())).toEqual([]);
+  });
+
+  it("promotes an admin when Clerk newly verifies the address already stored, and ignores an older read", async () => {
+    vi.stubEnv("ADMIN_EMAILS", "boss@example.com");
+    const { t, addUser, userDoc } = await setup();
+    const boss = await addUser({ clerk: "user_boss", email: "boss@example.com", verified: false });
+    const apply = (verifiedEmails: string[], sourceUpdatedAt: number) =>
+      t.mutation(internal.clerkIdentity.applyVerifiedEmailAndClaim, { clerkUserId: "user_boss", email: "boss@example.com", verifiedEmails, sourceUpdatedAt });
+    await apply([], NOW + 500);
+    expect((await userDoc(boss)).appRole).toBe("member");
+    // An older Backend API read that still listed the address is ignored entirely.
+    await apply(["boss@example.com"], NOW + 100);
+    expect((await userDoc(boss)).appRole).toBe("member");
+    await apply(["boss@example.com"], NOW + 900);
+    expect((await userDoc(boss)).appRole).toBe("admin");
+  });
+
+  it("recognizes an account deleted before tombstones existed: a late Clerk event or token never reactivates it", async () => {
+    const { t, addUser, userDoc } = await setup();
+    const legacy = await t.run((ctx) => ctx.db.insert("users", {
+      clerkUserId: "user_legacy", name: "Deleted user", appRole: "member", status: "disabled", createdAt: NOW, updatedAt: NOW, lastSeenAt: NOW,
+    }));
+    const late = await t.mutation(internal.clerkUsers.upsertFromWebhook, {
+      clerkUserId: "user_legacy", email: "legacy@example.com", verifiedEmails: ["legacy@example.com"], sourceUpdatedAt: NOW + 1000,
+    });
+    expect(late).toBeNull();
+    const row = await userDoc(legacy);
+    expect(row.status).toBe("disabled");
+    expect(row.email).toBeUndefined();
+    expect(row.clerkUserId).not.toBe("user_legacy");
+    expect(await t.run((ctx) => ctx.db.query("accountDeletionTombstones").collect())).toHaveLength(1);
+    await expect(t.withIdentity(nativeWebsiteIdentity("user_legacy", undefined, "sess_legacy")).mutation(api.users.upsertCurrent, {}))
+      .rejects.toThrow(/deleted/);
+    // A legacy Moving deletion (completed request) is recognized too, without the anonymized name.
+    const moving = await addUser({ clerk: "user_moving_legacy", status: "disabled" });
+    await t.run((ctx) => ctx.db.insert("accountDeletionRequests", { userId: moving, status: "completed", requestedAt: NOW, scheduledDeletionAt: NOW, completedAt: NOW }));
+    await t.mutation(internal.clerkUsers.upsertFromWebhook, { clerkUserId: "user_moving_legacy", email: "m@example.com", verifiedEmails: ["m@example.com"] });
+    expect((await userDoc(moving)).status).toBe("disabled");
+    expect(await t.run((ctx) => ctx.db.query("accountDeletionTombstones").collect())).toHaveLength(2);
+  });
+
+  it("verifying an address that has its own pass merges the account's live passes into one bound pass", async () => {
+    const { t, addUser, base, passes, proFor } = await setup();
+    const friend = await addUser({ clerk: "user_friend", email: "friend@example.com" });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("proPasses", { ...base, email: null, userId: String(friend), expiresAt: NOW + 100 * DAY_MS });
+      await ctx.db.insert("proPasses", { ...base, email: "new@example.com", userId: null, expiresAt: NOW + 300 * DAY_MS });
+    });
+    await t.mutation(internal.clerkUsers.upsertFromWebhook, {
+      clerkUserId: "user_friend", email: "friend@example.com", verifiedEmails: ["friend@example.com", "new@example.com"], sourceUpdatedAt: NOW + 1,
+    });
+    const live = (await passes()).filter((p) => p.revokedAt === null);
+    expect(live).toHaveLength(1);
+    expect(live[0]).toMatchObject({ userId: String(friend), expiresAt: NOW + 300 * DAY_MS });
+    expect((await proFor(friend))?.id).toBe(String(live[0]._id));
+  });
+
+  it("an address verified on two accounts belongs to neither: no Pro from its email pass, no grant without the account, no cross-account changes", async () => {
+    const { t, admin, addUser, base, passes, proFor } = await setup();
+    const a = await addUser({ clerk: "user_a", email: "a@example.com" });
+    const b = await addUser({ clerk: "user_b", email: "b@example.com" });
+    const shared = (userId: Id<"users">) => ({ userId, email: "shared@example.com", current: true, source: "clerk_webhook" as const, verifiedAt: NOW, updatedAt: NOW });
+    const [sharedPass, bPass] = await t.run(async (ctx) => {
+      await ctx.db.insert("accountVerifiedEmails", shared(a));
+      await ctx.db.insert("accountVerifiedEmails", shared(b));
+      return [
+        await ctx.db.insert("proPasses", { ...base, email: "shared@example.com", userId: null }),
+        await ctx.db.insert("proPasses", { ...base, email: null, userId: String(b) }),
+      ];
+    });
+    expect(await proFor(a)).toBeNull();
+    expect((await proFor(b))?.id).toBe(String(bPass));
+    await expect(admin.mutation(api.proPasses.grantFriendProPass, { email: "shared@example.com", operationId: opId() }))
+      .rejects.toThrow(/more than one Moving account/);
+    // Extending the shared pass touches only that pass: B's own pass stays live.
+    const row = (await admin.query(api.proPasses.listProPasses, page)).page.find((p) => p.id === String(sharedPass))!;
+    await admin.mutation(api.proPasses.extendFriendProPass, { passId: row.id, operationId: opId(), expectedRevision: row.revision, extraDays: 365 });
+    expect((await passes()).find((p) => p._id === bPass)?.revokedAt).toBeNull();
+    expect((await passes()).find((p) => p._id === sharedPass)?.userId).toBeNull();
+    // Naming the account settles it.
+    const named = await admin.mutation(api.proPasses.grantFriendProPass, { userId: a, email: "shared@example.com", operationId: opId() });
+    expect(named.pass.userId).toBe(a);
+    expect(await proFor(a)).not.toBeNull();
+  });
+
+  it("refuses a change whose linked passes are too many to read, and changes nothing", async () => {
+    const { t, admin, addUser, base, passes } = await setup();
+    const friend = await addUser({ clerk: "user_friend", email: "friend@example.com" });
+    const boundId = await t.run(async (ctx) => {
+      for (let i = 0; i < 51; i += 1) await ctx.db.insert("proPasses", { ...base, email: "friend@example.com", userId: null, expiresAt: NOW + (10 + i) * DAY_MS });
+      return ctx.db.insert("proPasses", { ...base, email: null, userId: String(friend) });
+    });
+    const before = JSON.stringify(await passes());
+    const row = (await admin.query(api.proPasses.listProPasses, page)).page.find((p) => p.id === String(boundId))!;
+    await expect(admin.mutation(api.proPasses.extendFriendProPass, { passId: row.id, operationId: opId(), expectedRevision: row.revision, extraDays: 365 }))
+      .rejects.toThrow(/too many passes or addresses/);
+    expect(JSON.stringify(await passes())).toBe(before);
+    expect(() => new ProPassReads(2).spend(3)).toThrow(/too many passes or addresses/);
+  });
+
+  it("binds an operation id to its request: the same id with another request is refused", async () => {
+    const { admin, passes } = await setup();
+    const id = opId();
+    await admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", operationId: id });
+    await expect(admin.mutation(api.proPasses.grantFriendProPass, { email: "other@example.com", operationId: id }))
+      .rejects.toThrow(/already used for a different change/);
+    const row = (await admin.query(api.proPasses.listProPasses, page)).page[0];
+    await expect(admin.mutation(api.proPasses.extendFriendProPass, { passId: row.id, operationId: id, expectedRevision: row.revision, extraDays: 365 }))
+      .rejects.toThrow(/already used for a different change/);
+    expect(await passes()).toHaveLength(1);
+    expect((await passes())[0].expiresAt).toBe(NOW + 365 * DAY_MS);
   });
 });

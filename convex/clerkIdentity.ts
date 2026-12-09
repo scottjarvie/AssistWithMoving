@@ -24,7 +24,7 @@ import { recordAuditEvent } from "./lib/audit";
 import { claimPendingHouseholdInvitationsForUser } from "./lib/householdInvitations";
 import { normalizeCollaboratorEmail } from "./lib/householdMembers";
 import { claimPendingMoveParticipantsForUser } from "./lib/moveParticipantClaim";
-import { isAccountDeleted, isVerifiedEmailFor, recordVerifiedEmails } from "./lib/proPassAccess";
+import { ensureDeletionRecorded, isVerifiedEmailFor, recordVerifiedEmails } from "./lib/proPassAccess";
 
 type ClerkEmailAddress = {
   id: string;
@@ -122,21 +122,34 @@ export const applyVerifiedEmailAndClaim = internalMutation({
       )
       .unique();
     if (!user) return 0;
-    // A deleted or turned-off account never gets an address written back.
-    if (user.status !== "active" || (await isAccountDeleted(ctx, user._id))) return 0;
+    // A deleted account (including one deleted before tombstones existed, which gets its tombstone
+    // now) or a turned-off one never gets an address written back.
+    if (user.status === "disabled") {
+      await ensureDeletionRecorded(ctx, user, args.clerkUserId);
+      return 0;
+    }
+    if (await ensureDeletionRecorded(ctx, user, args.clerkUserId)) return 0;
     // An ordered snapshot like the webhook's: it fills the verified-address ledger for people who
-    // already had an email stored (whose tokens never prove it), and an older read changes nothing.
+    // already had an email stored (whose tokens never prove it). A read older than a snapshot
+    // already applied changes nothing at all: not the ledger, the stored email or the role.
     if (args.verifiedEmails) {
-      await recordVerifiedEmails(ctx, user._id, args.verifiedEmails, "clerk_api", { replace: true, sourceUpdatedAt: args.sourceUpdatedAt });
+      const applied = await recordVerifiedEmails(ctx, user._id, args.verifiedEmails, "clerk_api", { replace: true, sourceUpdatedAt: args.sourceUpdatedAt });
+      if (!applied) return 0;
     }
     const normalized = args.email ? normalizeCollaboratorEmail(args.email) : null;
     if (!normalized) return 0;
 
+    // Admin by configured email once Clerk verifies it, even when that address was already the
+    // stored one (verification can arrive after the address was first stored).
+    const roleEmail = (await isVerifiedEmailFor(ctx, user._id, normalized)) ? normalized : undefined;
+    const appRole = appRoleForEmail(roleEmail, user.appRole);
+    if (appRole !== user.appRole && user.email === normalized) {
+      await ctx.db.patch(user._id, { appRole, updatedAt: Date.now() });
+    }
     if (user.email !== normalized) {
-      const roleEmail = (await isVerifiedEmailFor(ctx, user._id, normalized)) ? normalized : undefined;
       await ctx.db.patch(user._id, {
         email: normalized,
-        appRole: appRoleForEmail(roleEmail, user.appRole),
+        appRole,
         updatedAt: Date.now(),
       });
       await recordAuditEvent(ctx, {

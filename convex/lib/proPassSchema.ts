@@ -25,6 +25,13 @@ export const proPassSupportTables = {
     passId: v.union(v.id("proPasses"), v.null()),
     retiredAt: v.union(v.number(), v.null()),
     createdAt: v.number(),
+    /**
+     * A one-way digest of the request the operation id was first used for. A retry must send the
+     * same request; the same id with a different request is refused, never applied or replayed.
+     */
+    fingerprint: v.optional(v.string()),
+    /** What the first request did, so a retry reports it (a retried grant still says "created"). */
+    action: v.optional(v.union(v.literal("create"), v.literal("extend"), v.literal("regrant"), v.literal("revoke"))),
   })
     .index("by_digest", ["digest"])
     .index("by_passId", ["passId"]),
@@ -45,15 +52,15 @@ export const proPassSupportTables = {
 
   /**
    * Addresses Clerk has positively verified for an account. Only these match or bind an email
-   * pass. `current` is false once Clerk no longer lists the address; the row stays until the
-   * account is erased, so erasure reaches passes for every address the account ever held.
+   * pass. `current` is false once Clerk no longer lists the address (`updatedAt` is then when it
+   * stopped); the row stays until the account is erased, so erasure reaches the email passes of
+   * every address the account verified, and only those created while it held the address.
    */
   accountVerifiedEmails: defineTable({
     userId: v.id("users"),
     email: v.string(),
     current: v.boolean(),
-    /** `deletion`: the primary address of a deleted account, kept (never current) only until erased. */
-    source: v.union(v.literal("clerk_webhook"), v.literal("clerk_api"), v.literal("session"), v.literal("deletion")),
+    source: v.union(v.literal("clerk_webhook"), v.literal("clerk_api"), v.literal("session")),
     verifiedAt: v.number(),
     updatedAt: v.number(),
   })
@@ -77,7 +84,7 @@ export const proPassSupportTables = {
    */
   proPassErasureJobs: defineTable({
     userId: v.union(v.id("users"), v.null()),
-    /** The account's primary address at deletion; its verified addresses are swept from the ledger. */
+    /** Unused (always empty): erasure reaches addresses only through the verified ledger. */
     emails: v.array(v.string()),
     status: v.union(v.literal("pending"), v.literal("done")),
     deletedPassCount: v.number(),
