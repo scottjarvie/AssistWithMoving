@@ -7,11 +7,15 @@ function output(path, text) {
 }
 const policy = JSON.parse(fs.readFileSync("shared/ai-connection-policy.json", "utf8"));
 const siteBrief = JSON.parse(fs.readFileSync("shared/moving-site-brief.json", "utf8"));
-for (const file of ["public/ai.txt", "public/llms.txt", "public/llms-full.txt"]) {
+function withSharedCopy(file) {
   // The first two paragraphs after the heading are generated from shared copy.
   const [heading, , , ...body] = fs.readFileSync(file, "utf8").split("\n\n");
-  output(file, [heading, siteBrief, policy.instructions, ...body].join("\n\n"));
+  return [heading, siteBrief, policy.instructions, ...body].join("\n\n");
 }
+const entryGuide = withSharedCopy("public/ai.txt");
+output("public/ai.txt", entryGuide);
+output("public/llms.txt", entryGuide);
+output("public/llms-full.txt", withSharedCopy("public/llms-full.txt"));
 // Derive the API-key capability catalogue from tool handlers and the exact
 // backend route-to-power function. Composite handlers include helper powers.
 function source(path) { return ts.createSourceFile(path, fs.readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS); }

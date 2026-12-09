@@ -1871,6 +1871,8 @@ Canonical OAuth tool catalog. This is the exact list in
 tool requires from `MOVING_TOOL_SCOPES` (`convex/lib/aiGrants.ts`). A tool is
 advertised in `tools/list` only when the current grant carries its scope, so a
 connection never sees a capability nobody approved.
+See the [full assistant guide](https://movingmanifest.com/llms-full.txt) for
+canonical media upload request shapes, caps and retries.
 
 | Tool | Required scope | Purpose |
 | --- | --- | --- |
@@ -1880,10 +1882,10 @@ connection never sees a capability nobody approved.
 | `search_move_records` | `moving.context.read` | Search bounded items, boxes, spaces, decisions, estimates, plan results, source checks, and the person's Queue summaries. |
 | `get_move_records` | `moving.context.read` | Hydrate up to 25 selected records with role-filtered detail. |
 | `get_evidence_media` | `moving.evidence.read` | Return selected private move photos as native MCP image content. |
-| `begin_media_upload` | `moving.work.write` | Private original upload through ordinary sessions; see the agent guide for the request shape and caps. |
-| `begin_media_upload_batch` | `moving.work.write` | Private original upload through ordinary sessions; see the agent guide for the request shape and caps. |
-| `finish_media_upload` | `moving.work.write` | Private original upload through ordinary sessions; see the agent guide for the request shape and caps. |
-| `upload_media_inline` | `moving.work.write` | Private original upload through ordinary sessions; see the agent guide for the request shape and caps. |
+| `begin_media_upload` | `moving.work.write` | Start an upload session for one private original. |
+| `begin_media_upload_batch` | `moving.work.write` | Start upload sessions for a batch of private originals. |
+| `finish_media_upload` | `moving.work.write` | Finalize a private original upload. |
+| `upload_media_inline` | `moving.work.write` | Upload a small private original inline. |
 | `save_move_context` | `moving.work.write` | Replay-safe move route/timing/note correction plus room/location upserts. |
 | `save_inventory` | `moving.work.write` | Replay-safe inventory creation and optimistic corrections with estimates, review flags, and source provenance. |
 | `save_planning_record` | `moving.work.write` | Create or optimistically correct a decision, estimate, plan result, or source check. |
@@ -2357,8 +2359,9 @@ cleanup does not delete user move data.
 
 `shared/ai-connection-policy.json` owns common instructions used on connect,
 `/ai`, `/ai.txt`, and `llms*.txt`. `node scripts/build-ai-access.mjs` regenerates
-the public policy prefix and API tool-to-power catalogue from handlers and
-backend route requirements; `--check` verifies parity and rejects undecided
+the public policy prefix, copies the compact `public/ai.txt` guide to
+`public/llms.txt`, and derives the API tool-to-power catalogue from handlers
+and backend route requirements. `--check` verifies parity and rejects undecided
 tools. Both API-key registries refuse household invitation tools locally, including
 dry-run, and the backend blocks that write route. Share-link creation scans the
 actual public packet: obvious keys/tokens/passwords are refused; email addresses,
