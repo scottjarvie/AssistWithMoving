@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
 import { api, internal } from "../../convex/_generated/api";
-import { adminHouseholdDerivedFields, decodeAdminSearchCursor, encodeAdminSearchCursor, splitCapped } from "../../convex/admin";
+import { adminHouseholdDerivedFields, decodeAdminSearchCursor, encodeAdminSearchCursor, searchTablePage, splitCapped } from "../../convex/admin";
 import type { Id } from "../../convex/_generated/dataModel";
 import { generateItemCode } from "../../convex/items";
 import { readinessDimensions, readinessEvaluation } from "../../convex/billing";
@@ -260,8 +260,9 @@ describe("bounded reads", () => {
 
   it("round-trips the admin search cursor and ends when every table is exhausted", () => {
     expect(encodeAdminSearchCursor({ users: null, households: null, moves: null })).toBeNull();
-    const cursor = encodeAdminSearchCursor({ users: 5, households: null, moves: 7 });
-    expect(decodeAdminSearchCursor(cursor!)).toEqual({ users: 5, households: null, moves: 7 });
+    const position = { users: { t: 5, ids: ["a", "b"] }, households: null, moves: { t: 7, ids: [] } };
+    const cursor = encodeAdminSearchCursor(position);
+    expect(decodeAdminSearchCursor(cursor!)).toEqual(position);
   });
 
   it("observability reads newest rate-limit windows first and never reports ok when capped", async () => {
@@ -389,5 +390,78 @@ describe("bounded reads", () => {
     const counting = readinessDimensions({ usage, truncatedDimensions: ["photoStorageBytes"], storage: { ready: false, usedBytes: 0 }, limits })
       .find((row) => row.dimension === "photoStorageBytes")!;
     expect(counting.evaluation.status).toBe("indeterminate");
+  });
+
+  // ---- R4 blockers -------------------------------------------------------
+
+  it("counts ArrayBuffer and typed-array bytes in the read budget", () => {
+    const buffer = new ArrayBuffer(768 * 1024);
+    expect(estimateDocumentBytes({ inputRef: buffer })).toBeGreaterThanOrEqual(786_432);
+    expect(estimateDocumentBytes({ nested: [{ bytes: new Uint8Array(buffer, 0, 1024) }] })).toBeGreaterThanOrEqual(1024);
+    expect(estimateDocumentBytes({ view: new DataView(buffer) })).toBeGreaterThanOrEqual(786_432);
+  });
+
+  it("refuses instead of allowing when a finite quota cannot be verified", async () => {
+    const f = await moveFixture();
+    await f.t.run(async (ctx) => {
+      for (let i = 0; i < 12; i += 1) await insertPhoto(ctx, f, 10);
+    });
+    const result = await f.t.run((ctx) =>
+      checkHouseholdEntitlementUsage(ctx, {
+        householdId: f.householdId,
+        dimension: "photoCount",
+        limit: 100,
+        increment: 1,
+        ceiling: { documents: 10, bytes: Number.POSITIVE_INFINITY },
+      }),
+    );
+    expect(result).toMatchObject({ allowed: false, exact: false });
+    expect(result.reason).toContain("too large to verify");
+  });
+
+  it("admin search pages never skip or repeat rows that share a creation time", async () => {
+    type Row = { _id: string; _creationTime: number; email: string };
+    const table: Row[] = [
+      { _id: "u5", _creationTime: 300, email: "needle-5" },
+      { _id: "u4", _creationTime: 200, email: "needle-4" },
+      { _id: "u3", _creationTime: 200, email: "needle-3" },
+      { _id: "u2", _creationTime: 200, email: "needle-2" },
+      { _id: "x1", _creationTime: 150, email: "other" },
+      { _id: "u1", _creationTime: 100, email: "needle-1" },
+    ];
+    const ctx = {
+      db: {
+        query: () => ({
+          withIndex: (_name: string, range: (q: unknown) => unknown) => {
+            let upper = Number.POSITIVE_INFINITY;
+            const q = { lte: (_field: string, value: number) => ((upper = value), q) };
+            range(q);
+            return {
+              order: () => ({
+                async *[Symbol.asyncIterator]() {
+                  for (const row of table) if (row._creationTime <= upper) yield row;
+                },
+              }),
+            };
+          },
+        }),
+      },
+    };
+    const seen: string[] = [];
+    let position: { t: number; ids: string[] } | null = { t: Number.MAX_SAFE_INTEGER, ids: [] };
+    for (let guard = 0; position && guard < 20; guard += 1) {
+      const page: { matches: Array<{ _id: unknown }>; nextBefore: { t: number; ids: string[] } | null } =
+        await searchTablePage(
+          ctx as never,
+          "users",
+          position,
+          1,
+          createReadBudget(),
+          (doc: unknown) => String((doc as Row).email).startsWith("needle"),
+        );
+      seen.push(...page.matches.map((doc) => String(doc._id)));
+      position = page.nextBefore;
+    }
+    expect(seen).toEqual(["u5", "u4", "u3", "u2", "u1"]);
   });
 });

@@ -310,19 +310,33 @@ export const search = mutation({
   },
 });
 
-type AdminSearchPosition = Record<"users" | "households" | "moves", number | null>;
+/**
+ * Where one table's search continues: rows at or below `t` (_creationTime),
+ * excluding `ids` already scanned at exactly `t`. The id set makes the cursor
+ * safe when several rows share a creation time (e.g. imported data): a page
+ * boundary inside a tie never skips or repeats a row. null = table exhausted.
+ */
+export type AdminSearchTablePosition = { t: number; ids: string[] } | null;
+type AdminSearchPosition = Record<"users" | "households" | "moves", AdminSearchTablePosition>;
 
-/** Start of a search: every table continues below "now". */
-const adminSearchStart = Number.MAX_SAFE_INTEGER;
+/** Start of a search: every table continues from the newest row. */
+const adminSearchStart = (): AdminSearchTablePosition => ({ t: Number.MAX_SAFE_INTEGER, ids: [] });
 
 export function decodeAdminSearchCursor(cursor: string | undefined): AdminSearchPosition {
   if (cursor === undefined) {
-    return { users: adminSearchStart, households: adminSearchStart, moves: adminSearchStart };
+    return { users: adminSearchStart(), households: adminSearchStart(), moves: adminSearchStart() };
   }
   try {
-    const parsed = JSON.parse(cursor) as Partial<AdminSearchPosition>;
-    const read = (value: unknown) =>
-      typeof value === "number" && Number.isFinite(value) ? value : null;
+    const parsed = JSON.parse(cursor) as Partial<Record<keyof AdminSearchPosition, unknown>>;
+    const read = (value: unknown): AdminSearchTablePosition => {
+      if (!value || typeof value !== "object") return null;
+      const { t, ids } = value as { t?: unknown; ids?: unknown };
+      if (typeof t !== "number" || !Number.isFinite(t)) return null;
+      return {
+        t,
+        ids: Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [],
+      };
+    };
     return {
       users: read(parsed.users),
       households: read(parsed.households),
@@ -342,42 +356,52 @@ export function encodeAdminSearchCursor(position: AdminSearchPosition) {
 }
 
 /**
- * One page of one table, newest first, strictly older than `before`. Returns
- * the `_creationTime` to continue below, or null once the table is exhausted.
+ * One page of one table, newest first, continuing from `position`. Returns
+ * the position after the last scanned row (null once the table is exhausted).
  */
-async function searchTablePage<TableName extends "users" | "households" | "moves">(
+export async function searchTablePage<TableName extends "users" | "households" | "moves">(
   ctx: MutationCtx,
   table: TableName,
-  before: number | null,
+  position: AdminSearchTablePosition,
   limit: number,
   budget: ReadBudget,
   matches: (doc: Doc<TableName>) => boolean,
-): Promise<{ matches: Doc<TableName>[]; nextBefore: number | null }> {
-  if (before === null) {
+): Promise<{ matches: Doc<TableName>[]; nextBefore: AdminSearchTablePosition }> {
+  if (position === null) {
     return { matches: [], nextBefore: null };
   }
   const found: Doc<TableName>[] = [];
   if (limit <= 0 || budget.remainingBytes <= 0) {
     // No room on this page: continue from the same position next time.
-    return { matches: found, nextBefore: before };
+    return { matches: found, nextBefore: position };
   }
+  const skip = new Set(position.ids);
   let scanned = 0;
+  // Ids scanned so far at the current (oldest) creation time.
+  let tieTime = position.t;
+  let tieIds = [...position.ids];
   const rows = ctx.db
     .query(table)
-    // `before` is a _creationTime; the generic table union needs the cast.
-    .withIndex("by_creation_time", (q) => q.lt("_creationTime", before as never))
+    // `t` is a _creationTime; the generic table union needs the cast.
+    .withIndex("by_creation_time", (q) => q.lte("_creationTime", position.t as never))
     .order("desc");
   for await (const row of rows) {
     const doc = row as Doc<TableName>;
+    if (doc._creationTime === position.t && skip.has(doc._id)) continue;
     scanned += 1;
     budget.remainingBytes -= estimateDocumentBytes(doc);
+    if (doc._creationTime !== tieTime) {
+      tieTime = doc._creationTime;
+      tieIds = [];
+    }
+    tieIds.push(doc._id);
     if (matches(doc)) found.push(doc);
     if (
       found.length >= limit ||
       scanned >= adminSearchScanCap ||
       budget.remainingBytes <= 0
     ) {
-      return { matches: found, nextBefore: doc._creationTime };
+      return { matches: found, nextBefore: { t: tieTime, ids: tieIds } };
     }
   }
   return { matches: found, nextBefore: null };

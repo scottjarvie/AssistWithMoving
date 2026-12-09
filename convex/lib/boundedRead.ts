@@ -55,15 +55,38 @@ export function utf8ByteLength(text: string) {
 }
 
 /**
- * Conservative size of a document as read: the UTF-8 bytes of its JSON text
- * (so multi-byte text is never undercounted) plus a fixed overhead.
+ * Conservative size of one stored value: UTF-8 bytes for strings (so
+ * multi-byte text is never undercounted), the real byte length of binary
+ * values (ArrayBuffer and typed-array/DataView views, which JSON would report
+ * as "{}"), 8 bytes per number/bigint, and a small per-field allowance for
+ * keys and structure.
  */
-export function estimateDocumentBytes(doc: unknown) {
-  try {
-    return utf8ByteLength(JSON.stringify(doc) ?? "") + documentOverheadBytes;
-  } catch {
-    return 64 * 1024;
+export function estimateValueBytes(value: unknown, depth = 0): number {
+  if (value === null || value === undefined) return 1;
+  if (typeof value === "string") return utf8ByteLength(value) + 2;
+  if (typeof value === "number" || typeof value === "bigint") return 8;
+  if (typeof value === "boolean") return 1;
+  if (value instanceof ArrayBuffer) return value.byteLength + 8;
+  if (ArrayBuffer.isView(value)) return value.byteLength + 8;
+  if (depth > 64) return 64 * 1024;
+  if (Array.isArray(value)) {
+    let bytes = 2;
+    for (const item of value) bytes += estimateValueBytes(item, depth + 1) + 1;
+    return bytes;
   }
+  if (typeof value === "object") {
+    let bytes = 2;
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      bytes += utf8ByteLength(key) + 4 + estimateValueBytes(item, depth + 1);
+    }
+    return bytes;
+  }
+  return 16;
+}
+
+/** Conservative size of a document as read, plus a fixed per-document overhead. */
+export function estimateDocumentBytes(doc: unknown) {
+  return estimateValueBytes(doc) + documentOverheadBytes;
 }
 
 type ScanSource<T> = AsyncIterable<T> | { take(n: number): Promise<T[]> };

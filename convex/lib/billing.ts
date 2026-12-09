@@ -221,11 +221,11 @@ export async function assertHouseholdEntitlement(
 // every scanned row toward Convex's limits). It stops as soon as the answer is
 // known: at the first row that puts usage over the limit (refuse), or at the
 // end of the range (exact allow). Scanned rows and bytes are capped safely
-// below Convex's 32k-document / 16 MiB transaction limits; a household too
-// large to decide within them (e.g. a Pro household past ~30k photos) is
-// allowed and reported `exact: false` rather than crashing the write or
-// refusing it below its quota. Exact enforcement past that size needs a
-// denormalized counter (a schema change).
+// below Convex's 32k-document / 16 MiB transaction limits. A household too
+// large to verify within them (e.g. a Pro household past ~30k photos) is
+// refused with an explicit capacity error rather than crashing the write or
+// being allowed past a finite quota it could not check. Exact enforcement
+// past that size needs a denormalized counter (a schema change).
 export const entitlementScanCeiling = {
   documents: 30_000,
   bytes: 14 * 1024 * 1024,
@@ -376,6 +376,8 @@ export async function checkHouseholdEntitlementUsage(
     limit: number;
     increment: number;
     now?: number;
+    /** Test hook: a smaller scan ceiling. */
+    ceiling?: { documents: number; bytes: number };
   },
 ) {
   const now = args.now ?? Date.now();
@@ -397,14 +399,22 @@ export async function checkHouseholdEntitlementUsage(
   const result = await scanEntitlementUsage(
     entitlementScan(ctx, args.householdId, args.dimension, monthStart, now),
     refuseAt,
+    args.ceiling,
   );
+  if (!result.decided) {
+    // Never fail open past a finite quota that could not be verified.
+    return {
+      allowed: false,
+      used: result.used,
+      exact: false,
+      reason: `This household's ${args.dimension} usage is too large to verify against its limit of ${args.limit.toLocaleString("en-US")}, so this change was not saved. Ask support to reconcile usage for this household.`,
+    };
+  }
   const allowed = result.used + args.increment <= args.limit;
   return {
     allowed,
     used: result.used,
-    // false: the household is too large to count here; allowed rather than
-    // refused below quota (see entitlementScanCeiling).
-    exact: result.decided,
+    exact: true,
     reason: allowed
       ? undefined
       : `This household has reached the ${args.dimension} limit for its current tier.`,
