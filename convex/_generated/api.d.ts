@@ -130,6 +130,7 @@ import type * as lib_planValidators from "../lib/planValidators.js";
 import type * as lib_planningDefaults from "../lib/planningDefaults.js";
 import type * as lib_planningSuggestions from "../lib/planningSuggestions.js";
 import type * as lib_proPassAccess from "../lib/proPassAccess.js";
+import type * as lib_proPassSchema from "../lib/proPassSchema.js";
 import type * as lib_publicPackets from "../lib/publicPackets.js";
 import type * as lib_publicPlanView from "../lib/publicPlanView.js";
 import type * as lib_publicShareComments from "../lib/publicShareComments.js";
@@ -355,6 +356,7 @@ declare const fullApi: ApiFromModules<{
   "lib/planningDefaults": typeof lib_planningDefaults;
   "lib/planningSuggestions": typeof lib_planningSuggestions;
   "lib/proPassAccess": typeof lib_proPassAccess;
+  "lib/proPassSchema": typeof lib_proPassSchema;
   "lib/publicPackets": typeof lib_publicPackets;
   "lib/publicPlanView": typeof lib_publicPlanView;
   "lib/publicShareComments": typeof lib_publicShareComments;

@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { appRoleForEmail } from "./lib/admin";
 import { recordAuditEvent } from "./lib/audit";
-import { eraseProPassesForAccount } from "./lib/proPassAccess";
+import { clerkSubjectDigest, isClerkSubjectDeleted, recordVerifiedEmails, startProPassErasure } from "./lib/proPassAccess";
 import { claimPendingHouseholdInvitationsForUser } from "./lib/householdInvitations";
 import { claimPendingMoveParticipantsForUser } from "./lib/moveParticipantClaim";
 
@@ -11,11 +11,16 @@ export const upsertFromWebhook = internalMutation({
   args: {
     clerkUserId: v.string(),
     email: v.optional(v.string()),
+    /** Clerk's full list of positively verified addresses, when the payload carries it. */
+    verifiedEmails: v.optional(v.array(v.string())),
     name: v.optional(v.string()),
     imageUrl: v.optional(v.string()),
     sourceUpdatedAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    // Clerk deleted this person. A late or replayed create/update must not bring the account,
+    // its email or its Pro back.
+    if (await isClerkSubjectDeleted(ctx, args.clerkUserId)) return null;
     const now = Date.now();
     const existing = await ctx.db
       .query("users")
@@ -38,8 +43,8 @@ export const upsertFromWebhook = internalMutation({
         action: "clerk_user.updated",
         objectTable: "users",
         objectId: existing._id,
-        metadata: { clerkUserId: args.clerkUserId, email: args.email },
       });
+      if (args.verifiedEmails) await recordVerifiedEmails(ctx, existing._id, args.verifiedEmails, "clerk_webhook", true);
 
       await claimPendingHouseholdInvitationsForUser(ctx, {
         userId: existing._id,
@@ -73,8 +78,8 @@ export const upsertFromWebhook = internalMutation({
       action: "clerk_user.created",
       objectTable: "users",
       objectId: userId,
-      metadata: { clerkUserId: args.clerkUserId, email: args.email },
     });
+    if (args.verifiedEmails) await recordVerifiedEmails(ctx, userId, args.verifiedEmails, "clerk_webhook", true);
 
     await claimPendingHouseholdInvitationsForUser(ctx, {
       userId,
@@ -100,13 +105,24 @@ export const disableFromWebhook = internalMutation({
       .query("users")
       .withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", args.clerkUserId))
       .unique();
+    const alreadyDeleted = await isClerkSubjectDeleted(ctx, args.clerkUserId);
 
     if (!existing) {
+      // Clerk can delete someone Moving never saw. Remember it anyway (as a digest, never the raw
+      // id) so a late user.created or user.updated cannot create them.
+      if (!alreadyDeleted) {
+        await ctx.db.insert("accountDeletionTombstones", {
+          subjectDigest: await clerkSubjectDigest(args.clerkUserId),
+          source: "clerk",
+          deletedAt: Date.now(),
+        });
+      }
       return null;
     }
 
-    // Clerk deleted the person: their friend and tester passes go too, before the email is cleared.
-    await eraseProPassesForAccount(ctx, existing);
+    // The deletion commits first: the tombstone and an erasure job (passes, notes, revoke reasons,
+    // receipt links and every verified address) that runs afterwards in small steps.
+    if (!alreadyDeleted) await startProPassErasure(ctx, existing, { source: "clerk", clerkUserId: args.clerkUserId });
 
     await ctx.db.patch(existing._id, {
       email: undefined,
@@ -122,7 +138,6 @@ export const disableFromWebhook = internalMutation({
       action: "clerk_user.disabled",
       objectTable: "users",
       objectId: existing._id,
-      metadata: { clerkUserId: args.clerkUserId },
     });
 
     return existing._id;

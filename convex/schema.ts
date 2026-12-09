@@ -1,5 +1,5 @@
 import { usageLimitTables } from "./usageLimitsSchema";
-import { proPassesTable } from "./lib/usageLimits/pro-pass-convex";
+import { movingProPassesTable, proPassSupportTables } from "./lib/proPassSchema";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
@@ -872,8 +872,10 @@ const aiGrantFields = {
 
 export default defineSchema({
   ...usageLimitTables,
-  // Friend and tester Pro passes (shared kit pro-pass-admin v1.1.0). Additive: one new table.
-  proPasses: proPassesTable,
+  // Friend and tester Pro passes (shared kit pro-pass-admin v1.1.0) and Moving's support tables.
+  // Additive only: new tables and indexes, nothing renamed or removed.
+  proPasses: movingProPassesTable,
+  ...proPassSupportTables,
   users: defineTable({
     clerkUserId: v.string(),
     email: v.optional(v.string()),

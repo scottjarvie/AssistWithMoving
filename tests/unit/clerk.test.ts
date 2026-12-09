@@ -22,7 +22,7 @@ describe("normalizeClerkUser", () => {
         primary_email_address_id: "email_primary",
         email_addresses: [
           { id: "email_other", email_address: "other@example.com" },
-          { id: "email_primary", email_address: "ada@example.com" },
+          { id: "email_primary", email_address: "ada@example.com", verification: { status: "verified" } },
         ],
         image_url: "https://img.example.com/ada.png",
         updated_at: 123,
@@ -30,6 +30,8 @@ describe("normalizeClerkUser", () => {
     ).toEqual({
       clerkUserId: "user_123",
       email: "ada@example.com",
+      // Only positively verified addresses can match a friend Pro pass.
+      verifiedEmails: ["ada@example.com"],
       name: "Ada Lovelace",
       imageUrl: "https://img.example.com/ada.png",
       sourceUpdatedAt: 123,

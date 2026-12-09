@@ -8,6 +8,7 @@ import { getCurrentUser } from "./lib/auth";
 import { claimPendingHouseholdInvitationsForUser } from "./lib/householdInvitations";
 import { normalizeCollaboratorEmail } from "./lib/householdMembers";
 import { claimPendingMoveParticipantsForUser } from "./lib/moveParticipantClaim";
+import { recordVerifiedEmails } from "./lib/proPassAccess";
 
 export const current = query({
   args: {},
@@ -151,6 +152,12 @@ export const upsertCurrent = mutation({
       typeof identity.email === "string" && identity.emailVerified !== false
         ? identity.email
         : undefined;
+    // Friend Pro passes need positive proof: only an explicit email_verified claim counts here
+    // (the Clerk webhook records Clerk's verified addresses too).
+    const provenEmail =
+      typeof identity.email === "string" && identity.emailVerified === true
+        ? [identity.email]
+        : [];
     const name = args.name ?? identity.name;
     const imageUrl = args.imageUrl ?? identity.pictureUrl;
 
@@ -170,6 +177,7 @@ export const upsertCurrent = mutation({
         lastSeenAt: now,
       });
 
+      await recordVerifiedEmails(ctx, existing._id, provenEmail, "session", false);
       await claimPendingHouseholdInvitationsForUser(ctx, {
         userId: existing._id,
         email: claimEmail,
@@ -200,6 +208,7 @@ export const upsertCurrent = mutation({
       lastSeenAt: now,
     });
 
+    await recordVerifiedEmails(ctx, userId, provenEmail, "session", false);
     await claimPendingHouseholdInvitationsForUser(ctx, {
       userId,
       email: tokenEmail,

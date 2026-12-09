@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, type MutationCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx } from "./_generated/server";
 import { requireAppAdmin, recordAdminAccess } from "./lib/admin";
 import {
   apiKeyEffectiveStatus,
@@ -67,6 +67,21 @@ const overviewDistributionFields = new Set([
   "apiKeysByStatus",
   "shareLinksByStatus",
 ]);
+
+/** Server-side page gate for /admin: true only for an active admin account.
+ * It returns a bare boolean so non-admins learn nothing; every admin read and
+ * write still enforces its own guard. */
+export const viewerIsAdmin = query({
+  args: {},
+  handler: async (ctx): Promise<boolean> => {
+    try {
+      await requireAppAdmin(ctx);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+});
 
 export const overview = mutation({
   args: {},

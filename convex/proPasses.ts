@@ -6,24 +6,49 @@
  * - Every function first needs a live Moving website session (Clerk `sess_` id, our own origin, no
  *   OAuth or API-key markers) *and* an active admin account. Anything else is `not_admin`, before
  *   an argument or row is read.
- * - A grant resolves the person once: an account id brings its verified email, an email brings its
- *   one active account, so the kit extends the existing pass instead of starting a second one.
- * - Revoke ends every live pass that gives that person Pro, so Pro always ends at once.
+ * - Every change is exactly once, even after the person is erased: its operation is remembered as
+ *   a digest and a repeat returns the result or is refused.
+ * - A grant resolves the person once, and every change leaves one live pass per person; Revoke
+ *   ends all of that person's live passes at once.
  * - A deleted or disabled account cannot be given Pro (grant, +1 year or Give Pro again).
  */
+import { paginationOptsValidator, type GenericDataModel, type GenericQueryCtx } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import type { DataModel } from "./_generated/dataModel";
-import { mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import type { DataModel, Id } from "./_generated/dataModel";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { requireAppAdmin } from "./lib/admin";
 import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
 import {
   activeAccount,
-  activeAccountsWithEmail,
+  activeAccountsWithVerifiedEmail,
+  consolidateProPerson,
+  currentVerifiedEmails,
+  proPassOperationDigest,
   recordProPassAudit,
+  recordProPassOperation,
+  replayedProPassOperation,
   revokeSiblingProPasses,
+  runProPassErasureStep as eraseStep,
+  toMovingProPass,
 } from "./lib/proPassAccess";
-import { makeProPassAdminFunctions, proPassAdminHandlers } from "./lib/usageLimits/pro-pass-convex";
-import { normalizeProPassEmail, normalizeProPassUserId } from "./lib/usageLimits/pro-passes";
+import {
+  countProPassRows,
+  isProPassOperationId,
+  matchesProPassFilter,
+  matchesProPassSearch,
+  PRO_PASS_FILTERS,
+  toProPassAdminRow,
+  type ProPassFilter,
+} from "./lib/usageLimits/pro-pass-admin";
+import {
+  estimateProPassDocBytes,
+  PRO_PASS_COUNT_BYTE_BUDGET,
+  PRO_PASS_COUNT_SCAN_LIMIT,
+  proPassAdminHandlers,
+  type ProPassAuditEntry,
+  type ProPassMutationResult,
+} from "./lib/usageLimits/pro-pass-convex";
+import { DAY_MS, normalizeProPassEmail, normalizeProPassUserId, PRO_PASS_EXPIRING_SOON_DAYS } from "./lib/usageLimits/pro-passes";
 
 const NOT_ADMIN = { code: "not_admin", message: "Only an admin can manage Pro passes" };
 
@@ -46,28 +71,79 @@ async function adminOrRefuse(ctx: QueryCtx | MutationCtx): Promise<string> {
 const refuse = (code: string, message: string) => new ConvexError({ code, message });
 const ACCOUNT_UNAVAILABLE = "That account was deleted or turned off, so it cannot be given Pro.";
 
-const options = {
+const handlers = proPassAdminHandlers<DataModel>({
   requireAdmin: requireProPassAdmin,
-  audit: async (ctx: MutationCtx, entry: { actor: string; action: string; passId: string; operationId: string; after: Parameters<typeof recordProPassAudit>[1]["after"] }) => {
-    await recordProPassAudit(ctx, entry);
+  audit: async (ctx, entry: ProPassAuditEntry) => {
+    await recordProPassAudit(ctx, { actor: entry.actor, action: entry.action, passId: entry.passId, after: entry.after });
   },
-  /** `users.email` holds only a Clerk-verified address, so it is the proof the kit asks for. */
-  userOwnsVerifiedEmail: async (ctx: MutationCtx, userId: string, email: string) => {
-    const user = await activeAccount(ctx, userId);
-    return normalizeProPassEmail(user?.email) === email;
+  /** Only an address Clerk positively verified for this active account is proof. */
+  userOwnsVerifiedEmail: async (ctx, userId, email) => {
+    const account = await activeAccount(ctx, userId);
+    return account !== null && (await currentVerifiedEmails(ctx, account._id)).includes(email);
   },
-};
+});
 
-const handlers = proPassAdminHandlers<DataModel>(options);
-const kit = makeProPassAdminFunctions<DataModel>(options);
-
-/** Admin list, newest grant first, filtered and searched on the server. */
-export const listProPasses = kit.listProPasses;
-/** Bounded per-status counts for the filter chips. */
-export const countProPasses = kit.countProPasses;
-
+const filterValidator = v.union(
+  v.literal("all"), v.literal("live"), v.literal("active"), v.literal("expiring_soon"), v.literal("expired"), v.literal("revoked"),
+);
+const listArgs = { status: v.optional(filterValidator), search: v.optional(v.string()), asOf: v.optional(v.number()) };
 const optionalText = v.optional(v.union(v.string(), v.null()));
 const rowArgs = { passId: v.string(), operationId: v.string(), expectedRevision: v.string() };
+
+/**
+ * Admin list, newest grant first, filtered and searched on the server. `asOf` is a refresh key the
+ * card bumps when a pass crosses a status boundary; the server always uses its own clock.
+ */
+export const listProPasses = query({
+  args: { paginationOpts: paginationOptsValidator, ...listArgs },
+  handler: async (ctx, args) => {
+    await adminOrRefuse(ctx);
+    return handlers.list(ctx as unknown as GenericQueryCtx<GenericDataModel>, { paginationOpts: args.paginationOpts, status: args.status, search: args.search });
+  },
+});
+
+/**
+ * Chip counts. With a search, every chip counts the passes that match the search, so each chip is
+ * exactly the number of rows its filter lists. `nextBoundaryAt` is the next moment any counted pass
+ * turns "Expiring soon" or ends, so the open card can refresh then. Bounded like the kit's count.
+ */
+export const countProPasses = query({
+  args: listArgs,
+  handler: async (ctx, args) => {
+    await adminOrRefuse(ctx);
+    const now = Date.now();
+    const status: ProPassFilter = (PRO_PASS_FILTERS as readonly string[]).includes(args.status ?? "") ? (args.status as ProPassFilter) : "all";
+    const search = (args.search ?? "").slice(0, 200);
+    const rows = [];
+    let bytes = 0;
+    let cappedBy: "rows" | "bytes" | null = null;
+    let nextBoundaryAt: number | null = null;
+    let scanned = 0;
+    for await (const doc of ctx.db.query("proPasses")) {
+      if (scanned === PRO_PASS_COUNT_SCAN_LIMIT) { cappedBy = "rows"; break; }
+      scanned += 1;
+      bytes += estimateProPassDocBytes(doc as unknown as Record<string, unknown>);
+      if (bytes > PRO_PASS_COUNT_BYTE_BUDGET) { cappedBy = "bytes"; break; }
+      const row = toProPassAdminRow(toMovingProPass(doc), now);
+      if (doc.revokedAt === null) {
+        for (const at of [doc.expiresAt - PRO_PASS_EXPIRING_SOON_DAYS * DAY_MS, doc.expiresAt]) {
+          if (at > now && (nextBoundaryAt === null || at < nextBoundaryAt)) nextBoundaryAt = at;
+        }
+      }
+      if (matchesProPassSearch(row, search)) rows.push(row);
+    }
+    const exact = cappedBy === null;
+    return {
+      counts: countProPassRows(rows),
+      total: rows.filter((row) => matchesProPassFilter(row, status)).length,
+      exact,
+      truncated: !exact,
+      cappedAt: exact ? null : scanned,
+      cappedBy,
+      nextBoundaryAt,
+    };
+  },
+});
 
 /** The pass a row action names, when it exists. The kit refuses a missing one itself. */
 async function passFor(ctx: MutationCtx, passId: string) {
@@ -75,7 +151,7 @@ async function passFor(ctx: MutationCtx, passId: string) {
   return id ? await ctx.db.get(id) : null;
 }
 
-/** A pass bound to an account that is gone or turned off is never given time again. */
+/** A pass bound to an account that is gone, deleted or turned off is never given time again. */
 async function refuseUnavailableAccount(ctx: MutationCtx, passId: string) {
   const pass = await passFor(ctx, passId);
   if (pass && pass.userId !== null && !(await activeAccount(ctx, pass.userId))) {
@@ -83,55 +159,97 @@ async function refuseUnavailableAccount(ctx: MutationCtx, passId: string) {
   }
 }
 
+/** The digest of a well-formed operation id; a malformed one is left for the kit to refuse. */
+const digestOf = async (operationId: string) => (isProPassOperationId(operationId) ? await proPassOperationDigest(operationId) : null);
+
+/**
+ * Run one admin change exactly once: a repeat (even after erasure) never applies again; an applied
+ * change records its digest, then `after` keeps the person to one live pass (or ends them all).
+ */
+async function exactlyOnce(
+  ctx: MutationCtx, actor: string, operationId: string,
+  run: () => Promise<ProPassMutationResult>,
+  after: (passId: Id<"proPasses">, input: { actor: string; operationId: string; digest: string; now: number }) => Promise<unknown>,
+): Promise<ProPassMutationResult> {
+  const digest = await digestOf(operationId);
+  const now = Date.now();
+  if (digest) {
+    const repeat = await replayedProPassOperation(ctx, digest, now);
+    if (repeat) return repeat;
+  }
+  const result = await run();
+  if (result.action === "unchanged" || !digest) return result;
+  const passId = ctx.db.normalizeId("proPasses", result.pass.id);
+  if (!passId) return result;
+  await recordProPassOperation(ctx, digest, passId);
+  await after(passId, { actor, operationId, digest, now });
+  const saved = await ctx.db.get(passId);
+  return saved ? { action: result.action, pass: toProPassAdminRow(toMovingProPass(saved), now) } : result;
+}
+
+const keepOne = (ctx: MutationCtx) =>
+  (passId: Id<"proPasses">, input: { actor: string; operationId: string; digest: string; now: number }) => consolidateProPerson(ctx, passId, input);
+
 export const grantFriendProPass = mutation({
   args: { email: optionalText, userId: optionalText, durationDays: v.optional(v.number()), note: optionalText, operationId: v.string() },
   handler: async (ctx, args) => {
-    await adminOrRefuse(ctx);
-    // Only well-formed values are resolved here; anything else goes to the kit unchanged, so its
-    // refusal (the same wording the form shows) is what the admin sees.
-    let email = normalizeProPassEmail(args.email);
-    let userId = normalizeProPassUserId(args.userId);
-    const emailGiven = typeof args.email === "string" && args.email.trim() !== "";
-    const userGiven = typeof args.userId === "string" && args.userId.trim() !== "";
-    if ((emailGiven && !email) || (userGiven && !userId)) return handlers.grant(ctx, args);
+    const actor = await adminOrRefuse(ctx);
+    return exactlyOnce(ctx, actor, args.operationId, async () => {
+      // Only well-formed values are resolved here; anything else goes to the kit unchanged, so its
+      // refusal (the same wording the form shows) is what the admin sees.
+      let email = normalizeProPassEmail(args.email);
+      let userId = normalizeProPassUserId(args.userId);
+      const emailGiven = typeof args.email === "string" && args.email.trim() !== "";
+      const userGiven = typeof args.userId === "string" && args.userId.trim() !== "";
+      if ((emailGiven && !email) || (userGiven && !userId)) return handlers.grant(ctx, args);
 
-    if (userId) {
-      const account = await activeAccount(ctx, userId);
-      if (!account) {
-        throw refuse(
-          ctx.db.normalizeId("users", userId) ? "account_unavailable" : "unknown_account",
-          ctx.db.normalizeId("users", userId) ? ACCOUNT_UNAVAILABLE : "No Moving account has that account id. Copy it from Support search, or give Pro by email.",
-        );
+      if (userId) {
+        const account = await activeAccount(ctx, userId);
+        if (!account) {
+          const known = ctx.db.normalizeId("users", userId) !== null;
+          throw refuse(
+            known ? "account_unavailable" : "unknown_account",
+            known ? ACCOUNT_UNAVAILABLE : "No Moving account has that account id. Copy it from Support search, or give Pro by email.",
+          );
+        }
+        userId = String(account._id);
+        const verified = await currentVerifiedEmails(ctx, account._id);
+        if (email && !verified.includes(email)
+          && (await activeAccountsWithVerifiedEmail(ctx, email)).some((other) => other._id !== account._id)) {
+          throw refuse("identity_conflict", "That email is verified on a different account. Give Pro by the email or by the account id, not both.");
+        }
+        if (!email) {
+          const primary = normalizeProPassEmail(account.email);
+          email = primary && verified.includes(primary) ? primary : verified.length === 1 ? verified[0] : null;
+        }
+      } else if (email) {
+        const accounts = await activeAccountsWithVerifiedEmail(ctx, email);
+        if (accounts.length === 1) userId = String(accounts[0]._id);
       }
-      userId = String(account._id);
-      const accountEmail = normalizeProPassEmail(account.email);
-      if (email && accountEmail && email !== accountEmail) {
-        throw refuse("identity_conflict", "That account signs in with a different email. Give Pro by the email or by the account id, not both.");
-      }
-      email = email ?? accountEmail;
-    } else if (email) {
-      const accounts = await activeAccountsWithEmail(ctx, email);
-      if (accounts.length === 1) userId = String(accounts[0]._id);
-    }
-    return handlers.grant(ctx, { ...args, email, userId });
+      return handlers.grant(ctx, { ...args, email, userId });
+    }, keepOne(ctx));
   },
 });
 
 export const extendFriendProPass = mutation({
   args: { ...rowArgs, extraDays: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await adminOrRefuse(ctx);
-    await refuseUnavailableAccount(ctx, args.passId);
-    return handlers.extend(ctx, args);
+    const actor = await adminOrRefuse(ctx);
+    return exactlyOnce(ctx, actor, args.operationId, async () => {
+      await refuseUnavailableAccount(ctx, args.passId);
+      return handlers.extend(ctx, args);
+    }, keepOne(ctx));
   },
 });
 
 export const regrantFriendProPass = mutation({
   args: { ...rowArgs, durationDays: v.optional(v.number()), note: optionalText },
   handler: async (ctx, args) => {
-    await adminOrRefuse(ctx);
-    await refuseUnavailableAccount(ctx, args.passId);
-    return handlers.regrant(ctx, args);
+    const actor = await adminOrRefuse(ctx);
+    return exactlyOnce(ctx, actor, args.operationId, async () => {
+      await refuseUnavailableAccount(ctx, args.passId);
+      return handlers.regrant(ctx, args);
+    }, keepOne(ctx));
   },
 });
 
@@ -139,13 +257,20 @@ export const revokeFriendProPass = mutation({
   args: { ...rowArgs, reason: optionalText },
   handler: async (ctx, args) => {
     const actor = await adminOrRefuse(ctx);
-    const result = await handlers.revoke(ctx, args);
-    // Only a revoke that applied now ends the linked passes. A retried operation returns
-    // "unchanged" and must not end a pass someone gave again after the first attempt.
-    if (result.action === "revoke") {
-      const pass = await passFor(ctx, args.passId);
-      if (pass) await revokeSiblingProPasses(ctx, pass, { actor, operationId: args.operationId, now: result.pass.revokedAt ?? Date.now() });
-    }
-    return result;
+    // Only a revoke that applies now ends the linked passes. A repeat returns "unchanged" and must
+    // not end a pass someone gave again after the first attempt.
+    return exactlyOnce(ctx, actor, args.operationId, () => handlers.revoke(ctx, args), async (passId, input) => {
+      const pass = await ctx.db.get(passId);
+      if (pass) await revokeSiblingProPasses(ctx, pass, { ...input, now: pass.revokedAt ?? input.now });
+    });
+  },
+});
+
+/** One bounded erasure step for a deleted account. Scheduled with nothing but the job id. */
+export const runProPassErasureStep = internalMutation({
+  args: { jobId: v.id("proPassErasureJobs") },
+  handler: async (ctx, args): Promise<null> => {
+    await eraseStep(ctx, args.jobId);
+    return null;
   },
 });

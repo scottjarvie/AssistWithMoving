@@ -17,7 +17,7 @@ import {
 import { recordAuditEvent } from "./lib/audit";
 import { requireCurrentUser } from "./lib/auth";
 import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
-import { eraseProPassesForAccount } from "./lib/proPassAccess";
+import { startProPassErasure } from "./lib/proPassAccess";
 import { visibilityForHouseholdRole } from "./lib/roles";
 
 export const status = query({
@@ -243,8 +243,9 @@ export const completeAccountDeletion = mutation({
       disableUserMoveParticipants(ctx, user._id, now),
     ]);
 
-    // Before the user row is anonymized: the erase needs the verified email it is about to lose.
-    const { deletedProPassCount, redactedProPassCount } = await eraseProPassesForAccount(ctx, user);
+    // Before the user row is anonymized: mark the account deleted (it never gets Pro again) and
+    // queue the erasure of its friend Pro passes, which runs afterwards in small steps.
+    await startProPassErasure(ctx, user, { source: "moving" });
 
     const completedSummary = {
       revokedApiKeyCount,
@@ -252,8 +253,6 @@ export const completeAccountDeletion = mutation({
       disabledMembershipCount,
       disabledMoveGrantCount,
       disabledMoveParticipantCount,
-      deletedProPassCount,
-      redactedProPassCount,
     };
 
     await ctx.db.patch(user._id, anonymizedUserPatch(now));
