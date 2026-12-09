@@ -32,10 +32,9 @@ function JourneyStep({
           )}
         </span>
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-            Step {number}
-          </p>
-          <h2 className="mt-1 font-semibold">{title}</h2>
+          <h2 className="font-semibold">
+            <span className="text-muted-foreground">{number}. </span>{title}
+          </h2>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">{body}</p>
         </div>
       </div>
@@ -68,9 +67,6 @@ export function FirstMoveJourney({
         aria-hidden="true"
       />
       <div className="relative">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-          First useful loop
-        </p>
         <h2
           id="first-move-journey-title"
           className="mt-1 text-xl font-semibold"

@@ -2648,7 +2648,7 @@ function UnderlayPanel({
                     opacity: 0.3,
                     originX: 0,
                     originY: 0,
-                    scaleInPerPx: 120 / Math.max(width, height, 1),
+                    scaleInPerPx: 120 / Math.max(width ?? 0, height ?? 0, 1),
                     rotationDeg: 0,
                   },
                 },

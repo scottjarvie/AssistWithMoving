@@ -131,3 +131,66 @@ it("repeat attachment of the same stored photo changes no bytes", async () => {
   const args = { householdId: f.householdId, moveId: f.moveId, caller: { subject: "synthetic-owner", claims: { client_id: "synthetic-ai" } }, photoIds: [done.photoId as import("../../convex/_generated/dataModel").Id<"itemPhotos">], attachTo: { itemId } };
   const before = (await f.summary()).usedBytes; await f.t.mutation(internal.mcpToolsImages.attachPhotos, args); await f.t.mutation(internal.mcpToolsImages.attachPhotos, args); expect((await f.summary()).usedBytes).toBe(before);
 });
+
+it("serves REST upload and display capabilities on the product origin", async () => {
+  const { assertNoProviderAddress } = await import("../../convex/lib/media/upload-contract");
+  const f = await fixture();
+  const key = await f.key();
+  const authorization = `Bearer ${key.raw}`;
+  const path = `moves/${f.moveId}/photos/upload-init`;
+  const request = (body: unknown) => f.t.action(internal.restApiActions.handle, {
+    method: "POST", path, query: {}, authorization, idempotencyKey: "rest-relay", body,
+  });
+  const input = { mimeType: "image/png", sizeBytes: png.length, operationId: "rest-relay" };
+  const init = await request(input);
+  expect(init.status, JSON.stringify(init.body)).toBe(201);
+  const data = (init.body as { data: { uploadUrl: string; uploadSessionId: string } }).data;
+  expect(() => assertNoProviderAddress(JSON.stringify(init.body), ["synthetic-put.invalid"])).not.toThrow();
+  // A response written before the relay rollout must never reach the caller.
+  await f.t.run(async ctx => {
+    const previous = await ctx.db.query("apiIdempotencyKeys").withIndex("by_api_key_key",
+      q => q.eq("apiKeyId", key.id).eq("idempotencyKey", "rest-relay")).unique();
+    await ctx.db.patch(previous!._id, {
+      response: { data: { ...data, uploadUrl: "https://bucket.backblazeb2.com/object?X-Amz-Signature=old" } },
+    });
+  });
+  const replay = await request(input);
+  expect(replay.status, JSON.stringify(replay.body)).toBe(201);
+  expect(replay.body).toMatchObject({ data: { uploadSessionId: data.uploadSessionId } });
+  expect(() => assertNoProviderAddress(JSON.stringify(replay.body))).not.toThrow();
+  const putUrl = new URL(data.uploadUrl);
+  expect(putUrl.origin + putUrl.pathname).toBe("https://movingmanifest.com/api/ai-upload");
+  const transferred = await f.t.fetch(`/ai-upload${putUrl.search}`, { method: "PUT", body: Buffer.from(png) });
+  expect(transferred.status, await transferred.text()).toBe(200);
+
+  const finished = await f.t.action(internal.restApiActions.handle, {
+    method: "POST", path: "photos/finalize", query: {}, authorization,
+    body: { moveId: f.moveId, uploadSessionId: data.uploadSessionId, width: 2, height: 2, operationId: "rest-relay" },
+  });
+  expect(finished.status, JSON.stringify(finished.body)).toBe(201);
+  const { photoId } = (finished.body as { data: { photoId: string } }).data;
+  const display = await f.t.action(internal.restApiActions.handle, {
+    method: "GET", path: `moves/${f.moveId}/photos/${photoId}/display-url`,
+    query: { variant: "thumb" }, authorization,
+  });
+  expect(display.status, JSON.stringify(display.body)).toBe(200);
+  expect(() => assertNoProviderAddress(JSON.stringify(display.body), ["synthetic-put.invalid"])).not.toThrow();
+  const displayData = (display.body as { data: { url: string; expiresAt: number } }).data;
+  const displayUrl = new URL(displayData.url);
+  expect(displayUrl.origin + displayUrl.pathname).toBe("https://movingmanifest.com/api/media/display");
+
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    expect(new URL(url).hostname).toBe("synthetic-put.invalid");
+    expect(options.redirect).toBe("error");
+    const object = storage.objects.get(decodeURIComponent(new URL(url).pathname.slice(1)))!;
+    return new Response(Buffer.from(object.bytes), { headers: { "Content-Type": object.mime } });
+  });
+  const preview = await f.t.fetch(`/media/display${displayUrl.search}`);
+  expect(preview.status).toBe(200);
+  expect(preview.headers.get("Location")).toBeNull();
+  expect(preview.headers.get("Content-Type")).toBe("image/webp");
+  expect((await preview.arrayBuffer()).byteLength).toBeGreaterThan(0);
+
+  vi.setSystemTime(displayData.expiresAt + 1000);
+  expect((await f.t.fetch(`/media/display${displayUrl.search}`)).status).toBe(404);
+});

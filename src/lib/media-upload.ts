@@ -12,6 +12,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import {
   fileSha256Hex,
   imageDimensions,
+  photoFileMimeType,
   uploadFileWithProgress,
 } from "@/lib/photo-upload";
 
@@ -84,7 +85,7 @@ export async function uploadMediaFile({
         operationId,
         householdId,
         moveId,
-        mimeType: file.type,
+        mimeType: photoFileMimeType(file),
         sizeBytes: file.size,
       });
       if (session.replayedPhotoId) return session.replayedPhotoId as Id<"itemPhotos">;

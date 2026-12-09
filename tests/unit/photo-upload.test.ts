@@ -58,7 +58,7 @@ describe("photo upload validation", () => {
 
   it("rejects unsupported file types", () => {
     expect(
-      validatePhotoUploadFile({ type: "application/pdf", size: 1024 })
+      validatePhotoUploadFile({ type: "application/zip", size: 1024 })
     ).toMatchObject({
       ok: false,
     });

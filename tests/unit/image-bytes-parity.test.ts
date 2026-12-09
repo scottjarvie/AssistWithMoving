@@ -428,7 +428,7 @@ describe("Step 12/13: image-byte helpers and per-door parity pin", () => {
         }),
         {},
       ),
-    ).rejects.toThrow("Direct image upload accepts JPEG, PNG, or WebP images.");
+    ).rejects.toThrow("Direct evidence upload accepts JPEG, PNG, WebP, HEIC, HEIF, or PDF.");
 
     // JSON sourceUrl passthrough
     const jsonSourceReq = new Request("https://movingmanifest.test/api/v1/photos/upload", {
@@ -529,7 +529,7 @@ describe("Step 12/13: image-byte helpers and per-door parity pin", () => {
         {},
       ),
     ).rejects.toThrow(
-      "Use raw JPEG, PNG, or WebP bytes, multipart form data, or JSON with exactly one of sourceUrl, dataUrl, or fileBase64.",
+      "Use raw JPEG, PNG, WebP, HEIC, HEIF, or PDF bytes, multipart form data, or JSON with exactly one of sourceUrl, dataUrl, or fileBase64.",
     );
 
     const noFileForm = new FormData();

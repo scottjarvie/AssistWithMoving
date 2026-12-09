@@ -9,7 +9,7 @@ import { checkFileSize, type LimitSettings } from "./lib/usageLimits/core";
 import { siteDefaults } from "./lib/mediaStorage";
 function fileSizeFailure(kind: string, bytes: number, site: LimitSettings | null, override: LimitSettings | null) { return checkFileSize(kind, bytes, effectiveFileCap(kind, siteDefaults, site, override)); }
 import { referencedObject, claimedUploadObject } from "./storageDeletion";
-import { releaseUpload, reserveUpload, commitUpload, closeUploadReservation, restoreUploadReservation, addStoredCopy, ownerFor, limitsFor } from "./usageLimits";
+import { releaseUpload, reserveUpload, commitUpload, closeUploadReservation, restoreUploadReservation, addStoredCopy, ownerFor, limitsFor, uploadPolicy } from "./usageLimits";
 import { mcpCallerValidator } from "convex-mcp-gateway";
 import { aiMutation, publicationArgs } from "./lib/sharedPublishing";
 import { ConvexError, v, type Infer } from "convex/values";
@@ -70,6 +70,8 @@ import {
   assertDerivativeUploadsAllowed,
   assertImageDerivativeUploadFileShape,
   assertImageDimensions,
+  usesServerEvidenceDimensions,
+  matchesNewEvidenceSignature,
   assertOriginalUploadFileShape,
   fileExtensionForMediaMimeType,
   mediaKindForMimeType,
@@ -658,6 +660,9 @@ async function runInitUpload(
 ): Promise<InitUploadResult> {
   {
     const original = assertOriginalUploadFileShape(args, Number.MAX_SAFE_INTEGER);
+    if (usesServerEvidenceDimensions(original.mimeType) && args.derivatives?.length) {
+      throw new ConvexError("The server prepares renditions for HEIC, HEIF and PDF originals.");
+    }
     const normalizedDerivatives = (args.derivatives ?? []).map((derivative) => {
       const normalized = assertImageDerivativeUploadFileShape({
         mimeType: derivative.mimeType,
@@ -775,6 +780,15 @@ async function runInitUpload(
   }
 }
 
+export const uploadImageCap = query({
+  args: { householdId: v.id("households"), moveId: v.id("moves") },
+  handler: async (ctx, { householdId, moveId }) => {
+    await requireMovePermission(ctx, householdId, moveId, "inventory:read");
+    const { maxFileBytes } = await uploadPolicy(ctx, householdId);
+    return maxFileBytes.image;
+  },
+});
+
 export const initUpload = action({
   args: initUploadArgs,
   handler: async (ctx, args): Promise<InitUploadResult> => {
@@ -841,6 +855,8 @@ type FinalizeUploadResult = {
   derivativeStatus?: "pending" | "ready" | "failed";
   derivativeError?: string;
   derivativeNote: string;
+  width?: number;
+  height?: number;
   storage?: Awaited<ReturnType<typeof import("./usageLimits").summaryFor>>;
 };
 
@@ -861,7 +877,7 @@ async function runFinalizeUpload(
       apiActor,
     });
 
-    if (session.completedPhotoId) return { photoId: session.completedPhotoId, derivativeStatus: session.completedPhoto?.derivativeStatus, derivativeError: session.completedPhoto?.derivativeError, derivativeNote: derivativeNoteForStatus(session.completedPhoto?.derivativeStatus), storage: await ctx.runQuery(internal.usageLimits.summaryInternal, { householdId: args.householdId }) };
+    if (session.completedPhotoId) return { photoId: session.completedPhotoId, ...session.completedPhoto, derivativeNote: derivativeNoteForStatus(session.completedPhoto?.derivativeStatus), storage: await ctx.runQuery(internal.usageLimits.summaryInternal, { householdId: args.householdId }) };
     await ctx.runMutation(internal.photos.startFinalize, { householdId: args.householdId, moveId: args.moveId, uploadSessionId: args.uploadSessionId, apiActor });
     try {
       const head = await b2Client().send(
@@ -878,6 +894,15 @@ async function runFinalizeUpload(
         !contentTypesMatch(head.ContentType, session.expectedMimeType)
       ) {
         throw new Error("Uploaded object type does not match the session.");
+      }
+      if (usesServerEvidenceDimensions(session.expectedMimeType)) {
+        const prefix = await b2Client().send(new GetObjectCommand({
+          Bucket: session.originalBucket, Key: session.originalStorageKey, VersionId: head.VersionId,
+          IfMatch: head.ETag, Range: `bytes=0-${Math.min(session.expectedSizeBytes, 512) - 1}`,
+        }));
+        if (!prefix.Body || !matchesNewEvidenceSignature(await prefix.Body.transformToByteArray(), session.expectedMimeType)) {
+          throw new Error("The original does not match its declared type.");
+        }
       }
       if (session.mediaKind === "audio") {
         const version = head.VersionId;
@@ -959,6 +984,7 @@ async function runFinalizeUpload(
     const photoId = finished.photoId!;
     let derivativeStatus = imageDerivativeStatusForSession(session);
     let derivativeError: string | undefined;
+    let { width, height } = args;
     if (shouldGenerateServerDerivatives(session)) {
       try {
         const generated = await ctx.runAction(
@@ -967,6 +993,7 @@ async function runFinalizeUpload(
             bucketName: session.originalBucket ?? config.bucketName,
             moveId: args.moveId,
             originalStorageKey: session.originalStorageKey,
+            mimeType: session.expectedMimeType,
             photoId,
           },
         );
@@ -974,10 +1001,12 @@ async function runFinalizeUpload(
           householdId: args.householdId,
           moveId: args.moveId,
           photoId,
-          derivativeRefs: generated.derivativeRefs,
+          ...generated,
           apiActor,
         });
         derivativeStatus = "ready";
+        width = generated.width ?? width;
+        height = generated.height ?? height;
       } catch (error) {
         derivativeStatus = "failed";
         derivativeError = derivativeProcessingError(error);
@@ -997,6 +1026,7 @@ async function runFinalizeUpload(
       photoId,
       derivativeStatus,
       derivativeError,
+      width, height,
       derivativeNote: derivativeNoteForStatus(derivativeStatus),
     };
   }
@@ -1811,7 +1841,7 @@ export const getUploadSession = internalQuery({
 
     const photo = session.completedPhotoId ? await ctx.db.get(session.completedPhotoId) : null;
     if (session.completedPhotoId && !photo) throw new ConvexError("This upload was removed. Start a new upload with a new operationId.");
-    return { ...session, completedPhoto: photo ? { derivativeStatus: photo.derivativeStatus, derivativeError: photo.derivativeError } : undefined };
+    return { ...session, completedPhoto: photo ? { derivativeStatus: photo.derivativeStatus, derivativeError: photo.derivativeError, width: photo.width, height: photo.height } : undefined };
   },
 });
 
@@ -2007,6 +2037,7 @@ async function completeSession(ctx: MutationCtx, args: Infer<typeof completeVali
     if (mediaKind === "audio" && !session.audioValidated) throw new ConvexError(invalidAudioFileError());
     assertImageDimensions({
       mediaKind,
+      mimeType: session.expectedMimeType,
       width: args.width,
       height: args.height,
     });
@@ -2114,6 +2145,8 @@ export const markGeneratedDerivativesReady = aiMutation({
     moveId: v.id("moves"),
     photoId: v.id("itemPhotos"),
     derivativeRefs: derivativeRefsValidator,
+    width: v.optional(v.number()),
+    height: v.optional(v.number()),
     apiActor: v.optional(apiPhotoActorValidator),
   },
   handler: async (ctx, args) => {
@@ -2139,6 +2172,7 @@ export const markGeneratedDerivativesReady = aiMutation({
 
     await ctx.db.patch(args.photoId, {
       derivativeRefs: args.derivativeRefs,
+      ...(args.width !== undefined && args.height !== undefined ? { width: args.width, height: args.height } : {}),
       derivativeStatus: "ready",
       derivativeError: undefined,
       derivativesUpdatedAt: Date.now(),
@@ -2381,12 +2415,17 @@ export const prepareStoredDerivative = internalMutation({
   },
 });
 export const recordStoredDerivative = internalMutation({
-  args: { photoId: v.id("itemPhotos"), variant: photoDerivativeVariantValidator, storageKey: v.string(), bytes: v.number() },
+  args: { photoId: v.id("itemPhotos"), variant: v.optional(photoDerivativeVariantValidator), storageKey: v.string(), bytes: v.number() },
   handler: async (ctx, args) => {
     const photo = await ctx.db.get(args.photoId);
     if (!photo) throw new ConvexError("Photo not found.");
     const intent = await ctx.db.query("generatedObjects").withIndex("by_key", q => q.eq("storageKey", args.storageKey)).unique();
     if (intent && (intent.photoId !== photo._id || intent.bytes !== args.bytes)) throw new ConvexError("Generated object does not match its intent.");
+    if (args.variant === undefined) {
+      if (!intent) throw new ConvexError("Missing generated object intent.");
+      await ctx.db.patch(intent._id, { state: "active" });
+      return;
+    }
     if (photo.derivativeRefs[args.variant] === args.storageKey) return;
     if (!intent) await addStoredCopy(ctx, photo.householdId, args.bytes);
     else await addStoredCopy(ctx, photo.householdId, 0);

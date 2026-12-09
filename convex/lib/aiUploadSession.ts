@@ -15,7 +15,7 @@ export function sameUploadPrincipal(a: McpPrincipal, b: McpPrincipal) { return a
 
 /** Recheck the admitted credential inside the transaction that creates the photo. */
 export async function requireOrdinaryAiUploadCommit(
-  ctx: MutationCtx,
+  ctx: QueryCtx | MutationCtx,
   session: Doc<"photoUploadSessions">,
   actor: { apiKeyId: string; createdByUserId: Id<"users">; oauthCaller?: { subject: string; claims?: Record<string, unknown> } },
 ) {
@@ -135,7 +135,7 @@ export async function checkAiUploadFile(ctx: QueryCtx | MutationCtx, householdId
   let shape;
   try {
     shape = assertOriginalUploadFileShape(input, Number.MAX_SAFE_INTEGER);
-    assertImageDimensions({ mediaKind: shape.mediaKind, width: input.width, height: input.height });
+    assertImageDimensions({ mediaKind: shape.mediaKind, mimeType: shape.mimeType, width: input.width, height: input.height });
   } catch (error) { throw new ConvexError({ code: "INVALID_UPLOAD", message: error instanceof Error ? error.message : "Invalid upload declaration." }); }
   const info = await limitsFor(ctx, householdId);
   const kind = shape.mediaKind === "audio" ? input.audioKind ?? "audio" : shape.mediaKind;

@@ -156,4 +156,5 @@ jobs:
 
       - name: Run the full suite without making it a required policy check
         if: steps.scope.outputs.run_full == 'true'
-        run: npm run test
+        # Keep cold Convex and jsdom tests within their timeouts on the shared runner.
+        run: npm run test -- --maxWorkers=2

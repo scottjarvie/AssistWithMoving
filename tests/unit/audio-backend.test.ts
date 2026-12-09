@@ -15,8 +15,12 @@ import { siteDefaults } from "../../shared/media-limits.mjs";
 const store = vi.hoisted(() => ({ objects: new Map<string, { bytes: Uint8Array; mime: string; size?: number; read?: (a: number, n: number) => Uint8Array }>(), reads: [] as number[], versionReads: [] as string[] }));
 vi.mock("@aws-sdk/client-s3", async load => {
   const actual = await load<typeof import("@aws-sdk/client-s3")>();
-  return { ...actual, S3Client: class { async send(command: { constructor: { name: string }; input: { Key: string; Range?: string; VersionId?: string } }) {
+  return { ...actual, S3Client: class { async send(command: { constructor: { name: string }; input: { Key: string; Range?: string; VersionId?: string; Body?: Uint8Array; ContentType?: string } }) {
     if (command.constructor.name === "DeleteObjectCommand") { store.objects.delete(command.input.Key); return {}; }
+    if (command.constructor.name === "PutObjectCommand") {
+      store.objects.set(command.input.Key, { bytes: command.input.Body!, mime: command.input.ContentType! });
+      return {};
+    }
     const object = store.objects.get(command.input.Key);
     if (!object) throw Object.assign(new Error("Missing synthetic object"), { name: "NotFound" });
     if (command.constructor.name === "HeadObjectCommand") return { ContentLength: object.size ?? object.bytes.length, ContentType: object.mime, VersionId: "synthetic-version", ETag: "synthetic-etag" };
@@ -254,15 +258,12 @@ it.each(formats)("the existing MCP local-file helper carries %s through the auth
   const keyId = await f.t.run(async ctx => ctx.db.insert("apiKeys", { householdId: f.householdId, name: "Example test connection", prefix: apiKeyPrefix(raw), tokenPreview: "synthetic", secretHash: await hashApiKey(raw), scopes: ["moves/read", "inventory/read", "photos/write"], scopeChoice: "chosen", status: "active", createdByUserId: f.owner, createdAt: Date.now(), updatedAt: Date.now() }));
   await f.t.mutation(internal.apiKeys.connectCallingKey, { apiKeyId: keyId });
   for (let i = 0; i < 2; i++) await f.t.mutation(internal.aiGrants.continueBootstrap, { ownerUserId: f.owner });
+  vi.stubEnv("APP_URL", "https://example.invalid");
   vi.stubGlobal("fetch", async (input: string | URL, options?: RequestInit) => {
     const url = new URL(String(input));
-    if (url.hostname === "storage.invalid" && options?.method === "PUT") {
-      const bytes = options.body as Uint8Array;
-      store.objects.set(decodeURIComponent(url.pathname.slice(1)), { bytes, mime: mimeType });
-      return new Response(null, { status: 200 });
-    }
     if (url.hostname !== "example.invalid") throw new Error("Unexpected external request");
-    return f.t.fetch(url.pathname + url.search, options);
+    const path = url.pathname === "/api/ai-upload" ? "/ai-upload" : url.pathname;
+    return f.t.fetch(path + url.search, options);
   });
   try {
     const config = { baseUrl: "https://example.invalid/api/v1", apiKey: raw, mediaIngress: { transport: "stdio" as const, allowedFileRoots: [`${process.cwd()}/tests/fixtures/audio`] } };

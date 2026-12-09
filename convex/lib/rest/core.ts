@@ -239,6 +239,7 @@ export function requiredScopesForRestRoute({
     return ["exports/read"];
   }
   if (segments[0] !== "moves") return [];
+  if (method === "POST" && segments[2] === "photos" && segments[3] === "upload-init") return ["photos/write"];
   if (segments[2] === "queue") {
     return [method === "GET" ? "queue/read" : "queue/write"];
   }

@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/convex/schemas/convex.schema.json",
   "node": {
-    "externalPackages": ["sharp"]
+    "externalPackages": ["sharp", "heic-decode", "pdfjs-dist", "@napi-rs/canvas"]
   }
 }

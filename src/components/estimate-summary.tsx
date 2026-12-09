@@ -274,7 +274,7 @@ export function EstimateSummary({ householdId, moveId }: EstimateSummaryProps) {
                 )}
                 {report.zoneReports.length ? (
                   <div className="space-y-2">
-                    <div className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       Zones
                     </div>
                     <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
@@ -420,7 +420,7 @@ function BucketList({
 }) {
   return (
     <div className="space-y-2">
-      <div className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
+      <div className="text-xs text-muted-foreground">
         {title}
       </div>
       {buckets.length ? (
