@@ -27,6 +27,8 @@ type HouseholdEntry = {
 
 type BillingDimension = {
   counting?: boolean;
+  /** Usage hit a read cap: the number shown is a lower bound. */
+  truncated?: boolean;
   dimension: string;
   used: number;
   limit: number;
@@ -179,7 +181,7 @@ export function BillingReadinessPanel() {
                     <Badge
                       variant={dimension.evaluation.allowed ? "outline" : "destructive"}
                     >
-                      {dimension.counting ? "Storage is still being counted." : formatUsage(dimension.used, dimension.limit, dimension.dimension.endsWith("Bytes"))}
+                      {dimension.counting ? "Storage is still being counted." : formatUsage(dimension.used, dimension.limit, dimension.dimension.endsWith("Bytes"), dimension.truncated)}
                     </Badge>
                   </div>
                   <div className="mt-3 h-2 rounded-full bg-muted">
@@ -190,6 +192,12 @@ export function BillingReadinessPanel() {
                       }}
                     />
                   </div>
+                  {dimension.truncated ? (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Partial count: usage reached the read limit, so this is a
+                      lower bound.
+                    </p>
+                  ) : null}
                   {dimension.evaluation.reason ? (
                     <p className="mt-2 text-xs text-destructive">
                       {dimension.evaluation.reason}
@@ -209,9 +217,9 @@ export function BillingReadinessPanel() {
   );
 }
 
-function formatUsage(used: number, limit: number, bytes: boolean) {
+export function formatUsage(used: number, limit: number, bytes: boolean, partial = false) {
   const format = bytes ? formatBytes : (value: number) => value.toLocaleString();
-  return `${format(used)} / ${Number.isFinite(limit) ? format(limit) : "unlimited"}`;
+  return `${format(used)}${partial ? "+" : ""} / ${Number.isFinite(limit) ? format(limit) : "unlimited"}`;
 }
 
 function labelize(value: string) {

@@ -21,6 +21,7 @@ import {
   resolveMoveAccess,
 } from "./lib/moveAccess";
 import { authenticateApiKey } from "./lib/apiKeyAuth";
+import { apiRateLimitWindowDeleteBefore } from "./lib/observability";
 import { SETTINGS_REFUSAL } from "./lib/connectionReduction";
 import { hashApiKey } from "./lib/apiKeys";
 import { normalizeOptionalText } from "./lib/moveFields";
@@ -465,9 +466,11 @@ async function checkApiRateLimit(
 }
 
 async function deleteExpiredRateLimitWindows(ctx: MutationCtx, now: number) {
+  // Keep a day of history for the observability metrics and abuse review.
+  const deleteBefore = apiRateLimitWindowDeleteBefore(now);
   const expired = await ctx.db
     .query("apiRateLimitWindows")
-    .withIndex("by_expires", (q) => q.lt("windowEnd", now))
+    .withIndex("by_expires", (q) => q.lt("windowEnd", deleteBefore))
     .take(25);
 
   for (const window of expired) {

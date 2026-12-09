@@ -30,3 +30,19 @@ export function truncatedKeys(scans: Record<string, { truncated: boolean }>) {
     .filter(([, scan]) => scan.truncated)
     .map(([key]) => key);
 }
+
+/**
+ * Every output field derived from a capped scan. `derived` maps each scan name
+ * to the totals, counts, distributions or lists computed from it, so a capped
+ * source marks all of them as lower bounds or partial, never just its own count.
+ */
+export function cappedFields(
+  scans: Record<string, { truncated: boolean }>,
+  derived: Record<string, readonly string[]>,
+) {
+  const fields = new Set<string>();
+  for (const key of truncatedKeys(scans)) {
+    for (const field of derived[key] ?? [key]) fields.add(field);
+  }
+  return [...fields];
+}

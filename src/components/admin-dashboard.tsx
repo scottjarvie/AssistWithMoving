@@ -102,6 +102,8 @@ type Overview = {
   totals: Record<string, number>;
   /** Totals that hit a server scan cap and are lower bounds. */
   cappedTotals?: string[];
+  /** Distributions computed from a capped scan (partial). */
+  cappedDistributions?: string[];
   distributions: Record<string, CountMap>;
   recentAudit: SafeAudit[];
 };
@@ -131,6 +133,8 @@ type UserDetail = {
   kind: "user";
   user: SafeUser;
   counts: Record<string, number>;
+  cappedCounts?: string[];
+  truncatedLists?: string[];
   memberships: MembershipSummary[];
   ownedHouseholds: SafeHousehold[];
   createdMoves: SafeMove[];
@@ -143,6 +147,10 @@ type HouseholdDetail = {
   counts: Record<string, number>;
   /** Counts that hit a server scan cap and are lower bounds. */
   cappedCounts?: string[];
+  /** Distributions computed from a capped scan (partial). */
+  cappedDistributions?: string[];
+  /** Record lists cut off at the server scan cap. */
+  truncatedLists?: string[];
   distributions: Record<string, CountMap>;
   members: MembershipSummary[];
   moves: SafeMove[];
@@ -156,6 +164,10 @@ type MoveDetail = {
   counts: Record<string, number>;
   /** Counts that hit a server scan cap and are lower bounds. */
   cappedCounts?: string[];
+  /** Distributions computed from a capped scan (partial). */
+  cappedDistributions?: string[];
+  /** Record lists cut off at the server scan cap. */
+  truncatedLists?: string[];
   distributions: Record<string, CountMap>;
   recentAudit: SafeAudit[];
 };
@@ -469,10 +481,12 @@ export function AdminDashboard() {
                 <DistributionBlock
                   title="Move status"
                   counts={overview.distributions.movesByStatus}
+                  partial={overview.cappedDistributions?.includes("movesByStatus")}
                 />
                 <DistributionBlock
                   title="AI status"
                   counts={overview.distributions.aiJobsByStatus}
+                  partial={overview.cappedDistributions?.includes("aiJobsByStatus")}
                 />
               </CardContent>
             </Card>
@@ -684,7 +698,8 @@ function DetailPanel({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <MetricRow counts={detail.counts} />
+          <MetricRow counts={detail.counts} capped={detail.cappedCounts} />
+          <TruncatedListNote lists={detail.truncatedLists} />
           <MembershipTable rows={detail.memberships} />
           <MoveSummaryTable rows={detail.createdMoves.slice(0, 8)} />
           <AuditTable title="User audit" rows={detail.recentAudit} compact />
@@ -708,7 +723,9 @@ function DetailPanel({
           <DistributionBlock
             title="Membership roles"
             counts={detail.distributions.membershipsByRole}
+            partial={detail.cappedDistributions?.includes("membershipsByRole")}
           />
+          <TruncatedListNote lists={detail.truncatedLists} />
           <MembershipTable rows={detail.members} />
           <MoveSummaryTable rows={detail.moves.slice(0, 10)} />
           <AuditTable title="Household audit" rows={detail.recentAudit} compact />
@@ -731,10 +748,12 @@ function DetailPanel({
         <DistributionBlock
           title="Item status"
           counts={detail.distributions.itemsByStatus}
+          partial={detail.cappedDistributions?.includes("itemsByStatus")}
         />
         <DistributionBlock
           title="Photo privacy"
           counts={detail.distributions.photosByPrivacy}
+          partial={detail.cappedDistributions?.includes("photosByPrivacy")}
         />
         <AuditTable title="Move audit" rows={detail.recentAudit} compact />
       </CardContent>
@@ -793,12 +812,27 @@ function MetricRow({
   );
 }
 
+function TruncatedListNote({ lists }: { lists?: string[] }) {
+  if (!lists?.length) {
+    return null;
+  }
+  return (
+    <p className="text-xs text-muted-foreground">
+      Partial lists ({lists.map((list) => labelize(list.replace(/List$/, ""))).join(", ")}):
+      only the first records up to the server read limit are shown, so their
+      counts are marked +.
+    </p>
+  );
+}
+
 function DistributionBlock({
   title,
   counts,
+  partial,
 }: {
   title: string;
   counts?: CountMap;
+  partial?: boolean;
 }) {
   const entries = Object.entries(counts ?? {});
 
@@ -808,7 +842,14 @@ function DistributionBlock({
 
   return (
     <div className="rounded-md border border-border p-3">
-      <h3 className="text-sm font-medium">{title}</h3>
+      <h3 className="text-sm font-medium">
+        {title}
+        {partial ? (
+          <span className="ml-2 text-xs font-normal text-muted-foreground">
+            (partial: read limit reached)
+          </span>
+        ) : null}
+      </h3>
       <div className="mt-3 flex flex-wrap gap-2">
         {entries.map(([key, value]) => (
           <Badge key={key} variant="outline">

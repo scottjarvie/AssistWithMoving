@@ -9,6 +9,7 @@ import { countBy, safeAuditSummary, sumBy } from "./lib/adminSummaries";
 import { countEffectivelyActiveApiKeys } from "./lib/apiKeys";
 import { takeBounded, truncatedKeys } from "./lib/boundedRead";
 import {
+  apiRateLimitWindowDeleteBefore,
   buildAbuseReviewQueue,
   evaluateOperationalSignals,
   operationalHealth,
@@ -18,7 +19,7 @@ import {
 export const observabilityScanCaps = {
   recentRows: 3000,
   activeRows: 2000,
-  usageOwners: 5000,
+  photos: 3000,
 } as const;
 
 const creationSkewMs = 60 * 60 * 1000;
@@ -43,7 +44,7 @@ export const status = mutation({
       shareLinksScan,
       apiKeysScan,
       apiRateLimitWindowsScan,
-      usageCountersScan,
+      photosScan,
     ] = await Promise.all([
       recentAuditsByCategory(ctx, "auth", 100),
       recentAuditsByCategory(ctx, "apiKey", 200),
@@ -100,11 +101,11 @@ export const status = mutation({
           .withIndex("by_expires", (q) => q.gte("windowEnd", dayStart)),
         observabilityScanCaps.recentRows,
       ),
-      // Stored bytes come from the per-owner usage counters (one row per
-      // owner) instead of summing every photo row.
+      // Original-photo metadata (active originals' sizeBytes), newest first.
+      // A capped scan makes photoStorageBytes a lower bound.
       takeBounded(
-        ctx.db.query("usageCounters"),
-        observabilityScanCaps.usageOwners,
+        ctx.db.query("itemPhotos").order("desc"),
+        observabilityScanCaps.photos,
       ),
     ]);
     const aiJobs = aiJobsScan.rows;
@@ -123,7 +124,7 @@ export const status = mutation({
       activeApiKeys: apiKeysScan,
       apiRateLimitedWindows24h: apiRateLimitWindowsScan,
       apiHighestWindowUsagePercent24h: apiRateLimitWindowsScan,
-      photoStorageBytes: usageCountersScan,
+      photoStorageBytes: photosScan,
     });
 
     const audits = [
@@ -169,8 +170,8 @@ export const status = mutation({
         (session) => session.status === "failed"
       ).length,
       photoStorageBytes: sumBy(
-        usageCountersScan.rows,
-        (counter) => counter.storedBytes,
+        photosScan.rows.filter((photo) => !photo.archivedAt),
+        (photo) => photo.sizeBytes,
       ),
       activeApiKeys: countEffectivelyActiveApiKeys(apiKeys, now),
       apiRateLimitedWindows24h: recentApiRateLimitWindows.filter(
@@ -261,19 +262,20 @@ export const status = mutation({
   },
 });
 
-// REST requests delete a few expired rate-limit windows inline, but a key that
-// stops calling leaves its windows behind forever. This cron sweeps expired
-// windows in bounded batches (same expiry rule as the inline sweep) and
+// REST requests delete a few old rate-limit windows inline, but a key that
+// stops calling leaves its windows behind forever. This cron sweeps them in
+// bounded batches with the same retention cutoff as the inline sweep (a day
+// after a window ends, so the 24h metrics keep their history) and
 // re-schedules itself while a full batch was found.
 export const rateLimitWindowCleanupBatchSize = 500;
 
 export const cleanupExpiredRateLimitWindows = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const now = Date.now();
+    const deleteBefore = apiRateLimitWindowDeleteBefore(Date.now());
     const expired = await ctx.db
       .query("apiRateLimitWindows")
-      .withIndex("by_expires", (q) => q.lt("windowEnd", now))
+      .withIndex("by_expires", (q) => q.lt("windowEnd", deleteBefore))
       .take(rateLimitWindowCleanupBatchSize);
     for (const window of expired) {
       await ctx.db.delete(window._id);

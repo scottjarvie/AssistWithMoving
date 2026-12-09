@@ -1,12 +1,12 @@
 import { ClerkProvider } from "@clerk/nextjs";
 
 import { ConvexClientProvider } from "@/components/convex-client-provider";
-import { InstallPrompt } from "@/components/install-prompt";
 import { Toaster } from "@/components/ui/sonner";
 
 // Signed-out marketing pages ship no Clerk or Convex JavaScript: the root
-// layout stays static, and only the route groups that need sign-in or live data
-// mount these providers in their own layouts.
+// layout stays static (it keeps only the standalone install prompt), and only
+// the route groups that need sign-in or live data mount these providers in
+// their own layouts.
 
 /** Clerk only, for routes that read the session but never talk to Convex. */
 export function ClerkBoundary({ children }: { children: React.ReactNode }) {
@@ -20,14 +20,13 @@ export function ClerkBoundary({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Clerk + Convex (with the identity bootstrapper), install prompt and toasts. */
+/** Clerk + Convex (with the identity bootstrapper) and toasts. */
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <>
       <ClerkBoundary>
         <ConvexClientProvider>{children}</ConvexClientProvider>
       </ClerkBoundary>
-      <InstallPrompt />
       <Toaster />
     </>
   );

@@ -9,7 +9,6 @@ import {
   type MutationCtx,
 } from "./_generated/server";
 import { recordAuditEvent } from "./lib/audit";
-import { takeBounded, truncatedKeys } from "./lib/boundedRead";
 import {
   requiresOverrideReason,
   validateAssignment,
@@ -743,27 +742,20 @@ function buildItemsWithSignals({
   }));
 }
 
-// Per-move read caps for the inventory list paths. A move far larger than any
-// real household stays readable (newest rows first) instead of tripping
-// Convex's per-transaction document/byte limits and failing the whole page.
-export const moveListReadCaps = {
-  items: 5000,
-  boxItems: 5000,
-  boxes: 2000,
-  photos: 4000,
-  planning: 500,
-} as const;
-
 type ItemReadCtx = Parameters<typeof requireMovePermission>[0];
 
-// Reads the move's items for a list, narrowing through the most selective
-// single-field index when a filter is set. Rows always come back newest
-// updated first, matching the by_move_updated desc order.
+// Reads the move's items for a list. When a filter is set it narrows through
+// that field's index (exact: the remaining filters still run in JS) so a
+// filtered view reads only matching rows instead of the whole move. Rows
+// always come back newest updated first, matching by_move_updated desc.
+//
+// These list endpoints still return every matching row: capping them would
+// silently drop inventory. Moves large enough to hit Convex read limits need
+// paginated inventory end to end, not a cap here.
 async function readMoveItemsForList(
   ctx: ItemReadCtx,
   args: { moveId: Id<"moves"> } & ItemListFilterArgs,
 ) {
-  const cap = moveListReadCaps.items;
   const moveId = args.moveId;
   let rows: Doc<"items">[];
   if (args.status) {
@@ -771,7 +763,7 @@ async function readMoveItemsForList(
     rows = await ctx.db
       .query("items")
       .withIndex("by_move_status", (q) => q.eq("moveId", moveId).eq("status", status))
-      .take(cap);
+      .collect();
   } else if (args.disposition) {
     const disposition = args.disposition;
     rows = await ctx.db
@@ -779,26 +771,32 @@ async function readMoveItemsForList(
       .withIndex("by_move_disposition", (q) =>
         q.eq("moveId", moveId).eq("disposition", disposition),
       )
-      .take(cap);
+      .collect();
   } else if (args.room) {
     const room = args.room;
     rows = await ctx.db
       .query("items")
       .withIndex("by_move_room", (q) => q.eq("moveId", moveId).eq("room", room))
-      .take(cap);
+      .collect();
   } else if (args.category) {
     const category = args.category;
     rows = await ctx.db
       .query("items")
       .withIndex("by_move_category", (q) => q.eq("moveId", moveId).eq("category", category))
-      .take(cap);
+      .collect();
   } else {
     return await ctx.db
       .query("items")
       .withIndex("by_move_updated", (q) => q.eq("moveId", moveId))
       .order("desc")
-      .take(cap);
+      .collect();
   }
+  return sortNewestUpdatedFirst(rows);
+}
+
+export function sortNewestUpdatedFirst<T extends { updatedAt: number; _creationTime: number }>(
+  rows: T[],
+) {
   return rows.sort(
     (first, second) =>
       second.updatedAt - first.updatedAt ||
@@ -807,65 +805,39 @@ async function readMoveItemsForList(
 }
 
 async function fetchMoveSignalData(ctx: ItemReadCtx, moveId: Id<"moves">) {
-  const caps = moveListReadCaps;
   const [items, boxItems, boxes, photos, resources, zones, people] =
     await Promise.all([
-      takeBounded(
-        ctx.db
-          .query("items")
-          .withIndex("by_move_updated", (q) => q.eq("moveId", moveId))
-          .order("desc"),
-        caps.items,
-      ),
-      takeBounded(
-        ctx.db
-          .query("boxItems")
-          .withIndex("by_move", (q) => q.eq("moveId", moveId)),
-        caps.boxItems,
-      ),
-      takeBounded(
-        ctx.db
-          .query("boxes")
-          .withIndex("by_move_updated", (q) => q.eq("moveId", moveId)),
-        caps.boxes,
-      ),
-      takeBounded(
-        ctx.db
-          .query("itemPhotos")
-          .withIndex("by_move_created", (q) => q.eq("moveId", moveId))
-          .order("desc"),
-        caps.photos,
-      ),
-      takeBounded(
-        ctx.db
-          .query("transportResources")
-          .withIndex("by_move_sort", (q) => q.eq("moveId", moveId)),
-        caps.planning,
-      ),
-      takeBounded(
-        ctx.db
-          .query("transportZones")
-          .withIndex("by_move_sort", (q) => q.eq("moveId", moveId)),
-        caps.planning,
-      ),
-      takeBounded(
-        ctx.db
-          .query("movePeople")
-          .withIndex("by_move_sort", (q) => q.eq("moveId", moveId)),
-        caps.planning,
-      ),
+      ctx.db
+        .query("items")
+        .withIndex("by_move_updated", (q) => q.eq("moveId", moveId))
+        .order("desc")
+        .collect(),
+      ctx.db
+        .query("boxItems")
+        .withIndex("by_move", (q) => q.eq("moveId", moveId))
+        .collect(),
+      ctx.db
+        .query("boxes")
+        .withIndex("by_move_updated", (q) => q.eq("moveId", moveId))
+        .collect(),
+      ctx.db
+        .query("itemPhotos")
+        .withIndex("by_move_created", (q) => q.eq("moveId", moveId))
+        .collect(),
+      ctx.db
+        .query("transportResources")
+        .withIndex("by_move_sort", (q) => q.eq("moveId", moveId))
+        .collect(),
+      ctx.db
+        .query("transportZones")
+        .withIndex("by_move_sort", (q) => q.eq("moveId", moveId))
+        .collect(),
+      ctx.db
+        .query("movePeople")
+        .withIndex("by_move_sort", (q) => q.eq("moveId", moveId))
+        .collect(),
     ]);
-  return {
-    items: items.rows,
-    boxItems: boxItems.rows,
-    boxes: boxes.rows,
-    photos: photos.rows,
-    resources: resources.rows,
-    zones: zones.rows,
-    people: people.rows,
-    // Names of reads that hit their cap (the list or its signals are partial).
-    truncated: truncatedKeys({ items, boxItems, boxes, photos, resources, zones, people }),
-  };
+  return { items, boxItems, boxes, photos, resources, zones, people };
 }
 
 // Disposition facet grouping for the inventory chip counts.
@@ -959,12 +931,7 @@ export const facetedListForMove = query({
       visibility: policy.visibility,
     });
 
-    return {
-      items,
-      facets,
-      // Set only when a read hit its cap: the list and facet counts are partial.
-      ...(data.truncated.length > 0 ? { truncated: data.truncated } : {}),
-    };
+    return { items, facets };
   },
 });
 

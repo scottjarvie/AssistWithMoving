@@ -17,7 +17,7 @@ import {
   safeUserSummary,
   sumBy,
 } from "./lib/adminSummaries";
-import { takeBounded, truncatedKeys } from "./lib/boundedRead";
+import { cappedFields, takeBounded } from "./lib/boundedRead";
 
 // Whole-table scans are capped so the dashboard can never hit Convex's
 // per-transaction read limits. A capped table reports a lower bound and its
@@ -36,19 +36,31 @@ export const adminOverviewScanCaps = {
   shareLinks: 1000,
 } as const;
 
-const overviewTotalsByScan: Record<keyof typeof adminOverviewScanCaps, string[]> = {
-  users: ["users", "activeUsers", "adminUsers"],
+// Every total and distribution computed from each overview scan.
+const overviewFieldsByScan: Record<keyof typeof adminOverviewScanCaps, string[]> = {
+  users: ["users", "activeUsers", "adminUsers", "usersByStatus", "usersByRole"],
   households: ["households", "activeHouseholds"],
-  moves: ["moves", "activeMoves"],
+  moves: ["moves", "activeMoves", "movesByStatus", "movesByType"],
   items: ["items"],
   boxes: ["boxes"],
   itemPhotos: ["photos", "photoBytes"],
   photoUploadSessions: ["uploadSessions"],
-  exportJobs: ["exportJobs", "exportBytes"],
-  aiJobs: ["aiJobs", "aiEstimatedCents"],
-  apiKeys: ["activeApiKeys"],
-  shareLinks: ["activeShareLinks"],
+  exportJobs: ["exportJobs", "exportBytes", "exportsByStatus"],
+  aiJobs: ["aiJobs", "aiEstimatedCents", "aiJobsByStatus"],
+  apiKeys: ["activeApiKeys", "apiKeysByStatus"],
+  shareLinks: ["activeShareLinks", "shareLinksByStatus"],
 };
+
+const overviewDistributionFields = new Set([
+  "usersByStatus",
+  "usersByRole",
+  "movesByStatus",
+  "movesByType",
+  "exportsByStatus",
+  "aiJobsByStatus",
+  "apiKeysByStatus",
+  "shareLinksByStatus",
+]);
 
 export const overview = mutation({
   args: {},
@@ -103,7 +115,7 @@ export const overview = mutation({
     const aiJobs = aiJobsScan.rows;
     const apiKeys = apiKeysScan.rows;
     const shareLinks = shareLinksScan.rows;
-    const truncatedScans = truncatedKeys({
+    const cappedOverviewFields = cappedFields({
       users: usersScan,
       households: householdsScan,
       moves: movesScan,
@@ -115,9 +127,12 @@ export const overview = mutation({
       aiJobs: aiJobsScan,
       apiKeys: apiKeysScan,
       shareLinks: shareLinksScan,
-    }) as Array<keyof typeof adminOverviewScanCaps>;
-    const cappedTotals = truncatedScans.flatMap(
-      (scan) => overviewTotalsByScan[scan],
+    }, overviewFieldsByScan);
+    const cappedTotals = cappedOverviewFields.filter(
+      (field) => !overviewDistributionFields.has(field),
+    );
+    const cappedDistributions = cappedOverviewFields.filter((field) =>
+      overviewDistributionFields.has(field),
     );
 
     const recentAudit = [...adminAudits, ...apiAudits, ...exportAudits, ...aiAudits]
@@ -164,6 +179,8 @@ export const overview = mutation({
       // Totals listed here hit a scan cap and are lower bounds (show "N+").
       isCapped: cappedTotals.length > 0,
       cappedTotals,
+      // Distributions named here were computed from a capped scan.
+      cappedDistributions,
       scanCaps: caps,
       distributions: {
         usersByStatus: countBy(users, (user) => user.status),
@@ -277,17 +294,21 @@ export const getUser = mutation({
       return null;
     }
 
-    const [memberships, ownedHouseholds, createdMoves, recentAudit] =
+    const [membershipsScan, ownedHouseholdsScan, createdMovesScan, recentAudit] =
       await Promise.all([
         membershipsForUser(ctx, args.userId),
-        ctx.db
-          .query("households")
-          .withIndex("by_owner", (q) => q.eq("ownerUserId", args.userId))
-          .take(adminDetailScanCaps.relatedRecords),
-        ctx.db
-          .query("moves")
-          .withIndex("by_created_by", (q) => q.eq("createdByUserId", args.userId))
-          .take(adminDetailScanCaps.relatedRecords),
+        takeBounded(
+          ctx.db
+            .query("households")
+            .withIndex("by_owner", (q) => q.eq("ownerUserId", args.userId)),
+          adminDetailScanCaps.relatedRecords,
+        ),
+        takeBounded(
+          ctx.db
+            .query("moves")
+            .withIndex("by_created_by", (q) => q.eq("createdByUserId", args.userId)),
+          adminDetailScanCaps.relatedRecords,
+        ),
         ctx.db
           .query("auditLogs")
           .withIndex("by_shared_actor_time", (q) =>
@@ -296,6 +317,18 @@ export const getUser = mutation({
           .order("desc")
           .take(20),
       ]);
+
+    const memberships = membershipsScan.rows;
+    const ownedHouseholds = ownedHouseholdsScan.rows;
+    const createdMoves = createdMovesScan.rows;
+    const capped = cappedFields(
+      {
+        memberships: membershipsScan,
+        ownedHouseholds: ownedHouseholdsScan,
+        createdMoves: createdMovesScan,
+      },
+      adminUserDerivedFields,
+    );
 
     const membershipSummaries = await Promise.all(
       memberships.map(async (membership) => {
@@ -331,6 +364,10 @@ export const getUser = mutation({
         ownedHouseholds: ownedHouseholds.length,
         createdMoves: createdMoves.length,
       },
+      // Counts named here are lower bounds; lists named here are partial.
+      isCapped: capped.length > 0,
+      cappedCounts: capped.filter((field) => field in adminUserCountFields),
+      truncatedLists: capped.filter((field) => adminUserListFields.includes(field)),
       memberships: membershipSummaries,
       ownedHouseholds: ownedHouseholds.map(safeHouseholdSummary),
       createdMoves: createdMoves.map(safeMoveSummary),
@@ -457,17 +494,20 @@ export const getHousehold = mutation({
     const aiJobs = aiJobsScan.rows;
     const apiKeys = apiKeysScan.rows;
     const shareLinks = shareLinksScan.rows;
-    const cappedCounts = truncatedKeys({
-      memberships: membershipsScan,
-      moves: movesScan,
-      items: itemsScan,
-      boxes: boxesScan,
-      photos: photosScan,
-      exportJobs: exportJobsScan,
-      aiJobs: aiJobsScan,
-      activeApiKeys: apiKeysScan,
-      activeShareLinks: shareLinksScan,
-    });
+    const capped = cappedFields(
+      {
+        memberships: membershipsScan,
+        moves: movesScan,
+        items: itemsScan,
+        boxes: boxesScan,
+        photos: photosScan,
+        exportJobs: exportJobsScan,
+        aiJobs: aiJobsScan,
+        apiKeys: apiKeysScan,
+        shareLinks: shareLinksScan,
+      },
+      adminHouseholdDerivedFields,
+    );
 
     const memberSummaries = await Promise.all(
       memberships.map(async (membership) => {
@@ -522,9 +562,9 @@ export const getHousehold = mutation({
         movesByType: countBy(moves, (move) => move.type),
         aiJobsByStatus: countBy(aiJobs, (job) => job.status),
       },
-      // Counts named here hit a scan cap and are lower bounds (show "N+").
-      isCapped: cappedCounts.length > 0,
-      cappedCounts,
+      // Counts named here are lower bounds, distributions named here are
+      // partial, and lists named here are partial (show "N+").
+      ...splitCapped(capped),
       members: memberSummaries,
       moves: moves.map(safeMoveSummary),
       recentAudit: recentAudit.map(safeAuditSummary),
@@ -638,17 +678,20 @@ export const getMove = mutation({
     const aiJobs = aiJobsScan.rows;
     const apiKeys = apiKeysScan.rows;
     const shareLinks = shareLinksScan.rows;
-    const cappedCounts = truncatedKeys({
-      items: itemsScan,
-      boxes: boxesScan,
-      assignments: boxItemsScan,
-      photos: photosScan,
-      uploadSessions: uploadSessionsScan,
-      exportJobs: exportJobsScan,
-      aiJobs: aiJobsScan,
-      activeApiKeys: apiKeysScan,
-      activeShareLinks: shareLinksScan,
-    });
+    const capped = cappedFields(
+      {
+        items: itemsScan,
+        boxes: boxesScan,
+        boxItems: boxItemsScan,
+        photos: photosScan,
+        uploadSessions: uploadSessionsScan,
+        exportJobs: exportJobsScan,
+        aiJobs: aiJobsScan,
+        apiKeys: apiKeysScan,
+        shareLinks: shareLinksScan,
+      },
+      adminMoveDerivedFields,
+    );
 
     await recordAdminAccess(
       ctx,
@@ -685,15 +728,70 @@ export const getMove = mutation({
         exportsByStatus: countBy(exportJobs, (job) => job.status),
         aiJobsByStatus: countBy(aiJobs, (job) => job.status),
       },
-      // Counts named here hit a scan cap and are lower bounds (show "N+").
-      isCapped: cappedCounts.length > 0,
-      cappedCounts,
+      // Counts named here are lower bounds; distributions named here are partial.
+      ...splitCapped(capped),
       recentAudit: recentAudit.map(safeAuditSummary),
     };
   },
 });
 
 const adminSearchScanCap = 3000;
+
+const adminUserCountFields = {
+  memberships: true,
+  activeMemberships: true,
+  ownedHouseholds: true,
+  createdMoves: true,
+};
+const adminUserListFields = ["ownedHouseholdsList", "createdMovesList", "membershipsList"];
+const adminUserDerivedFields = {
+  memberships: ["memberships", "activeMemberships", "membershipsList"],
+  ownedHouseholds: ["ownedHouseholds", "ownedHouseholdsList"],
+  createdMoves: ["createdMoves", "createdMovesList"],
+};
+
+// Each detail scan -> the counts ("..."), distributions ("...By...") and lists
+// ("...List") computed from it.
+export const adminHouseholdDerivedFields = {
+  memberships: ["memberships", "activeMemberships", "membershipsByRole", "membersList"],
+  moves: ["moves", "activeMoves", "movesByStatus", "movesByType", "movesList"],
+  items: ["items"],
+  boxes: ["boxes"],
+  photos: ["photos", "photoBytes"],
+  exportJobs: ["exportJobs", "exportBytes"],
+  aiJobs: ["aiJobs", "aiEstimatedCents", "aiJobsByStatus"],
+  apiKeys: ["activeApiKeys"],
+  shareLinks: ["activeShareLinks"],
+};
+
+export const adminMoveDerivedFields = {
+  items: ["items", "itemsByStatus"],
+  boxes: ["boxes", "boxesByStatus"],
+  boxItems: ["assignments"],
+  photos: ["photos", "photoBytes", "photosByPrivacy"],
+  uploadSessions: ["uploadSessions"],
+  exportJobs: ["exportJobs", "exportBytes", "exportsByStatus"],
+  aiJobs: ["aiJobs", "aiEstimatedCents", "aiJobsByStatus"],
+  apiKeys: ["activeApiKeys"],
+  shareLinks: ["activeShareLinks"],
+};
+
+/** Splits capped field names into counts, distributions and lists. */
+export function splitCapped(capped: string[]) {
+  const truncatedLists = capped.filter((field) => field.endsWith("List"));
+  const cappedDistributions = capped.filter(
+    (field) => !field.endsWith("List") && /By[A-Z]/.test(field),
+  );
+  const cappedCounts = capped.filter(
+    (field) => !truncatedLists.includes(field) && !cappedDistributions.includes(field),
+  );
+  return {
+    isCapped: capped.length > 0,
+    cappedCounts,
+    cappedDistributions,
+    truncatedLists,
+  };
+}
 
 export const adminDetailScanCaps = {
   relatedRecords: 500,
@@ -762,14 +860,19 @@ async function membershipsForUser(ctx: MutationCtx, userId: Id<"users">) {
   ];
   const membershipGroups = await Promise.all(
     statuses.map((status) =>
-      ctx.db
-        .query("householdMemberships")
-        .withIndex("by_user_status", (q) =>
-          q.eq("userId", userId).eq("status", status)
-        )
-        .collect()
+      takeBounded(
+        ctx.db
+          .query("householdMemberships")
+          .withIndex("by_user_status", (q) =>
+            q.eq("userId", userId).eq("status", status)
+          ),
+        adminDetailScanCaps.memberships,
+      )
     )
   );
 
-  return membershipGroups.flat();
+  return {
+    rows: membershipGroups.flatMap((group) => group.rows),
+    truncated: membershipGroups.some((group) => group.truncated),
+  };
 }

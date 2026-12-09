@@ -203,20 +203,178 @@ export async function assertHouseholdEntitlement(
     return;
   }
 
-  const [profile, usage] = await Promise.all([
-    billingProfileForHousehold(ctx, args.householdId),
-    usageSnapshotForHousehold(ctx, args.householdId),
-  ]);
+  const profile = await billingProfileForHousehold(ctx, args.householdId);
   const tier = effectiveBillingTier(profile);
-  const result = evaluateEntitlement(
-    usage,
-    billingTierDefinition(tier).limits,
-    args.dimension,
-    args.increment ?? 1
-  );
+  const result = await checkHouseholdEntitlementUsage(ctx, {
+    householdId: args.householdId,
+    dimension: args.dimension,
+    limit: billingTierDefinition(tier).limits[args.dimension],
+    increment: args.increment ?? 1,
+  });
   if (!result.allowed) {
     throw new ConvexError(result.reason ?? "Plan limit reached.");
   }
+}
+
+// Enforcement reads only the one dimension being checked, never more than this
+// many rows. That covers every finite Free/Launch limit exactly; when a larger
+// household's rows run past it and the partial count is still under the limit,
+// the check refuses rather than guess (a partial count is never treated as
+// exact).
+export const entitlementReadCeiling = 12_000;
+
+type UsageRow = Record<string, unknown>;
+
+/** The household-scoped rows behind one usage dimension, read with a cap. */
+function dimensionRows(
+  ctx: QueryCtx | MutationCtx,
+  householdId: Id<"households">,
+  dimension: UsageDimension,
+  monthStart: number,
+  cap: number,
+) {
+  switch (dimension) {
+    case "activeMoves":
+      return takeBounded<UsageRow>(
+        ctx.db
+          .query("moves")
+          .withIndex("by_household_status", (q) => q.eq("householdId", householdId)),
+        cap,
+      );
+    case "photoCount":
+    case "photoStorageBytes":
+      return takeBounded<UsageRow>(
+        ctx.db
+          .query("itemPhotos")
+          .withIndex("by_household", (q) => q.eq("householdId", householdId)),
+        cap,
+      );
+    case "aiJobsMonthly":
+    case "aiEstimatedCentsMonthly":
+      return takeBounded<UsageRow>(
+        ctx.db
+          .query("aiJobs")
+          .withIndex("by_household_created", (q) =>
+            q.eq("householdId", householdId).gte("createdAt", monthStart),
+          ),
+        cap,
+      );
+    case "exportJobsMonthly":
+      return takeBounded<UsageRow>(
+        ctx.db
+          .query("exportJobs")
+          .withIndex("by_household_created", (q) =>
+            q.eq("householdId", householdId).gte("createdAt", monthStart),
+          ),
+        cap,
+      );
+    case "apiCallsMonthly":
+      return takeBounded<UsageRow>(
+        ctx.db
+          .query("auditLogs")
+          .withIndex("by_shared_household_time", (q) =>
+            q
+              .eq("householdId", householdId)
+              .eq("projectionOnly", undefined)
+              .gte("createdAt", monthStart),
+          ),
+        cap,
+      );
+    case "activeApiKeys":
+      return takeBounded<UsageRow>(
+        ctx.db
+          .query("apiKeys")
+          .withIndex("by_household_status", (q) => q.eq("householdId", householdId)),
+        cap,
+      );
+    case "activeShareLinks":
+      return takeBounded<UsageRow>(
+        ctx.db
+          .query("shareLinks")
+          .withIndex("by_household_status", (q) => q.eq("householdId", householdId)),
+        cap,
+      );
+  }
+}
+
+function dimensionUsage(dimension: UsageDimension, rows: UsageRow[], now: number) {
+  switch (dimension) {
+    case "activeMoves":
+      return rows.filter((move) => move.status !== "archived").length;
+    case "photoCount":
+      return rows.filter((photo) => !photo.archivedAt).length;
+    case "photoStorageBytes":
+      return rows.reduce((total, photo) => total + Number(photo.sizeBytes ?? 0), 0);
+    case "aiJobsMonthly":
+    case "exportJobsMonthly":
+      return rows.length;
+    case "aiEstimatedCentsMonthly":
+      return rows.reduce(
+        (total, job) =>
+          total + ((job.cost as { estimatedCents?: number } | undefined)?.estimatedCents ?? 0),
+        0,
+      );
+    case "apiCallsMonthly":
+      return rows.filter((entry) => entry.category === "apiKey").length;
+    case "activeApiKeys":
+      return countEffectivelyActiveApiKeys(
+        rows as unknown as Parameters<typeof countEffectivelyActiveApiKeys>[0],
+        now,
+      );
+    case "activeShareLinks":
+      return rows.filter(
+        (link) => link.status === "active" && Number(link.expiresAt) > now,
+      ).length;
+  }
+}
+
+/**
+ * Decides one entitlement from that dimension's own rows. Exact whenever the
+ * rows fit under `entitlementReadCeiling`; a partial count that already
+ * exceeds the limit refuses (it can only grow), and a partial count under the
+ * limit refuses as "too large to count" instead of allowing on a guess.
+ */
+export async function checkHouseholdEntitlementUsage(
+  ctx: QueryCtx | MutationCtx,
+  args: {
+    householdId: Id<"households">;
+    dimension: UsageDimension;
+    limit: number;
+    increment: number;
+    now?: number;
+  },
+) {
+  const now = args.now ?? Date.now();
+  if (!Number.isFinite(args.limit)) {
+    return { allowed: true, used: 0, exact: true as boolean, reason: undefined as string | undefined };
+  }
+  const monthStart = now - 30 * 24 * 60 * 60 * 1000;
+  const scan = await dimensionRows(
+    ctx,
+    args.householdId,
+    args.dimension,
+    monthStart,
+    entitlementReadCeiling,
+  );
+  const used = dimensionUsage(args.dimension, scan.rows, now);
+  const exceeds = used + args.increment > args.limit;
+  if (exceeds) {
+    return {
+      allowed: false,
+      used,
+      exact: !scan.truncated,
+      reason: `This household has reached the ${args.dimension} limit for its current tier.`,
+    };
+  }
+  if (scan.truncated) {
+    return {
+      allowed: false,
+      used,
+      exact: false,
+      reason: `This household's ${args.dimension} usage is too large to count safely, so the ${args.dimension} limit cannot be confirmed.`,
+    };
+  }
+  return { allowed: true, used, exact: true, reason: undefined };
 }
 
 // Per-dimension scan caps. Every capped dimension is a lower bound, which is
