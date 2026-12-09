@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
 import { api, internal } from "../../convex/_generated/api";
-import { adminHouseholdDerivedFields, decodeAdminSearchCursor, recentAuditRows, encodeAdminSearchCursor, searchTablePage, splitCapped } from "../../convex/admin";
+import { adminHouseholdDerivedFields, adminSearchTieRefusal, decodeAdminSearchCursor, recentAuditRows, encodeAdminSearchCursor, searchTablePage, splitCapped } from "../../convex/admin";
 import type { Id } from "../../convex/_generated/dataModel";
 import { generateItemCode } from "../../convex/items";
 import { readinessDimensions, readinessEvaluation } from "../../convex/billing";
@@ -51,8 +51,11 @@ async function insertPhoto(
 describe("bounded reads", () => {
   it("takeBounded reads one extra row and reports truncation", async () => {
     const rows = [1, 2, 3, 4];
-    const capped = await takeBounded({ take: async (n) => rows.slice(0, n) }, 3);
+    const lookAheadBudget = createReadBudget(1_000_000);
+    const capped = await takeBounded({ take: async (n) => rows.slice(0, n) }, 3, lookAheadBudget);
     expect(capped).toEqual({ rows: [1, 2, 3], truncated: true });
+    // All four fetched rows are charged, including the look-ahead row.
+    expect(1_000_000 - lookAheadBudget.remainingBytes).toBe(4 * estimateDocumentBytes(1));
     const exact = await takeBounded({ take: async (n) => rows.slice(0, n) }, 4);
     expect(exact).toEqual({ rows, truncated: false });
     expect(truncatedKeys({ a: capped, b: exact })).toEqual(["a"]);
@@ -474,6 +477,7 @@ describe("bounded reads", () => {
   it("charges skipped tie rows to the budget and still makes progress", async () => {
     type Row = { _id: string; _creationTime: number; email: string; pad: string };
     const pad = "x".repeat(4096);
+    let reads = 0;
     const table: Row[] = [
       { _id: "u4", _creationTime: 200, email: "needle-4", pad },
       { _id: "u3", _creationTime: 200, email: "needle-3", pad },
@@ -490,7 +494,11 @@ describe("bounded reads", () => {
             return {
               order: () => ({
                 async *[Symbol.asyncIterator]() {
-                  for (const row of table) if (row._creationTime <= upper) yield row;
+                  for (const row of table) {
+                    if (row._creationTime > upper) continue;
+                    reads += 1;
+                    yield row;
+                  }
                 },
               }),
             };
@@ -508,11 +516,12 @@ describe("bounded reads", () => {
     const perRow = estimateDocumentBytes(table[0]);
     expect(createReadBudget().remainingBytes - roomy.remainingBytes).toBeGreaterThanOrEqual(3 * perRow);
 
-    // Skipped rows exhaust a tight budget, yet the page still advances.
+    // When skipped tie rows exhaust the budget, reading stops at once with
+    // the controlled refusal instead of reading on.
+    reads = 0;
     const tight = createReadBudget(perRow);
-    const tightPage: { matches: Array<{ _id: unknown }>; nextBefore: unknown } = await run(tight);
-    expect(tightPage.matches.map((doc) => doc._id)).toEqual(["u2"]);
-    expect(tightPage.nextBefore).toEqual({ t: 200, ids: ["u4", "u3", "u2"] });
+    await expect(run(tight)).rejects.toThrow(adminSearchTieRefusal);
+    expect(reads).toBe(1);
   });
 
   it("an exact email hit on page one is never returned again on a later page", async () => {
@@ -548,5 +557,12 @@ describe("bounded reads", () => {
     const roomy = await recentAuditRows(source() as never, 20, createReadBudget());
     expect(roomy.rows).toHaveLength(20);
     expect(roomy.partial).toBe(false);
+  });
+
+  it("keeps the partial-audit notice inside the audit card, not the two-column grid", () => {
+    const source = readFileSync("src/components/admin-dashboard.tsx", "utf8");
+    expect(source).not.toMatch(/<AuditPartialNote partial=\{(overview|detail)\./);
+    expect(source).toMatch(/<AuditTable partial=\{overview\.recentAuditPartial\}/);
+    expect(source).toMatch(/<\/CardDescription>\s*\) : null\}\s*<AuditPartialNote partial=\{partial\} \/>\s*<\/CardHeader>/);
   });
 });

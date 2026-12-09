@@ -521,8 +521,7 @@ export function AdminDashboard() {
 
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
             <DetailPanel detail={detail} loading={loading === "detail"} />
-            <AuditPartialNote partial={overview.recentAuditPartial} />
-            <AuditTable title="Recent operational audit" rows={overview.recentAudit} />
+            <AuditTable partial={overview.recentAuditPartial} title="Recent operational audit" rows={overview.recentAudit} />
           </div>
           <OperationalSignalsPanel />
           <LaunchReadinessPanel />
@@ -762,8 +761,7 @@ function DetailPanel({
           <TruncatedListNote lists={detail.truncatedLists} />
           <MembershipTable rows={detail.memberships} />
           <MoveSummaryTable rows={detail.createdMoves.slice(0, 8)} />
-          <AuditPartialNote partial={detail.recentAuditPartial} />
-          <AuditTable title="User audit" rows={detail.recentAudit} compact />
+          <AuditTable partial={detail.recentAuditPartial} title="User audit" rows={detail.recentAudit} compact />
         </CardContent>
       </Card>
     );
@@ -789,8 +787,7 @@ function DetailPanel({
           <TruncatedListNote lists={detail.truncatedLists} />
           <MembershipTable rows={detail.members} />
           <MoveSummaryTable rows={detail.moves.slice(0, 10)} />
-          <AuditPartialNote partial={detail.recentAuditPartial} />
-          <AuditTable title="Household audit" rows={detail.recentAudit} compact />
+          <AuditTable partial={detail.recentAuditPartial} title="Household audit" rows={detail.recentAudit} compact />
         </CardContent>
       </Card>
     );
@@ -817,8 +814,7 @@ function DetailPanel({
           counts={detail.distributions.photosByPrivacy}
           partial={detail.cappedDistributions?.includes("photosByPrivacy")}
         />
-        <AuditPartialNote partial={detail.recentAuditPartial} />
-        <AuditTable title="Move audit" rows={detail.recentAudit} compact />
+        <AuditTable partial={detail.recentAuditPartial} title="Move audit" rows={detail.recentAudit} compact />
       </CardContent>
     </Card>
   );
@@ -1004,10 +1000,12 @@ function AuditTable({
   title,
   rows,
   compact = false,
+  partial = false,
 }: {
   title: string;
   rows: SafeAudit[];
   compact?: boolean;
+  partial?: boolean;
 }) {
   return (
     <Card className={compact ? "rounded-md" : undefined}>
@@ -1021,6 +1019,7 @@ function AuditTable({
             Recent admin, API, export, and AI events with redacted metadata.
           </CardDescription>
         ) : null}
+        <AuditPartialNote partial={partial} />
       </CardHeader>
       <CardContent>
         {rows.length ? (

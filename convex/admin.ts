@@ -410,6 +410,9 @@ export function encodeAdminSearchCursor(position: AdminSearchPosition) {
  * One page of one table, newest first, continuing from `position`. Returns
  * the position after the last scanned row (null once the table is exhausted).
  */
+export const adminSearchTieRefusal =
+  "Too many records share one creation time to continue this search. Narrow the search text.";
+
 export async function searchTablePage<TableName extends "users" | "households" | "moves">(
   ctx: MutationCtx,
   table: TableName,
@@ -442,9 +445,12 @@ export async function searchTablePage<TableName extends "users" | "households" |
     scanned += 1;
     budget.remainingBytes -= estimateDocumentBytes(doc);
     if (doc._creationTime === position.t && skip.has(doc._id)) {
-      // Re-reading the already-scanned tie rows costs at most what the last
-      // page read, and stop checks only run on new rows, so each page always
-      // makes progress past at least one new row.
+      // Already returned tie rows are skipped, but never read past the
+      // budget: stop now with a controlled refusal rather than read on toward
+      // Convex's transaction limit or return a page that cannot advance.
+      if (budget.remainingBytes <= 0 || scanned >= adminSearchScanCap) {
+        throw new ConvexError(adminSearchTieRefusal);
+      }
       continue;
     }
     if (doc._creationTime !== tieTime) {
@@ -455,9 +461,7 @@ export async function searchTablePage<TableName extends "users" | "households" |
     if (tieIds.length > adminSearchScanCap) {
       // Only possible if thousands of rows share one creation time; refuse
       // rather than grow the cursor and re-read cost without bound.
-      throw new ConvexError(
-        "Too many records share one creation time to continue this search. Narrow the search text.",
-      );
+      throw new ConvexError(adminSearchTieRefusal);
     }
     if (matches(doc)) found.push(doc);
     if (

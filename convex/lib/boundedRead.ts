@@ -122,7 +122,8 @@ async function readBounded<T>(
   if (!isAsyncIterable(source)) {
     // Plain `take` sources (tests, adapters): row cap only.
     const rows = await source.take(limit + 1);
-    for (const row of rows.slice(0, limit)) {
+    // Charge every fetched row, including the look-ahead row.
+    for (const row of rows) {
       budget.remainingBytes -= estimateDocumentBytes(row);
     }
     return rows.length > limit
