@@ -18,10 +18,18 @@ const PROMPT_KEY = "mm-a2hs-prompted-at";
 const PROMPT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // 1 week
 const SHOW_DELAY_MS = 2500;
 
+// jsdom and some embedded browsers have no matchMedia; treat that as no match.
+function mediaMatches(query: string): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia(query).matches;
+}
+
 function isStandalone(): boolean {
   if (typeof window === "undefined") return false;
   return (
-    window.matchMedia("(display-mode: standalone)").matches ||
+    mediaMatches("(display-mode: standalone)") ||
     (navigator as unknown as { standalone?: boolean }).standalone === true
   );
 }
@@ -32,7 +40,7 @@ function isStandalone(): boolean {
 function isMobileOrTablet(): boolean {
   if (typeof window === "undefined") return false;
   return (
-    window.matchMedia("(pointer: coarse)").matches &&
+    mediaMatches("(pointer: coarse)") &&
     (navigator.maxTouchPoints ?? 0) > 0
   );
 }

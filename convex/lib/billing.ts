@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { countEffectivelyActiveApiKeys } from "./apiKeys";
+import { createReadBudget, estimateDocumentBytes, takeBounded, truncatedKeys } from "./boundedRead";
 import { applyFlagOverrides, featureEnvironment } from "./featureFlags";
 
 export const billingTiers = ["free", "launch", "plus", "pro", "unlimited"] as const;
@@ -202,76 +203,330 @@ export async function assertHouseholdEntitlement(
     return;
   }
 
-  const [profile, usage] = await Promise.all([
-    billingProfileForHousehold(ctx, args.householdId),
-    usageSnapshotForHousehold(ctx, args.householdId),
-  ]);
+  const profile = await billingProfileForHousehold(ctx, args.householdId);
   const tier = effectiveBillingTier(profile);
-  const result = evaluateEntitlement(
-    usage,
-    billingTierDefinition(tier).limits,
-    args.dimension,
-    args.increment ?? 1
-  );
+  const result = await checkHouseholdEntitlementUsage(ctx, {
+    householdId: args.householdId,
+    dimension: args.dimension,
+    limit: billingTierDefinition(tier).limits[args.dimension],
+    increment: args.increment ?? 1,
+  });
   if (!result.allowed) {
     throw new ConvexError(result.reason ?? "Plan limit reached.");
   }
 }
+
+// Enforcement reads only the one dimension being checked, through its index
+// range, counting matching rows in JS (a query `.filter` would still charge
+// every scanned row toward Convex's limits). It stops as soon as the answer is
+// known: at the first row that puts usage over the limit (refuse), or at the
+// end of the range (exact allow). Scanned rows and bytes are capped safely
+// below Convex's 32k-document / 16 MiB transaction limits. A household too
+// large to verify within them (e.g. a Pro household past ~30k photos) is
+// refused with an explicit capacity error rather than crashing the write or
+// being allowed past a finite quota it could not check. Exact enforcement
+// past that size needs a denormalized counter (a schema change).
+export const entitlementScanCeiling = {
+  documents: 30_000,
+  bytes: 14 * 1024 * 1024,
+} as const;
+
+type EntitlementScan = {
+  rows: AsyncIterable<Record<string, unknown>>;
+  /** How much one scanned row adds to usage (0 when it does not count). */
+  value: (row: Record<string, unknown>) => number;
+};
+
+function entitlementScan(
+  ctx: QueryCtx | MutationCtx,
+  householdId: Id<"households">,
+  dimension: UsageDimension,
+  monthStart: number,
+  now: number,
+): EntitlementScan {
+  const rows = <T>(query: AsyncIterable<T>) =>
+    query as unknown as AsyncIterable<Record<string, unknown>>;
+  switch (dimension) {
+    case "activeMoves":
+      return {
+        rows: rows(
+          ctx.db
+            .query("moves")
+            .withIndex("by_household_status", (q) => q.eq("householdId", householdId)),
+        ),
+        value: (move) => (move.status !== "archived" ? 1 : 0),
+      };
+    case "photoCount":
+      return {
+        rows: rows(
+          ctx.db
+            .query("itemPhotos")
+            .withIndex("by_household", (q) => q.eq("householdId", householdId)),
+        ),
+        value: (photo) => (photo.archivedAt === undefined ? 1 : 0),
+      };
+    case "photoStorageBytes":
+      return {
+        rows: rows(
+          ctx.db
+            .query("itemPhotos")
+            .withIndex("by_household", (q) => q.eq("householdId", householdId)),
+        ),
+        value: (photo) => Number(photo.sizeBytes ?? 0),
+      };
+    case "aiJobsMonthly":
+    case "aiEstimatedCentsMonthly":
+      return {
+        rows: rows(
+          ctx.db
+            .query("aiJobs")
+            .withIndex("by_household_created", (q) =>
+              q.eq("householdId", householdId).gte("createdAt", monthStart),
+            ),
+        ),
+        value:
+          dimension === "aiJobsMonthly"
+            ? () => 1
+            : (job) => (job.cost as { estimatedCents?: number } | undefined)?.estimatedCents ?? 0,
+      };
+    case "exportJobsMonthly":
+      return {
+        rows: rows(
+          ctx.db
+            .query("exportJobs")
+            .withIndex("by_household_created", (q) =>
+              q.eq("householdId", householdId).gte("createdAt", monthStart),
+            ),
+        ),
+        value: () => 1,
+      };
+    case "apiCallsMonthly":
+      return {
+        rows: rows(
+          ctx.db
+            .query("auditLogs")
+            .withIndex("by_shared_household_time", (q) =>
+              q
+                .eq("householdId", householdId)
+                .eq("projectionOnly", undefined)
+                .gte("createdAt", monthStart),
+            ),
+        ),
+        value: (entry) => (entry.category === "apiKey" ? 1 : 0),
+      };
+    case "activeApiKeys":
+      return {
+        rows: rows(
+          ctx.db
+            .query("apiKeys")
+            .withIndex("by_household_status", (q) =>
+              q.eq("householdId", householdId).eq("status", "active"),
+            ),
+        ),
+        value: (key) =>
+          countEffectivelyActiveApiKeys(
+            [key as unknown as Parameters<typeof countEffectivelyActiveApiKeys>[0][number]],
+            now,
+          ),
+      };
+    case "activeShareLinks":
+      return {
+        rows: rows(
+          ctx.db
+            .query("shareLinks")
+            .withIndex("by_household_status", (q) =>
+              q.eq("householdId", householdId).eq("status", "active"),
+            ),
+        ),
+        value: (link) => (Number(link.expiresAt) > now ? 1 : 0),
+      };
+  }
+}
+
+/** Sums a dimension until it reaches `refuseAt`, the range ends, or a ceiling is hit. */
+export async function scanEntitlementUsage(
+  scan: EntitlementScan,
+  refuseAt: number,
+  ceiling: { documents: number; bytes: number } = entitlementScanCeiling,
+) {
+  let used = 0;
+  let documents = 0;
+  let bytes = 0;
+  for await (const row of scan.rows) {
+    documents += 1;
+    bytes += estimateDocumentBytes(row);
+    used += scan.value(row);
+    if (used >= refuseAt) return { used, decided: true };
+    if (documents >= ceiling.documents || bytes >= ceiling.bytes) {
+      return { used, decided: false };
+    }
+  }
+  return { used, decided: true };
+}
+
+/**
+ * Decides one entitlement from that dimension's own rows. Refuses only when
+ * usage plus the increment is over the limit; never refuses below quota.
+ */
+export async function checkHouseholdEntitlementUsage(
+  ctx: QueryCtx | MutationCtx,
+  args: {
+    householdId: Id<"households">;
+    dimension: UsageDimension;
+    limit: number;
+    increment: number;
+    now?: number;
+    /** Test hook: a smaller scan ceiling. */
+    ceiling?: { documents: number; bytes: number };
+  },
+) {
+  const now = args.now ?? Date.now();
+  if (!Number.isFinite(args.limit)) {
+    return { allowed: true, used: 0, exact: true, reason: undefined as string | undefined };
+  }
+  // Usage at or above this already refuses, so reading further cannot change
+  // the answer.
+  const refuseAt = Math.max(0, Math.floor(args.limit - args.increment) + 1);
+  if (refuseAt === 0) {
+    return {
+      allowed: false,
+      used: 0,
+      exact: true,
+      reason: `This household has reached the ${args.dimension} limit for its current tier.`,
+    };
+  }
+  const monthStart = now - 30 * 24 * 60 * 60 * 1000;
+  const result = await scanEntitlementUsage(
+    entitlementScan(ctx, args.householdId, args.dimension, monthStart, now),
+    refuseAt,
+    args.ceiling,
+  );
+  if (!result.decided) {
+    // Never fail open past a finite quota that could not be verified.
+    return {
+      allowed: false,
+      used: result.used,
+      exact: false,
+      reason: `This household's ${args.dimension} usage is too large to verify against its limit of ${args.limit.toLocaleString("en-US")}, so this change was not saved. Ask support to reconcile usage for this household.`,
+    };
+  }
+  const allowed = result.used + args.increment <= args.limit;
+  return {
+    allowed,
+    used: result.used,
+    exact: true,
+    reason: allowed
+      ? undefined
+      : `This household has reached the ${args.dimension} limit for its current tier.`,
+  };
+}
+
+// Per-dimension scan caps. Every capped dimension is a lower bound, which is
+// safe for gating: a lower bound already over the limit still refuses, and the
+// largest finite tier limits are far above what one household reaches today.
+export const usageSnapshotScanCaps = {
+  moves: 1000,
+  photos: 4000,
+  aiJobs: 2000,
+  exportJobs: 2000,
+  auditLogs: 4000,
+  apiKeys: 500,
+  shareLinks: 1000,
+} as const;
+
+export type UsageSnapshotCoverage = {
+  usage: UsageSnapshot;
+  /** Dimensions whose value hit a scan cap and is a lower bound. */
+  truncatedDimensions: UsageDimension[];
+};
 
 export async function usageSnapshotForHousehold(
   ctx: QueryCtx | MutationCtx,
   householdId: Id<"households">,
   now = Date.now()
 ): Promise<UsageSnapshot> {
-  const monthStart = now - 30 * 24 * 60 * 60 * 1000;
-  const [
-    moves,
-    photos,
-    aiJobs,
-    exportJobs,
-    apiAudits,
-    apiKeys,
-    shareLinks,
-  ] = await Promise.all([
-    ctx.db
-      .query("moves")
-      .withIndex("by_household_status", (q) => q.eq("householdId", householdId))
-      .collect(),
-    ctx.db
-      .query("itemPhotos")
-      .withIndex("by_household", (q) => q.eq("householdId", householdId))
-      .collect(),
-    ctx.db
-      .query("aiJobs")
-      .withIndex("by_household_created", (q) =>
-        q.eq("householdId", householdId).gte("createdAt", monthStart)
-      )
-      .collect(),
-    ctx.db
-      .query("exportJobs")
-      .withIndex("by_household_created", (q) =>
-        q.eq("householdId", householdId).gte("createdAt", monthStart)
-      )
-      .collect(),
-    ctx.db
-      .query("auditLogs")
-      .withIndex("by_shared_household_time", (q) =>
-        q.eq("householdId", householdId).eq("projectionOnly", undefined).gte("createdAt", monthStart)
-      )
-      .collect(),
-    ctx.db
-      .query("apiKeys")
-      .withIndex("by_household_status", (q) => q.eq("householdId", householdId))
-      .collect(),
-    ctx.db
-      .query("shareLinks")
-      .withIndex("by_household_status", (q) =>
-        q.eq("householdId", householdId)
-      )
-      .collect(),
-  ]);
+  return (await usageSnapshotWithCoverageForHousehold(ctx, householdId, now))
+    .usage;
+}
 
-  return {
+export async function usageSnapshotWithCoverageForHousehold(
+  ctx: QueryCtx | MutationCtx,
+  householdId: Id<"households">,
+  now = Date.now()
+): Promise<UsageSnapshotCoverage> {
+  const monthStart = now - 30 * 24 * 60 * 60 * 1000;
+  const caps = usageSnapshotScanCaps;
+  // One read budget shared by every scan below.
+  const budget = createReadBudget();
+  const [
+    movesScan,
+    photosScan,
+    aiJobsScan,
+    exportJobsScan,
+    apiAuditsScan,
+    apiKeysScan,
+    shareLinksScan,
+  ] = await Promise.all([
+    takeBounded(
+      ctx.db
+        .query("moves")
+        .withIndex("by_household_status", (q) => q.eq("householdId", householdId)),
+      caps.moves, budget,
+    ),
+    takeBounded(
+      ctx.db
+        .query("itemPhotos")
+        .withIndex("by_household", (q) => q.eq("householdId", householdId)),
+      caps.photos, budget,
+    ),
+    takeBounded(
+      ctx.db
+        .query("aiJobs")
+        .withIndex("by_household_created", (q) =>
+          q.eq("householdId", householdId).gte("createdAt", monthStart)
+        ),
+      caps.aiJobs, budget,
+    ),
+    takeBounded(
+      ctx.db
+        .query("exportJobs")
+        .withIndex("by_household_created", (q) =>
+          q.eq("householdId", householdId).gte("createdAt", monthStart)
+        ),
+      caps.exportJobs, budget,
+    ),
+    takeBounded(
+      ctx.db
+        .query("auditLogs")
+        .withIndex("by_shared_household_time", (q) =>
+          q.eq("householdId", householdId).eq("projectionOnly", undefined).gte("createdAt", monthStart)
+        ),
+      caps.auditLogs, budget,
+    ),
+    takeBounded(
+      ctx.db
+        .query("apiKeys")
+        .withIndex("by_household_status", (q) => q.eq("householdId", householdId)),
+      caps.apiKeys, budget,
+    ),
+    takeBounded(
+      ctx.db
+        .query("shareLinks")
+        .withIndex("by_household_status", (q) =>
+          q.eq("householdId", householdId)
+        ),
+      caps.shareLinks, budget,
+    ),
+  ]);
+  const moves = movesScan.rows;
+  const photos = photosScan.rows;
+  const aiJobs = aiJobsScan.rows;
+  const exportJobs = exportJobsScan.rows;
+  const apiAudits = apiAuditsScan.rows;
+  const apiKeys = apiKeysScan.rows;
+  const shareLinks = shareLinksScan.rows;
+
+  const usage: UsageSnapshot = {
     activeMoves: moves.filter((move) => move.status !== "archived").length,
     photoCount: photos.filter((photo) => !photo.archivedAt).length,
     photoStorageBytes: photos.reduce((total, photo) => total + photo.sizeBytes, 0),
@@ -288,4 +543,16 @@ export async function usageSnapshotForHousehold(
       (link) => link.status === "active" && link.expiresAt > now
     ).length,
   };
+  const truncatedDimensions = truncatedKeys({
+    activeMoves: movesScan,
+    photoCount: photosScan,
+    photoStorageBytes: photosScan,
+    aiJobsMonthly: aiJobsScan,
+    aiEstimatedCentsMonthly: aiJobsScan,
+    exportJobsMonthly: exportJobsScan,
+    apiCallsMonthly: apiAuditsScan,
+    activeApiKeys: apiKeysScan,
+    activeShareLinks: shareLinksScan,
+  }) as UsageDimension[];
+  return { usage, truncatedDimensions };
 }

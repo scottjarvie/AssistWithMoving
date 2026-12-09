@@ -1,3 +1,12 @@
+// Rate-limit windows feed the 24h API metrics and abuse review, so every
+// cleanup path keeps a window until a day (plus an hour of slack) after it ends.
+export const apiRateLimitWindowRetentionMs = 25 * 60 * 60 * 1000;
+
+/** Windows that ended before this time are no longer needed by any 24h view. */
+export function apiRateLimitWindowDeleteBefore(now: number) {
+  return now - apiRateLimitWindowRetentionMs;
+}
+
 export type OperationalSeverity = "ok" | "info" | "warning" | "critical";
 
 export type OperationalMetrics = {

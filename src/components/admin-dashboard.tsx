@@ -100,8 +100,13 @@ type Overview = {
   generatedAt: number;
   currentAdmin: SafeUser;
   totals: Record<string, number>;
+  /** Totals that hit a server scan cap and are lower bounds. */
+  cappedTotals?: string[];
+  /** Distributions computed from a capped scan (partial). */
+  cappedDistributions?: string[];
   distributions: Record<string, CountMap>;
   recentAudit: SafeAudit[];
+  recentAuditPartial?: boolean;
 };
 
 type SearchResults = {
@@ -109,6 +114,9 @@ type SearchResults = {
   users: SafeUser[];
   households: SafeHousehold[];
   moves: SafeMove[];
+  /** Older records were not searched yet; continueCursor loads them. */
+  truncated?: boolean;
+  continueCursor?: string | null;
 };
 
 type MembershipSummary = {
@@ -127,20 +135,30 @@ type UserDetail = {
   kind: "user";
   user: SafeUser;
   counts: Record<string, number>;
+  cappedCounts?: string[];
+  truncatedLists?: string[];
   memberships: MembershipSummary[];
   ownedHouseholds: SafeHousehold[];
   createdMoves: SafeMove[];
   recentAudit: SafeAudit[];
+  recentAuditPartial?: boolean;
 };
 
 type HouseholdDetail = {
   kind: "household";
   household: SafeHousehold;
   counts: Record<string, number>;
+  /** Counts that hit a server scan cap and are lower bounds. */
+  cappedCounts?: string[];
+  /** Distributions computed from a capped scan (partial). */
+  cappedDistributions?: string[];
+  /** Record lists cut off at the server scan cap. */
+  truncatedLists?: string[];
   distributions: Record<string, CountMap>;
   members: MembershipSummary[];
   moves: SafeMove[];
   recentAudit: SafeAudit[];
+  recentAuditPartial?: boolean;
 };
 
 type MoveDetail = {
@@ -148,8 +166,15 @@ type MoveDetail = {
   move: SafeMove;
   household: SafeHousehold | null;
   counts: Record<string, number>;
+  /** Counts that hit a server scan cap and are lower bounds. */
+  cappedCounts?: string[];
+  /** Distributions computed from a capped scan (partial). */
+  cappedDistributions?: string[];
+  /** Record lists cut off at the server scan cap. */
+  truncatedLists?: string[];
   distributions: Record<string, CountMap>;
   recentAudit: SafeAudit[];
+  recentAuditPartial?: boolean;
 };
 
 type Detail = UserDetail | HouseholdDetail | MoveDetail;
@@ -270,6 +295,26 @@ export function AdminDashboard() {
     }
   }
 
+  async function loadMoreSearchResults() {
+    if (!results?.continueCursor) {
+      return;
+    }
+    setLoading("search");
+    setMessage(null);
+    try {
+      const page = (await searchMutation({
+        query: results.query,
+        limit: 8,
+        cursor: results.continueCursor,
+      })) as SearchResults;
+      setResults(mergeSearchResults(results, page));
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      setLoading(null);
+    }
+  }
+
   async function openEntity(entity: SelectedEntity) {
     setSelected(entity);
     setDetail(null);
@@ -299,10 +344,10 @@ export function AdminDashboard() {
     }
 
     return [
-      ["AI estimate", formatCents(overview.totals.aiEstimatedCents)],
-      ["Original photo metadata (site total; not allowance)", formatBytes(overview.totals.photoBytes)],
-      ["Temporary exports (excluded from allowance)", formatBytes(overview.totals.exportBytes)],
-      ["Admin users", overview.totals.adminUsers.toLocaleString()],
+      ["AI estimate", formatCents(overview.totals.aiEstimatedCents) + cappedMark(overview.cappedTotals, "aiEstimatedCents")],
+      ["Original photo metadata (site total; not allowance)", formatBytes(overview.totals.photoBytes) + cappedMark(overview.cappedTotals, "photoBytes")],
+      ["Temporary exports (excluded from allowance)", formatBytes(overview.totals.exportBytes) + cappedMark(overview.cappedTotals, "exportBytes")],
+      ["Admin users", overview.totals.adminUsers.toLocaleString() + cappedMark(overview.cappedTotals, "adminUsers")],
     ];
   }, [overview]);
   const adminToolsEnabled = flagEnabled(flags, "adminTools", true);
@@ -384,7 +429,10 @@ export function AdminDashboard() {
                 key={key}
                 icon={Icon}
                 label={label}
-                value={overview.totals[key]?.toLocaleString() ?? "0"}
+                value={
+                  (overview.totals[key]?.toLocaleString() ?? "0") +
+                  cappedMark(overview.cappedTotals, key)
+                }
               />
             ))}
           </div>
@@ -428,6 +476,8 @@ export function AdminDashboard() {
                   results={results}
                   selected={selected}
                   onOpen={(entity) => void openEntity(entity)}
+                  onLoadMore={() => void loadMoreSearchResults()}
+                  loadingMore={loading === "search"}
                 />
               </CardContent>
             </Card>
@@ -458,10 +508,12 @@ export function AdminDashboard() {
                 <DistributionBlock
                   title="Move status"
                   counts={overview.distributions.movesByStatus}
+                  partial={overview.cappedDistributions?.includes("movesByStatus")}
                 />
                 <DistributionBlock
                   title="AI status"
                   counts={overview.distributions.aiJobsByStatus}
+                  partial={overview.cappedDistributions?.includes("aiJobsByStatus")}
                 />
               </CardContent>
             </Card>
@@ -469,7 +521,7 @@ export function AdminDashboard() {
 
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
             <DetailPanel detail={detail} loading={loading === "detail"} />
-            <AuditTable title="Recent operational audit" rows={overview.recentAudit} />
+            <AuditTable partial={overview.recentAuditPartial} title="Recent operational audit" rows={overview.recentAudit} />
           </div>
           <OperationalSignalsPanel />
           <LaunchReadinessPanel />
@@ -486,14 +538,36 @@ export function AdminDashboard() {
   );
 }
 
+export function mergeSearchResults(
+  current: SearchResults,
+  page: SearchResults,
+): SearchResults {
+  const merge = <T extends { id: string }>(first: T[], second: T[]) => {
+    const seen = new Set(first.map((row) => row.id));
+    return [...first, ...second.filter((row) => !seen.has(row.id))];
+  };
+  return {
+    query: current.query,
+    users: merge(current.users, page.users),
+    households: merge(current.households, page.households),
+    moves: merge(current.moves, page.moves),
+    truncated: page.truncated,
+    continueCursor: page.continueCursor ?? null,
+  };
+}
+
 function SearchResultsPanel({
   results,
   selected,
   onOpen,
+  onLoadMore,
+  loadingMore,
 }: {
   results: SearchResults | null;
   selected: SelectedEntity | null;
   onOpen: (entity: SelectedEntity) => void;
+  onLoadMore?: () => void;
+  loadingMore?: boolean;
 }) {
   if (!results) {
     return (
@@ -506,16 +580,37 @@ function SearchResultsPanel({
   const total =
     results.users.length + results.households.length + results.moves.length;
 
+  const truncatedNote = results.continueCursor ? (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="text-xs text-muted-foreground">
+        Older records have not been searched yet.
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={loadingMore}
+        onClick={onLoadMore}
+      >
+        Search older records
+      </Button>
+    </div>
+  ) : null;
+
   if (!total) {
     return (
-      <p className="rounded-md border border-border p-3 text-sm text-muted-foreground">
-        No safe matches for &quot;{results.query}&quot;.
-      </p>
+      <div className="space-y-2">
+        <p className="rounded-md border border-border p-3 text-sm text-muted-foreground">
+          No safe matches for &quot;{results.query}&quot;.
+        </p>
+        {truncatedNote}
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
+      {truncatedNote}
       <ResultGroup
         title="Users"
         empty="No matching users"
@@ -662,10 +757,11 @@ function DetailPanel({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <MetricRow counts={detail.counts} />
+          <MetricRow counts={detail.counts} capped={detail.cappedCounts} />
+          <TruncatedListNote lists={detail.truncatedLists} />
           <MembershipTable rows={detail.memberships} />
           <MoveSummaryTable rows={detail.createdMoves.slice(0, 8)} />
-          <AuditTable title="User audit" rows={detail.recentAudit} compact />
+          <AuditTable partial={detail.recentAuditPartial} title="User audit" rows={detail.recentAudit} compact />
         </CardContent>
       </Card>
     );
@@ -682,14 +778,16 @@ function DetailPanel({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <MetricRow counts={detail.counts} />
+          <MetricRow counts={detail.counts} capped={detail.cappedCounts} />
           <DistributionBlock
             title="Membership roles"
             counts={detail.distributions.membershipsByRole}
+            partial={detail.cappedDistributions?.includes("membershipsByRole")}
           />
+          <TruncatedListNote lists={detail.truncatedLists} />
           <MembershipTable rows={detail.members} />
           <MoveSummaryTable rows={detail.moves.slice(0, 10)} />
-          <AuditTable title="Household audit" rows={detail.recentAudit} compact />
+          <AuditTable partial={detail.recentAuditPartial} title="Household audit" rows={detail.recentAudit} compact />
         </CardContent>
       </Card>
     );
@@ -705,16 +803,18 @@ function DetailPanel({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <MetricRow counts={detail.counts} />
+        <MetricRow counts={detail.counts} capped={detail.cappedCounts} />
         <DistributionBlock
           title="Item status"
           counts={detail.distributions.itemsByStatus}
+          partial={detail.cappedDistributions?.includes("itemsByStatus")}
         />
         <DistributionBlock
           title="Photo privacy"
           counts={detail.distributions.photosByPrivacy}
+          partial={detail.cappedDistributions?.includes("photosByPrivacy")}
         />
-        <AuditTable title="Move audit" rows={detail.recentAudit} compact />
+        <AuditTable partial={detail.recentAuditPartial} title="Move audit" rows={detail.recentAudit} compact />
       </CardContent>
     </Card>
   );
@@ -740,7 +840,18 @@ function MetricTile({
   );
 }
 
-function MetricRow({ counts }: { counts: Record<string, number> }) {
+// "+" marks a count the server stopped reading at its scan cap (a lower bound).
+function cappedMark(capped: string[] | undefined, key: string) {
+  return capped?.includes(key) ? "+" : "";
+}
+
+function MetricRow({
+  counts,
+  capped,
+}: {
+  counts: Record<string, number>;
+  capped?: string[];
+}) {
   return (
     <div className="grid gap-2 md:grid-cols-3 xl:grid-cols-4">
       {Object.entries(counts).map(([key, value]) => (
@@ -752,6 +863,7 @@ function MetricRow({ counts }: { counts: Record<string, number> }) {
               : key.toLowerCase().includes("cents")
                 ? formatCents(value)
                 : value.toLocaleString()}
+            {cappedMark(capped, key)}
           </p>
         </div>
       ))}
@@ -759,12 +871,39 @@ function MetricRow({ counts }: { counts: Record<string, number> }) {
   );
 }
 
+function AuditPartialNote({ partial }: { partial?: boolean }) {
+  if (!partial) {
+    return null;
+  }
+  return (
+    <p className="text-xs text-muted-foreground">
+      Recent audit is partial: the server read limit was reached, so older
+      entries in this list may be missing.
+    </p>
+  );
+}
+
+function TruncatedListNote({ lists }: { lists?: string[] }) {
+  if (!lists?.length) {
+    return null;
+  }
+  return (
+    <p className="text-xs text-muted-foreground">
+      Partial lists ({lists.map((list) => labelize(list.replace(/List$/, ""))).join(", ")}):
+      only the first records up to the server read limit are shown, so their
+      counts are marked +.
+    </p>
+  );
+}
+
 function DistributionBlock({
   title,
   counts,
+  partial,
 }: {
   title: string;
   counts?: CountMap;
+  partial?: boolean;
 }) {
   const entries = Object.entries(counts ?? {});
 
@@ -774,7 +913,14 @@ function DistributionBlock({
 
   return (
     <div className="rounded-md border border-border p-3">
-      <h3 className="text-sm font-medium">{title}</h3>
+      <h3 className="text-sm font-medium">
+        {title}
+        {partial ? (
+          <span className="ml-2 text-xs font-normal text-muted-foreground">
+            (partial: read limit reached)
+          </span>
+        ) : null}
+      </h3>
       <div className="mt-3 flex flex-wrap gap-2">
         {entries.map(([key, value]) => (
           <Badge key={key} variant="outline">
@@ -854,10 +1000,12 @@ function AuditTable({
   title,
   rows,
   compact = false,
+  partial = false,
 }: {
   title: string;
   rows: SafeAudit[];
   compact?: boolean;
+  partial?: boolean;
 }) {
   return (
     <Card className={compact ? "rounded-md" : undefined}>
@@ -871,6 +1019,7 @@ function AuditTable({
             Recent admin, API, export, and AI events with redacted metadata.
           </CardDescription>
         ) : null}
+        <AuditPartialNote partial={partial} />
       </CardHeader>
       <CardContent>
         {rows.length ? (

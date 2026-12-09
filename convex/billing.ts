@@ -15,7 +15,10 @@ import {
   evaluateEntitlement,
   normalizeBillingTier,
   usageDimensions,
-  usageSnapshotForHousehold,
+  usageSnapshotWithCoverageForHousehold,
+  type EntitlementLimits,
+  type UsageDimension,
+  type UsageSnapshot,
 } from "./lib/billing";
 import { requireHouseholdPermission } from "./lib/permissions";
 
@@ -25,9 +28,9 @@ export const statusForHousehold = query({
   },
   handler: async (ctx, args) => {
     await requireHouseholdPermission(ctx, args.householdId, "admin:read");
-    const [profile, usage, gatesEnabled] = await Promise.all([
+    const [profile, { usage, truncatedDimensions }, gatesEnabled] = await Promise.all([
       billingProfileForHousehold(ctx, args.householdId),
-      usageSnapshotForHousehold(ctx, args.householdId),
+      usageSnapshotWithCoverageForHousehold(ctx, args.householdId),
       billingGatesEnabled(ctx),
     ]);
     const tier = effectiveBillingTier(profile);
@@ -51,20 +54,77 @@ export const statusForHousehold = query({
       effectiveTier: tier,
       definition,
       usage,
+      // Dimensions whose usage hit a read cap and is a lower bound.
+      truncatedDimensions,
       gatesEnabled,
       providerDecision: billingProviderDecision,
-      dimensions: usageDimensions.map((dimension) => ({
-        dimension,
-        used: dimension === "photoStorageBytes" ? (storage.ready ? storage.usedBytes : usage.photoStorageBytes) : usage[dimension],
-        counting: dimension === "photoStorageBytes" && !storage.ready,
-        limit: definition.limits[dimension],
-        evaluation: evaluateEntitlement(usage, definition.limits, dimension, 0),
-      })),
+      dimensions: readinessDimensions({
+        usage,
+        truncatedDimensions,
+        storage,
+        limits: definition.limits,
+      }),
       upgradeMessage:
         "Usage limits are configured. Payment collection remains inactive until pricing and provider setup are approved.",
     };
   },
 });
+
+/**
+ * Per-dimension readiness rows. When the storage counter is ready its
+ * authoritative total replaces the capped photo sample for BOTH the displayed
+ * value and the allowance, so an over-cap total can never read as allowed.
+ */
+export function readinessDimensions(args: {
+  usage: UsageSnapshot;
+  truncatedDimensions: UsageDimension[];
+  storage: { ready: boolean; usedBytes: number };
+  limits: EntitlementLimits;
+}) {
+  const { storage, limits, truncatedDimensions } = args;
+  const usage: UsageSnapshot = storage.ready
+    ? { ...args.usage, photoStorageBytes: storage.usedBytes }
+    : args.usage;
+  return usageDimensions.map((dimension) => {
+    const authoritative = dimension === "photoStorageBytes" && storage.ready;
+    const truncated = truncatedDimensions.includes(dimension) && !authoritative;
+    return {
+      dimension,
+      used: usage[dimension],
+      counting: dimension === "photoStorageBytes" && !storage.ready,
+      truncated,
+      limit: limits[dimension],
+      evaluation: readinessEvaluation(
+        evaluateEntitlement(usage, limits, dimension, 0),
+        truncated,
+      ),
+    };
+  });
+}
+
+/**
+ * A capped usage sample is a lower bound: it can prove a refusal (already over
+ * the limit) but never an allowance, so an under-limit partial sample reports
+ * "indeterminate" instead of allowed.
+ */
+export function readinessEvaluation<T extends { allowed: boolean; reason?: string }>(
+  evaluation: T,
+  partial: boolean,
+) {
+  if (!partial) {
+    return { ...evaluation, status: evaluation.allowed ? ("allowed" as const) : ("refused" as const) };
+  }
+  if (!evaluation.allowed) {
+    return { ...evaluation, status: "refused" as const };
+  }
+  return {
+    ...evaluation,
+    allowed: false,
+    status: "indeterminate" as const,
+    reason:
+      "Usage is too large to count here, so this limit cannot be confirmed from this view.",
+  };
+}
 
 export const setHouseholdTier = mutation({
   args: {

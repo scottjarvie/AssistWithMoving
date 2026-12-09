@@ -1,10 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { ClerkProvider } from "@clerk/nextjs";
 import { Geist, Geist_Mono } from "next/font/google";
 import Script from "next/script";
-import { ConvexClientProvider } from "@/components/convex-client-provider";
 import { InstallPrompt } from "@/components/install-prompt";
-import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -112,12 +109,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const content = (
-    <ConvexClientProvider>
-      {children}
-    </ConvexClientProvider>
-  );
-
+  // Clerk, Convex and toasts mount in the (product), (auth), share and
+  // /ai/start layouts so signed-out marketing pages ship none of that
+  // JavaScript. The install prompt stays here: it needs neither, shows iOS
+  // Add to Home Screen help on public pages, and must catch Android's
+  // beforeinstallprompt whichever page fires it.
   return (
     <html
       lang="en"
@@ -132,19 +128,8 @@ export default function RootLayout({
             dangerouslySetInnerHTML={{ __html: extensionHydrationGuard }}
           />
         ) : null}
-        {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (
-          <ClerkProvider
-            signInUrl="/sign-in"
-            signUpUrl="/sign-up"
-            afterSignOutUrl="/"
-          >
-            {content}
-          </ClerkProvider>
-        ) : (
-          content
-        )}
+        {children}
         <InstallPrompt />
-        <Toaster />
       </body>
     </html>
   );

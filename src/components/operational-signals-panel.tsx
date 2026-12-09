@@ -79,9 +79,13 @@ type AbuseReviewCard = {
 type ObservabilityStatus = {
   generatedAt: number;
   health: OperationalHealth;
+  /** "partial" when any scan hit a read limit: metrics are lower bounds. */
+  coverage?: "partial" | "complete";
   signals: OperationalSignal[];
   reviewQueue: AbuseReviewCard[];
   metrics: Record<string, number>;
+  /** Metrics that hit a server scan cap and are lower bounds. */
+  cappedMetrics?: string[];
   distributions: Record<string, Record<string, number>>;
   healthChecks: Array<{
     key: string;
@@ -202,6 +206,11 @@ export function OperationalSignalsPanel() {
                   )}
                   {labelize(status.health)}
                 </p>
+                {status.coverage === "partial" ? (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Partial coverage: some metrics hit a read limit.
+                  </p>
+                ) : null}
               </div>
               <div className="rounded-md border border-border p-3">
                 <p className="text-xs text-muted-foreground">Active signals</p>
@@ -257,6 +266,7 @@ export function OperationalSignalsPanel() {
                   <p className="text-xs text-muted-foreground">{labelize(key)}</p>
                   <p className="mt-1 font-mono text-lg font-semibold">
                     {formatMetric(value, key)}
+                    {status.cappedMetrics?.includes(key) ? "+" : ""}
                   </p>
                 </div>
               ))}

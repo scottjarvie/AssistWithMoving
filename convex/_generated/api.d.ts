@@ -67,6 +67,7 @@ import type * as lib_audit from "../lib/audit.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_batchAssign from "../lib/batchAssign.js";
 import type * as lib_billing from "../lib/billing.js";
+import type * as lib_boundedRead from "../lib/boundedRead.js";
 import type * as lib_boxWeight from "../lib/boxWeight.js";
 import type * as lib_carriedAccess from "../lib/carriedAccess.js";
 import type * as lib_claimCenter from "../lib/claimCenter.js";
@@ -286,6 +287,7 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/batchAssign": typeof lib_batchAssign;
   "lib/billing": typeof lib_billing;
+  "lib/boundedRead": typeof lib_boundedRead;
   "lib/boxWeight": typeof lib_boxWeight;
   "lib/carriedAccess": typeof lib_carriedAccess;
   "lib/claimCenter": typeof lib_claimCenter;
