@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
 import { api, internal } from "../../convex/_generated/api";
-import { adminHouseholdDerivedFields, decodeAdminSearchCursor, encodeAdminSearchCursor, searchTablePage, splitCapped } from "../../convex/admin";
+import { adminHouseholdDerivedFields, decodeAdminSearchCursor, recentAuditRows, encodeAdminSearchCursor, searchTablePage, splitCapped } from "../../convex/admin";
 import type { Id } from "../../convex/_generated/dataModel";
 import { generateItemCode } from "../../convex/items";
 import { readinessDimensions, readinessEvaluation } from "../../convex/billing";
@@ -235,6 +235,8 @@ describe("bounded reads", () => {
     expect(overview.totals.items).toBeLessThan(1000);
     expect(overview.cappedTotals).toContain("items");
     expect(overview.isCapped).toBe(true);
+    // The audit lists share the spent budget: partial, not a crash.
+    expect(overview.recentAuditPartial).toBe(true);
   });
 
   it("admin search continues past 3,000 newer records to find an older title", async () => {
@@ -262,7 +264,9 @@ describe("bounded reads", () => {
     expect(encodeAdminSearchCursor({ users: null, households: null, moves: null })).toBeNull();
     const position = { users: { t: 5, ids: ["a", "b"] }, households: null, moves: { t: 7, ids: [] } };
     const cursor = encodeAdminSearchCursor(position);
-    expect(decodeAdminSearchCursor(cursor!)).toEqual(position);
+    expect(decodeAdminSearchCursor(cursor!)).toEqual({ ...position, returned: {} });
+    const withReturned = { ...position, returned: { users: ["exact-user"] } };
+    expect(decodeAdminSearchCursor(encodeAdminSearchCursor(withReturned)!)).toEqual(withReturned);
   });
 
   it("observability reads newest rate-limit windows first and never reports ok when capped", async () => {
@@ -463,5 +467,86 @@ describe("bounded reads", () => {
       position = page.nextBefore;
     }
     expect(seen).toEqual(["u5", "u4", "u3", "u2", "u1"]);
+  });
+
+  // ---- R5 blockers -------------------------------------------------------
+
+  it("charges skipped tie rows to the budget and still makes progress", async () => {
+    type Row = { _id: string; _creationTime: number; email: string; pad: string };
+    const pad = "x".repeat(4096);
+    const table: Row[] = [
+      { _id: "u4", _creationTime: 200, email: "needle-4", pad },
+      { _id: "u3", _creationTime: 200, email: "needle-3", pad },
+      { _id: "u2", _creationTime: 200, email: "needle-2", pad },
+      { _id: "u1", _creationTime: 100, email: "needle-1", pad },
+    ];
+    const ctx = {
+      db: {
+        query: () => ({
+          withIndex: (_name: string, range: (q: unknown) => unknown) => {
+            let upper = Number.POSITIVE_INFINITY;
+            const q = { lte: (_field: string, value: number) => ((upper = value), q) };
+            range(q);
+            return {
+              order: () => ({
+                async *[Symbol.asyncIterator]() {
+                  for (const row of table) if (row._creationTime <= upper) yield row;
+                },
+              }),
+            };
+          },
+        }),
+      },
+    };
+    const run = (budget: ReturnType<typeof createReadBudget>) =>
+      searchTablePage(ctx as never, "users", { t: 200, ids: ["u4", "u3"] }, 1, budget, () => true);
+
+    const roomy = createReadBudget();
+    const page: { matches: Array<{ _id: unknown }> } = await run(roomy);
+    expect(page.matches.map((doc) => doc._id)).toEqual(["u2"]);
+    // u4, u3 (skipped) and u2 were all charged.
+    const perRow = estimateDocumentBytes(table[0]);
+    expect(createReadBudget().remainingBytes - roomy.remainingBytes).toBeGreaterThanOrEqual(3 * perRow);
+
+    // Skipped rows exhaust a tight budget, yet the page still advances.
+    const tight = createReadBudget(perRow);
+    const tightPage: { matches: Array<{ _id: unknown }>; nextBefore: unknown } = await run(tight);
+    expect(tightPage.matches.map((doc) => doc._id)).toEqual(["u2"]);
+    expect(tightPage.nextBefore).toEqual({ t: 200, ids: ["u4", "u3", "u2"] });
+  });
+
+  it("an exact email hit on page one is never returned again on a later page", async () => {
+    const f = await moveFixture("admin");
+    await f.t.run(async (ctx) => {
+      await ctx.db.insert("users", { clerkUserId: "needle-exact", email: "needle@x.test", name: "Old", appRole: "member", status: "active", createdAt: 1, updatedAt: 1, lastSeenAt: 1 });
+      for (let i = 0; i < 9; i += 1) {
+        await ctx.db.insert("users", { clerkUserId: `needle-${i}`, email: `a${i}needle@x.test`, name: `New ${i}`, appRole: "member", status: "active", createdAt: 1, updatedAt: 1, lastSeenAt: 1 });
+      }
+    });
+    const admin = f.t.withIdentity({ subject: "bounded-reads" });
+    const returned: string[] = [];
+    let page = await admin.mutation(api.admin.search, { query: "needle@x.test", limit: 4 });
+    expect(page.users[0]?.email).toBe("needle@x.test");
+    returned.push(...page.users.map((user) => String(user.id ?? user.email)));
+    for (let guard = 0; page.continueCursor && guard < 20; guard += 1) {
+      page = await admin.mutation(api.admin.search, { query: "needle@x.test", limit: 4, cursor: page.continueCursor });
+      returned.push(...page.users.map((user) => String(user.id ?? user.email)));
+    }
+    expect(page.continueCursor).toBeNull();
+    expect(returned).toHaveLength(10);
+    expect(new Set(returned).size).toBe(10);
+  });
+
+  it("recent audit lists read inside the shared budget and report partial only when it runs out", async () => {
+    const big = Array.from({ length: 50 }, (_, i) => ({ i, text: "x".repeat(64 * 1024) }));
+    async function* source() {
+      for (const row of big) yield row;
+    }
+    const tight = await recentAuditRows(source() as never, 20, createReadBudget(256 * 1024));
+    expect(tight.rows.length).toBeLessThan(20);
+    expect(tight.partial).toBe(true);
+    const roomy = await recentAuditRows(source() as never, 20, createReadBudget());
+    expect(roomy.rows).toHaveLength(20);
+    expect(roomy.partial).toBe(false);
   });
 });

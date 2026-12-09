@@ -107,10 +107,10 @@ export const overview = mutation({
       takeBounded(ctx.db.query("aiJobs").order("desc"), caps.aiJobs, budget),
       takeBounded(ctx.db.query("apiKeys").order("desc"), caps.apiKeys, budget),
       takeBounded(ctx.db.query("shareLinks").order("desc"), caps.shareLinks, budget),
-      recentAuditsByCategory(ctx, "admin", 10),
-      recentAuditsByCategory(ctx, "apiKey", 8),
-      recentAuditsByCategory(ctx, "export", 8),
-      recentAuditsByCategory(ctx, "ai", 8),
+      recentAuditsByCategory(ctx, "admin", 10, budget),
+      recentAuditsByCategory(ctx, "apiKey", 8, budget),
+      recentAuditsByCategory(ctx, "export", 8, budget),
+      recentAuditsByCategory(ctx, "ai", 8, budget),
     ]);
     const users = usersScan.rows;
     const households = householdsScan.rows;
@@ -143,7 +143,15 @@ export const overview = mutation({
       overviewDistributionFields.has(field),
     );
 
-    const recentAudit = [...adminAudits, ...apiAudits, ...exportAudits, ...aiAudits]
+    const recentAuditPartial = [adminAudits, apiAudits, exportAudits, aiAudits].some(
+      (scan) => scan.partial,
+    );
+    const recentAudit = [
+      ...adminAudits.rows,
+      ...apiAudits.rows,
+      ...exportAudits.rows,
+      ...aiAudits.rows,
+    ]
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, 18)
       .map(safeAuditSummary);
@@ -203,6 +211,8 @@ export const overview = mutation({
         shareLinksByStatus: countBy(shareLinks, (link) => link.status),
       },
       recentAudit,
+      // True when the read budget ran out before the full recent audit list.
+      recentAuditPartial,
     };
   },
 });
@@ -275,16 +285,35 @@ export const search = mutation({
 
     // Every scanned match is returned; exact hits beyond `limit` (only when an
     // email has more accounts than the page holds) are still found by the scan.
-    const matchingUsers = uniqueById([...exactUsers.slice(0, limit), ...usersPage.matches])
-      .map(safeUserSummary);
-    const matchingHouseholds = uniqueById([...exactHouseholds.slice(0, limit), ...householdsPage.matches])
-      .map(safeHouseholdSummary);
-    const matchingMoves = uniqueById([...exactMoves.slice(0, limit), ...movesPage.matches])
-      .map(safeMoveSummary);
+    // Exact hits returned on the first page ride in the cursor so the scan
+    // never returns them a second time on a later page.
+    const returned = position.returned ?? {};
+    const notReturned = <T extends { _id: string }>(table: AdminSearchTable, docs: T[]) => {
+      const seen = new Set(returned[table] ?? []);
+      return docs.filter((doc) => !seen.has(doc._id));
+    };
+    const usersShown = uniqueById([...exactUsers.slice(0, limit), ...notReturned("users", usersPage.matches)]);
+    const householdsShown = uniqueById([
+      ...exactHouseholds.slice(0, limit),
+      ...notReturned("households", householdsPage.matches),
+    ]);
+    const movesShown = uniqueById([...exactMoves.slice(0, limit), ...notReturned("moves", movesPage.matches)]);
+    const matchingUsers = usersShown.map(safeUserSummary);
+    const matchingHouseholds = householdsShown.map(safeHouseholdSummary);
+    const matchingMoves = movesShown.map(safeMoveSummary);
+    const carry = (table: AdminSearchTable, exact: { _id: string }[]) => [
+      ...(returned[table] ?? []),
+      ...exact.slice(0, limit).map((doc) => doc._id),
+    ];
     const continueCursor = encodeAdminSearchCursor({
       users: usersPage.nextBefore,
       households: householdsPage.nextBefore,
       moves: movesPage.nextBefore,
+      returned: {
+        users: carry("users", exactUsers),
+        households: carry("households", exactHouseholds),
+        moves: carry("moves", exactMoves),
+      },
     });
 
     await recordAdminAccess(ctx, admin, "admin.search_performed", {
@@ -317,7 +346,11 @@ export const search = mutation({
  * boundary inside a tie never skips or repeats a row. null = table exhausted.
  */
 export type AdminSearchTablePosition = { t: number; ids: string[] } | null;
-type AdminSearchPosition = Record<"users" | "households" | "moves", AdminSearchTablePosition>;
+type AdminSearchTable = "users" | "households" | "moves";
+type AdminSearchPosition = Record<AdminSearchTable, AdminSearchTablePosition> & {
+  /** Exact id/email hits already returned on the first page: never repeated. */
+  returned?: Partial<Record<AdminSearchTable, string[]>>;
+};
 
 /** Start of a search: every table continues from the newest row. */
 const adminSearchStart = (): AdminSearchTablePosition => ({ t: Number.MAX_SAFE_INTEGER, ids: [] });
@@ -327,7 +360,7 @@ export function decodeAdminSearchCursor(cursor: string | undefined): AdminSearch
     return { users: adminSearchStart(), households: adminSearchStart(), moves: adminSearchStart() };
   }
   try {
-    const parsed = JSON.parse(cursor) as Partial<Record<keyof AdminSearchPosition, unknown>>;
+    const parsed = JSON.parse(cursor) as Partial<Record<AdminSearchTable, unknown>>;
     const read = (value: unknown): AdminSearchTablePosition => {
       if (!value || typeof value !== "object") return null;
       const { t, ids } = value as { t?: unknown; ids?: unknown };
@@ -337,10 +370,21 @@ export function decodeAdminSearchCursor(cursor: string | undefined): AdminSearch
         ids: Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [],
       };
     };
+    const returnedRaw = (parsed as { returned?: unknown }).returned;
+    const returned: Partial<Record<AdminSearchTable, string[]>> = {};
+    if (returnedRaw && typeof returnedRaw === "object") {
+      for (const table of ["users", "households", "moves"] as const) {
+        const ids = (returnedRaw as Record<string, unknown>)[table];
+        if (Array.isArray(ids)) {
+          returned[table] = ids.filter((id): id is string => typeof id === "string");
+        }
+      }
+    }
     return {
       users: read(parsed.users),
       households: read(parsed.households),
       moves: read(parsed.moves),
+      returned,
     };
   } catch {
     throw new ConvexError("Invalid admin search cursor.");
@@ -352,7 +396,14 @@ export function encodeAdminSearchCursor(position: AdminSearchPosition) {
   if (position.users === null && position.households === null && position.moves === null) {
     return null;
   }
-  return JSON.stringify(position);
+  const returned = Object.fromEntries(
+    Object.entries(position.returned ?? {}).filter(([, ids]) => ids && ids.length > 0),
+  );
+  return JSON.stringify(
+    Object.keys(returned).length > 0
+      ? { users: position.users, households: position.households, moves: position.moves, returned }
+      : { users: position.users, households: position.households, moves: position.moves },
+  );
 }
 
 /**
@@ -387,14 +438,27 @@ export async function searchTablePage<TableName extends "users" | "households" |
     .order("desc");
   for await (const row of rows) {
     const doc = row as Doc<TableName>;
-    if (doc._creationTime === position.t && skip.has(doc._id)) continue;
+    // Charge every row the database returned, including rows skipped below.
     scanned += 1;
     budget.remainingBytes -= estimateDocumentBytes(doc);
+    if (doc._creationTime === position.t && skip.has(doc._id)) {
+      // Re-reading the already-scanned tie rows costs at most what the last
+      // page read, and stop checks only run on new rows, so each page always
+      // makes progress past at least one new row.
+      continue;
+    }
     if (doc._creationTime !== tieTime) {
       tieTime = doc._creationTime;
       tieIds = [];
     }
     tieIds.push(doc._id);
+    if (tieIds.length > adminSearchScanCap) {
+      // Only possible if thousands of rows share one creation time; refuse
+      // rather than grow the cursor and re-read cost without bound.
+      throw new ConvexError(
+        "Too many records share one creation time to continue this search. Narrow the search text.",
+      );
+    }
     if (matches(doc)) found.push(doc);
     if (
       found.length >= limit ||
@@ -435,13 +499,15 @@ export const getUser = mutation({
             .withIndex("by_created_by", (q) => q.eq("createdByUserId", args.userId)),
           adminDetailScanCaps.relatedRecords, budget,
         ),
-        ctx.db
-          .query("auditLogs")
-          .withIndex("by_shared_actor_time", (q) =>
-            q.eq("actorUserId", args.userId).eq("projectionOnly", undefined)
-          )
-          .order("desc")
-          .take(20),
+        recentAuditRows(
+          ctx.db
+            .query("auditLogs")
+            .withIndex("by_shared_actor_time", (q) =>
+              q.eq("actorUserId", args.userId).eq("projectionOnly", undefined)
+            )
+            .order("desc"),
+          20, budget,
+        ),
       ]);
 
     const memberships = membershipsScan.rows;
@@ -497,7 +563,9 @@ export const getUser = mutation({
       memberships: membershipSummaries,
       ownedHouseholds: ownedHouseholds.map(safeHouseholdSummary),
       createdMoves: createdMoves.map(safeMoveSummary),
-      recentAudit: recentAudit.map(safeAuditSummary),
+      recentAudit: recentAudit.rows.map(safeAuditSummary),
+      // True when the read budget ran out before the full recent list.
+      recentAuditPartial: recentAudit.partial,
     };
   },
 });
@@ -604,13 +672,15 @@ export const getHousehold = mutation({
         ,
         caps.keysAndLinks, budget,
       ),
-      ctx.db
-        .query("auditLogs")
-        .withIndex("by_shared_household_time", (q) =>
-          q.eq("householdId", args.householdId).eq("projectionOnly", undefined)
-        )
-        .order("desc")
-        .take(25),
+      recentAuditRows(
+        ctx.db
+          .query("auditLogs")
+          .withIndex("by_shared_household_time", (q) =>
+            q.eq("householdId", args.householdId).eq("projectionOnly", undefined)
+          )
+          .order("desc"),
+        25, budget,
+      ),
     ]);
 
     const memberships = membershipsScan.rows;
@@ -695,7 +765,9 @@ export const getHousehold = mutation({
       ...splitCapped(capped),
       members: memberSummaries,
       moves: moves.map(safeMoveSummary),
-      recentAudit: recentAudit.map(safeAuditSummary),
+      recentAudit: recentAudit.rows.map(safeAuditSummary),
+      // True when the read budget ran out before the full recent list.
+      recentAuditPartial: recentAudit.partial,
     };
   },
 });
@@ -792,11 +864,13 @@ export const getMove = mutation({
         ,
         caps.keysAndLinks, budget,
       ),
-      ctx.db
-        .query("auditLogs")
-        .withIndex("by_shared_move_time", (q) => q.eq("moveId", args.moveId).eq("projectionOnly", undefined))
-        .order("desc")
-        .take(25),
+      recentAuditRows(
+        ctx.db
+          .query("auditLogs")
+          .withIndex("by_shared_move_time", (q) => q.eq("moveId", args.moveId).eq("projectionOnly", undefined))
+          .order("desc"),
+        25, budget,
+      ),
     ]);
 
     const items = itemsScan.rows;
@@ -860,7 +934,9 @@ export const getMove = mutation({
       },
       // Counts named here are lower bounds; distributions named here are partial.
       ...splitCapped(capped),
-      recentAudit: recentAudit.map(safeAuditSummary),
+      recentAudit: recentAudit.rows.map(safeAuditSummary),
+      // True when the read budget ran out before the full recent list.
+      recentAuditPartial: recentAudit.partial,
     };
   },
 });
@@ -973,13 +1049,31 @@ async function exactUserMatches(ctx: MutationCtx, query: string) {
 async function recentAuditsByCategory(
   ctx: MutationCtx,
   category: Doc<"auditLogs">["category"],
-  limit: number
+  limit: number,
+  budget: ReadBudget,
 ) {
-  return await ctx.db
-    .query("auditLogs")
-    .withIndex("by_shared_category_time", (q) => q.eq("category", category).eq("projectionOnly", undefined))
-    .order("desc")
-    .take(limit);
+  return await recentAuditRows(
+    ctx.db
+      .query("auditLogs")
+      .withIndex("by_shared_category_time", (q) => q.eq("category", category).eq("projectionOnly", undefined))
+      .order("desc"),
+    limit,
+    budget,
+  );
+}
+
+/**
+ * A "most recent N" audit list read inside the shared read budget. `partial`
+ * is true only when the budget ran out before N rows were read (reaching N
+ * is the normal case, not a cap).
+ */
+export async function recentAuditRows(
+  source: Parameters<typeof takeBounded<Doc<"auditLogs">>>[0],
+  limit: number,
+  budget: ReadBudget,
+) {
+  const scan = await takeBounded(source, limit, budget);
+  return { rows: scan.rows, partial: scan.truncated && scan.rows.length < limit };
 }
 
 async function membershipsForUser(

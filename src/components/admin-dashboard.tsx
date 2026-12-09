@@ -106,6 +106,7 @@ type Overview = {
   cappedDistributions?: string[];
   distributions: Record<string, CountMap>;
   recentAudit: SafeAudit[];
+  recentAuditPartial?: boolean;
 };
 
 type SearchResults = {
@@ -140,6 +141,7 @@ type UserDetail = {
   ownedHouseholds: SafeHousehold[];
   createdMoves: SafeMove[];
   recentAudit: SafeAudit[];
+  recentAuditPartial?: boolean;
 };
 
 type HouseholdDetail = {
@@ -156,6 +158,7 @@ type HouseholdDetail = {
   members: MembershipSummary[];
   moves: SafeMove[];
   recentAudit: SafeAudit[];
+  recentAuditPartial?: boolean;
 };
 
 type MoveDetail = {
@@ -171,6 +174,7 @@ type MoveDetail = {
   truncatedLists?: string[];
   distributions: Record<string, CountMap>;
   recentAudit: SafeAudit[];
+  recentAuditPartial?: boolean;
 };
 
 type Detail = UserDetail | HouseholdDetail | MoveDetail;
@@ -517,6 +521,7 @@ export function AdminDashboard() {
 
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
             <DetailPanel detail={detail} loading={loading === "detail"} />
+            <AuditPartialNote partial={overview.recentAuditPartial} />
             <AuditTable title="Recent operational audit" rows={overview.recentAudit} />
           </div>
           <OperationalSignalsPanel />
@@ -757,6 +762,7 @@ function DetailPanel({
           <TruncatedListNote lists={detail.truncatedLists} />
           <MembershipTable rows={detail.memberships} />
           <MoveSummaryTable rows={detail.createdMoves.slice(0, 8)} />
+          <AuditPartialNote partial={detail.recentAuditPartial} />
           <AuditTable title="User audit" rows={detail.recentAudit} compact />
         </CardContent>
       </Card>
@@ -783,6 +789,7 @@ function DetailPanel({
           <TruncatedListNote lists={detail.truncatedLists} />
           <MembershipTable rows={detail.members} />
           <MoveSummaryTable rows={detail.moves.slice(0, 10)} />
+          <AuditPartialNote partial={detail.recentAuditPartial} />
           <AuditTable title="Household audit" rows={detail.recentAudit} compact />
         </CardContent>
       </Card>
@@ -810,6 +817,7 @@ function DetailPanel({
           counts={detail.distributions.photosByPrivacy}
           partial={detail.cappedDistributions?.includes("photosByPrivacy")}
         />
+        <AuditPartialNote partial={detail.recentAuditPartial} />
         <AuditTable title="Move audit" rows={detail.recentAudit} compact />
       </CardContent>
     </Card>
@@ -864,6 +872,18 @@ function MetricRow({
         </div>
       ))}
     </div>
+  );
+}
+
+function AuditPartialNote({ partial }: { partial?: boolean }) {
+  if (!partial) {
+    return null;
+  }
+  return (
+    <p className="text-xs text-muted-foreground">
+      Recent audit is partial: the server read limit was reached, so older
+      entries in this list may be missing.
+    </p>
   );
 }
 

@@ -134,10 +134,12 @@ async function readBounded<T>(
     return { rows, truncated: true };
   }
   for await (const row of source) {
+    // Every row the database hands back counts, including the look-ahead row
+    // that only proves more exist.
+    budget.remainingBytes -= estimateDocumentBytes(row);
     if (rows.length >= limit) {
       return { rows, truncated: true };
     }
-    budget.remainingBytes -= estimateDocumentBytes(row);
     rows.push(row);
     if (budget.remainingBytes <= 0) {
       // The budget is spent: anything after this row was not read.
