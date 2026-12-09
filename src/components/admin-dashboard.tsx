@@ -113,8 +113,9 @@ type SearchResults = {
   users: SafeUser[];
   households: SafeHousehold[];
   moves: SafeMove[];
-  /** The substring scan stopped at its cap; older rows may also match. */
+  /** Older records were not searched yet; continueCursor loads them. */
   truncated?: boolean;
+  continueCursor?: string | null;
 };
 
 type MembershipSummary = {
@@ -290,6 +291,26 @@ export function AdminDashboard() {
     }
   }
 
+  async function loadMoreSearchResults() {
+    if (!results?.continueCursor) {
+      return;
+    }
+    setLoading("search");
+    setMessage(null);
+    try {
+      const page = (await searchMutation({
+        query: results.query,
+        limit: 8,
+        cursor: results.continueCursor,
+      })) as SearchResults;
+      setResults(mergeSearchResults(results, page));
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      setLoading(null);
+    }
+  }
+
   async function openEntity(entity: SelectedEntity) {
     setSelected(entity);
     setDetail(null);
@@ -451,6 +472,8 @@ export function AdminDashboard() {
                   results={results}
                   selected={selected}
                   onOpen={(entity) => void openEntity(entity)}
+                  onLoadMore={() => void loadMoreSearchResults()}
+                  loadingMore={loading === "search"}
                 />
               </CardContent>
             </Card>
@@ -511,14 +534,36 @@ export function AdminDashboard() {
   );
 }
 
+export function mergeSearchResults(
+  current: SearchResults,
+  page: SearchResults,
+): SearchResults {
+  const merge = <T extends { id: string }>(first: T[], second: T[]) => {
+    const seen = new Set(first.map((row) => row.id));
+    return [...first, ...second.filter((row) => !seen.has(row.id))];
+  };
+  return {
+    query: current.query,
+    users: merge(current.users, page.users),
+    households: merge(current.households, page.households),
+    moves: merge(current.moves, page.moves),
+    truncated: page.truncated,
+    continueCursor: page.continueCursor ?? null,
+  };
+}
+
 function SearchResultsPanel({
   results,
   selected,
   onOpen,
+  onLoadMore,
+  loadingMore,
 }: {
   results: SearchResults | null;
   selected: SelectedEntity | null;
   onOpen: (entity: SelectedEntity) => void;
+  onLoadMore?: () => void;
+  loadingMore?: boolean;
 }) {
   if (!results) {
     return (
@@ -531,11 +576,21 @@ function SearchResultsPanel({
   const total =
     results.users.length + results.households.length + results.moves.length;
 
-  const truncatedNote = results.truncated ? (
-    <p className="text-xs text-muted-foreground">
-      Searched the most recent records only. Use an exact id or email to
-      reach older ones.
-    </p>
+  const truncatedNote = results.continueCursor ? (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="text-xs text-muted-foreground">
+        Older records have not been searched yet.
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={loadingMore}
+        onClick={onLoadMore}
+      >
+        Search older records
+      </Button>
+    </div>
   ) : null;
 
   if (!total) {

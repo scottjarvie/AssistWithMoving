@@ -39,6 +39,7 @@ type BillingDimension = {
     limit: number;
     percent: number;
     reason?: string;
+    status?: "allowed" | "refused" | "indeterminate";
   };
 };
 
@@ -179,7 +180,13 @@ export function BillingReadinessPanel() {
                       {labelize(dimension.dimension)}
                     </p>
                     <Badge
-                      variant={dimension.evaluation.allowed ? "outline" : "destructive"}
+                      variant={
+                        dimension.evaluation.status === "indeterminate"
+                          ? "secondary"
+                          : dimension.evaluation.allowed
+                            ? "outline"
+                            : "destructive"
+                      }
                     >
                       {dimension.counting ? "Storage is still being counted." : formatUsage(dimension.used, dimension.limit, dimension.dimension.endsWith("Bytes"), dimension.truncated)}
                     </Badge>
@@ -199,7 +206,13 @@ export function BillingReadinessPanel() {
                     </p>
                   ) : null}
                   {dimension.evaluation.reason ? (
-                    <p className="mt-2 text-xs text-destructive">
+                    <p
+                      className={
+                        dimension.evaluation.status === "indeterminate"
+                          ? "mt-2 text-xs text-muted-foreground"
+                          : "mt-2 text-xs text-destructive"
+                      }
+                    >
                       {dimension.evaluation.reason}
                     </p>
                   ) : null}

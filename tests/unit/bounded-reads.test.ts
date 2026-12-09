@@ -5,11 +5,14 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
 import { api, internal } from "../../convex/_generated/api";
-import { adminHouseholdDerivedFields, splitCapped } from "../../convex/admin";
+import { adminHouseholdDerivedFields, decodeAdminSearchCursor, encodeAdminSearchCursor, splitCapped } from "../../convex/admin";
 import type { Id } from "../../convex/_generated/dataModel";
 import { generateItemCode } from "../../convex/items";
-import { cappedFields, takeBounded, truncatedKeys } from "../../convex/lib/boundedRead";
+import { readinessEvaluation } from "../../convex/billing";
+import { checkHouseholdEntitlementUsage } from "../../convex/lib/billing";
+import { cappedFields, createReadBudget, takeBounded, truncatedKeys } from "../../convex/lib/boundedRead";
 import { apiRateLimitWindowRetentionMs } from "../../convex/lib/observability";
+import { coverageAwareHealth } from "../../convex/observability";
 import { formatItemCode } from "../../convex/lib/moveFields";
 import schema from "../../convex/schema";
 
@@ -31,9 +34,9 @@ async function insertItem(
   ctx: Parameters<Parameters<Awaited<ReturnType<typeof moveFixture>>["t"]["run"]>[0]>[0],
   ids: { userId: Id<"users">; householdId: Id<"households">; moveId: Id<"moves"> },
   code: string | undefined,
-  overrides: { status?: "active" | "packed"; room?: string; updatedAt?: number } = {},
+  overrides: { status?: "active" | "packed"; room?: string; updatedAt?: number; description?: string } = {},
 ) {
-  return await ctx.db.insert("items", { householdId: ids.householdId, moveId: ids.moveId, code, name: code ?? "Uncoded", normalizedName: (code ?? "uncoded").toLowerCase(), room: overrides.room ?? "Kitchen", destinationRoom: "", category: "Misc", description: "", disposition: "take", status: overrides.status ?? "active", quantity: 1, needsReview: false, condition: "unknown", weightConfidence: "none", volumeConfidence: "none", fragility: "low", stackable: false, hazardousFlag: false, highValue: false, requiresPersonalTransport: false, planningDefaultKeys: [], reviewFlags: [], aiTags: [], createdVia: "manual", updatedByUserId: ids.userId, createdByUserId: ids.userId, createdAt: 1, updatedAt: overrides.updatedAt ?? 1 });
+  return await ctx.db.insert("items", { householdId: ids.householdId, moveId: ids.moveId, code, name: code ?? "Uncoded", normalizedName: (code ?? "uncoded").toLowerCase(), room: overrides.room ?? "Kitchen", destinationRoom: "", category: "Misc", description: overrides.description ?? "", disposition: "take", status: overrides.status ?? "active", quantity: 1, needsReview: false, condition: "unknown", weightConfidence: "none", volumeConfidence: "none", fragility: "low", stackable: false, hazardousFlag: false, highValue: false, requiresPersonalTransport: false, planningDefaultKeys: [], reviewFlags: [], aiTags: [], createdVia: "manual", updatedByUserId: ids.userId, createdByUserId: ids.userId, createdAt: 1, updatedAt: overrides.updatedAt ?? 1 });
 }
 
 async function insertPhoto(
@@ -170,5 +173,116 @@ describe("bounded reads", () => {
     expect(root).not.toMatch(/@clerk\/nextjs|convex-client-provider|ConvexClientProvider/);
     const providers = readFileSync("src/components/app-providers.tsx", "utf8");
     expect(providers).not.toContain("InstallPrompt");
+  });
+
+  // ---- R2 blockers -------------------------------------------------------
+
+  it("entitlements count only active rows and never refuse under the limit", async () => {
+    const f = await moveFixture();
+    await f.t.run(async (ctx) => {
+      for (let i = 0; i < 40; i += 1) await insertPhoto(ctx, f, 10, Date.now());
+      for (let i = 0; i < 20; i += 1) await insertPhoto(ctx, f, 10);
+    });
+    // 40 archived + 20 active, limit 25: archived never count.
+    const underLimit = await f.t.run((ctx) =>
+      checkHouseholdEntitlementUsage(ctx, { householdId: f.householdId, dimension: "photoCount", limit: 25, increment: 1 }),
+    );
+    expect(underLimit).toMatchObject({ allowed: true, used: 20, exact: true });
+    // A large archived backlog does not block a first active upload either.
+    const firstUpload = await f.t.run((ctx) =>
+      checkHouseholdEntitlementUsage(ctx, { householdId: f.householdId, dimension: "photoCount", limit: 21, increment: 1 }),
+    );
+    expect(firstUpload.allowed).toBe(true);
+    // Over the limit refuses, and the read stops at the first row past it.
+    const over = await f.t.run((ctx) =>
+      checkHouseholdEntitlementUsage(ctx, { householdId: f.householdId, dimension: "photoCount", limit: 5, increment: 1 }),
+    );
+    expect(over).toMatchObject({ allowed: false, used: 5 });
+  });
+
+  it("readiness reports an under-limit capped sample as indeterminate, never allowed", () => {
+    const allowed = { allowed: true, used: 4000, next: 4000, limit: 25000, percent: 16 };
+    expect(readinessEvaluation(allowed, true)).toMatchObject({ allowed: false, status: "indeterminate" });
+    expect(readinessEvaluation(allowed, false)).toMatchObject({ allowed: true, status: "allowed" });
+    const refused = { allowed: false, used: 30000, next: 30000, limit: 25000, percent: 120, reason: "over" };
+    expect(readinessEvaluation(refused, true)).toMatchObject({ allowed: false, status: "refused" });
+  });
+
+  it("stops scans at a shared byte budget before Convex's read limit", async () => {
+    const rows = Array.from({ length: 1000 }, (_, i) => ({ i, text: "x".repeat(17 * 1024) }));
+    async function* source() {
+      for (const row of rows) yield row;
+    }
+    const budget = createReadBudget(8 * 1024 * 1024);
+    const [first, second] = await Promise.all([
+      takeBounded(source(), 1000, budget),
+      takeBounded(source(), 1000, budget),
+    ]);
+    expect(first.truncated).toBe(true);
+    expect(first.rows.length).toBeLessThan(500);
+    // The second scan shares the spent budget and reads nothing.
+    expect(second).toEqual({ rows: [], truncated: true });
+    expect(budget.remainingBytes).toBeLessThanOrEqual(0);
+  });
+
+  it("admin overview marks items partial instead of reading 1,000 x 17 KiB records", async () => {
+    const f = await moveFixture("admin");
+    const big = "x".repeat(17 * 1024);
+    await f.t.run(async (ctx) => {
+      for (let i = 0; i < 1000; i += 1) await insertItem(ctx, f, `big-${i}`, { description: big });
+    });
+    const overview = await f.t.withIdentity({ subject: "bounded-reads" }).mutation(api.admin.overview, {});
+    expect(overview.totals.items).toBeLessThan(1000);
+    expect(overview.cappedTotals).toContain("items");
+    expect(overview.isCapped).toBe(true);
+  });
+
+  it("admin search continues past 3,000 newer records to find an older title", async () => {
+    const f = await moveFixture("admin");
+    await f.t.run(async (ctx) => {
+      await ctx.db.insert("moves", { householdId: f.householdId, title: "Needle cabin move", type: "local", status: "planning", unitSystem: "imperial", createdByUserId: f.userId, createdAt: 1, updatedAt: 1 });
+      for (let i = 0; i < 3001; i += 1) {
+        await ctx.db.insert("moves", { householdId: f.householdId, title: `Haystack ${i}`, type: "local", status: "planning", unitSystem: "imperial", createdByUserId: f.userId, createdAt: 1, updatedAt: 1 });
+      }
+    });
+    const admin = f.t.withIdentity({ subject: "bounded-reads" });
+    let page = await admin.mutation(api.admin.search, { query: "needle" });
+    const found: string[] = page.moves.map((move) => move.title);
+    let pages = 1;
+    while (found.length === 0 && page.continueCursor) {
+      page = await admin.mutation(api.admin.search, { query: "needle", cursor: page.continueCursor });
+      found.push(...page.moves.map((move) => move.title));
+      pages += 1;
+    }
+    expect(found).toEqual(["Needle cabin move"]);
+    expect(pages).toBeGreaterThan(1);
+  });
+
+  it("round-trips the admin search cursor and ends when every table is exhausted", () => {
+    expect(encodeAdminSearchCursor({ users: null, households: null, moves: null })).toBeNull();
+    const cursor = encodeAdminSearchCursor({ users: 5, households: null, moves: 7 });
+    expect(decodeAdminSearchCursor(cursor!)).toEqual({ users: 5, households: null, moves: 7 });
+  });
+
+  it("observability reads newest rate-limit windows first and never reports ok when capped", async () => {
+    const f = await moveFixture("admin");
+    const now = Date.now();
+    await f.t.run(async (ctx) => {
+      const apiKeyId = await ctx.db.insert("apiKeys", { householdId: f.householdId, name: "Key", prefix: "mmk_test", tokenPreview: "synthetic", secretHash: "hash", scopes: [], status: "active", createdByUserId: f.userId, createdAt: 1, updatedAt: 1 });
+      for (let i = 0; i < 3001; i += 1) {
+        const windowEnd = now - 3_000_000 + i * 1000;
+        const newest = i === 3000;
+        await ctx.db.insert("apiRateLimitWindows", { householdId: f.householdId, apiKeyId, windowStart: windowEnd - 1000, windowEnd, count: newest ? 50 : 1, limit: 10, lastAction: "GET", createdAt: now, updatedAt: now });
+      }
+    });
+    const status = await f.t.withIdentity({ subject: "bounded-reads" }).mutation(api.observability.status, {});
+    expect(status.metrics.apiRateLimitedWindows24h).toBe(1);
+    expect(status.coverage).toBe("partial");
+    expect(status.health).not.toBe("ok");
+    expect(status.cappedMetrics).toContain("apiRateLimitedWindows24h");
+    expect(status.reviewQueue.some((card) => card.id === "coverage:partial")).toBe(true);
+    expect(coverageAwareHealth("ok", "partial")).toBe("warning");
+    expect(coverageAwareHealth("critical", "partial")).toBe("critical");
+    expect(coverageAwareHealth("ok", "complete")).toBe("ok");
   });
 });

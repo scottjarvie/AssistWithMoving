@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";
@@ -17,7 +17,13 @@ import {
   safeUserSummary,
   sumBy,
 } from "./lib/adminSummaries";
-import { cappedFields, takeBounded } from "./lib/boundedRead";
+import {
+  cappedFields,
+  createReadBudget,
+  estimateDocumentBytes,
+  takeBounded,
+  type ReadBudget,
+} from "./lib/boundedRead";
 
 // Whole-table scans are capped so the dashboard can never hit Convex's
 // per-transaction read limits. A capped table reports a lower bound and its
@@ -66,6 +72,8 @@ export const overview = mutation({
   args: {},
   handler: async (ctx) => {
     const admin = await requireAppAdmin(ctx);
+    // One read budget shared by every scan below.
+    const budget = createReadBudget();
     const now = Date.now();
     const caps = adminOverviewScanCaps;
     const [
@@ -85,20 +93,20 @@ export const overview = mutation({
       exportAudits,
       aiAudits,
     ] = await Promise.all([
-      takeBounded(ctx.db.query("users").order("desc"), caps.users),
-      takeBounded(ctx.db.query("households").order("desc"), caps.households),
-      takeBounded(ctx.db.query("moves").order("desc"), caps.moves),
-      takeBounded(ctx.db.query("items").order("desc"), caps.items),
-      takeBounded(ctx.db.query("boxes").order("desc"), caps.boxes),
-      takeBounded(ctx.db.query("itemPhotos").order("desc"), caps.itemPhotos),
+      takeBounded(ctx.db.query("users").order("desc"), caps.users, budget),
+      takeBounded(ctx.db.query("households").order("desc"), caps.households, budget),
+      takeBounded(ctx.db.query("moves").order("desc"), caps.moves, budget),
+      takeBounded(ctx.db.query("items").order("desc"), caps.items, budget),
+      takeBounded(ctx.db.query("boxes").order("desc"), caps.boxes, budget),
+      takeBounded(ctx.db.query("itemPhotos").order("desc"), caps.itemPhotos, budget),
       takeBounded(
         ctx.db.query("photoUploadSessions").order("desc"),
-        caps.photoUploadSessions,
+        caps.photoUploadSessions, budget,
       ),
-      takeBounded(ctx.db.query("exportJobs").order("desc"), caps.exportJobs),
-      takeBounded(ctx.db.query("aiJobs").order("desc"), caps.aiJobs),
-      takeBounded(ctx.db.query("apiKeys").order("desc"), caps.apiKeys),
-      takeBounded(ctx.db.query("shareLinks").order("desc"), caps.shareLinks),
+      takeBounded(ctx.db.query("exportJobs").order("desc"), caps.exportJobs, budget),
+      takeBounded(ctx.db.query("aiJobs").order("desc"), caps.aiJobs, budget),
+      takeBounded(ctx.db.query("apiKeys").order("desc"), caps.apiKeys, budget),
+      takeBounded(ctx.db.query("shareLinks").order("desc"), caps.shareLinks, budget),
       recentAuditsByCategory(ctx, "admin", 10),
       recentAuditsByCategory(ctx, "apiKey", 8),
       recentAuditsByCategory(ctx, "export", 8),
@@ -199,10 +207,15 @@ export const overview = mutation({
   },
 });
 
+// Admin search scans each table newest first. A page stops at `limit` matches,
+// the per-page scan cap or the read budget, and returns `continueCursor` so
+// the dashboard can load older matches page by page: a title that only exists
+// on an old record is always reachable.
 export const search = mutation({
   args: {
     query: v.string(),
     limit: v.optional(v.number()),
+    cursor: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const admin = await requireAppAdmin(ctx);
@@ -210,60 +223,67 @@ export const search = mutation({
     const limit = clampLimit(args.limit, 8, 20);
 
     if (query.length < 2) {
-      return { query, users: [], households: [], moves: [], truncated: false };
+      return {
+        query,
+        users: [],
+        households: [],
+        moves: [],
+        truncated: false,
+        continueCursor: null,
+      };
     }
 
-    // Exact id / email hits are point reads and always found; the substring
-    // scan covers the most recent rows of each table up to a cap.
-    const [usersScan, householdsScan, movesScan, exactUsers, exactHouseholds, exactMoves] =
+    const position = decodeAdminSearchCursor(args.cursor);
+    const budget = createReadBudget();
+    const firstPage = args.cursor === undefined;
+    const [usersPage, householdsPage, movesPage, exactUsers, exactHouseholds, exactMoves] =
       await Promise.all([
-        takeBounded(ctx.db.query("users").order("desc"), adminSearchScanCap),
-        takeBounded(ctx.db.query("households").order("desc"), adminSearchScanCap),
-        takeBounded(ctx.db.query("moves").order("desc"), adminSearchScanCap),
-        exactUserMatches(ctx, query),
-        exactDoc(ctx, "households", query),
-        exactDoc(ctx, "moves", query),
+        searchTablePage(ctx, "users", position.users, limit, budget, (user) =>
+          matchesAdminSearch(query, [user._id, user.email, user.name])
+        ),
+        searchTablePage(ctx, "households", position.households, limit, budget, (household) =>
+          matchesAdminSearch(query, [
+            household._id,
+            household.name,
+            household.slug,
+            household.ownerUserId,
+          ])
+        ),
+        searchTablePage(ctx, "moves", position.moves, limit, budget, (move) =>
+          matchesAdminSearch(query, [
+            move._id,
+            move.householdId,
+            move.title,
+            move.type,
+            move.status,
+            move.origin,
+            move.destination,
+          ])
+        ),
+        // Exact id / email hits are point reads, returned on the first page.
+        firstPage ? exactUserMatches(ctx, query) : Promise.resolve([] as Doc<"users">[]),
+        firstPage ? exactDoc(ctx, "households", query) : Promise.resolve([] as Doc<"households">[]),
+        firstPage ? exactDoc(ctx, "moves", query) : Promise.resolve([] as Doc<"moves">[]),
       ]);
-    const users = uniqueById([...exactUsers, ...usersScan.rows]);
-    const households = uniqueById([...exactHouseholds, ...householdsScan.rows]);
-    const moves = uniqueById([...exactMoves, ...movesScan.rows]);
-    const searchTruncated =
-      usersScan.truncated || householdsScan.truncated || movesScan.truncated;
 
-    const matchingUsers = users
-      .filter((user) =>
-        matchesAdminSearch(query, [user._id, user.email, user.name])
-      )
+    const matchingUsers = uniqueById([...exactUsers, ...usersPage.matches])
       .slice(0, limit)
       .map(safeUserSummary);
-    const matchingHouseholds = households
-      .filter((household) =>
-        matchesAdminSearch(query, [
-          household._id,
-          household.name,
-          household.slug,
-          household.ownerUserId,
-        ])
-      )
+    const matchingHouseholds = uniqueById([...exactHouseholds, ...householdsPage.matches])
       .slice(0, limit)
       .map(safeHouseholdSummary);
-    const matchingMoves = moves
-      .filter((move) =>
-        matchesAdminSearch(query, [
-          move._id,
-          move.householdId,
-          move.title,
-          move.type,
-          move.status,
-          move.origin,
-          move.destination,
-        ])
-      )
+    const matchingMoves = uniqueById([...exactMoves, ...movesPage.matches])
       .slice(0, limit)
       .map(safeMoveSummary);
+    const continueCursor = encodeAdminSearchCursor({
+      users: usersPage.nextBefore,
+      households: householdsPage.nextBefore,
+      moves: movesPage.nextBefore,
+    });
 
     await recordAdminAccess(ctx, admin, "admin.search_performed", {
       queryLength: query.length,
+      continued: !firstPage,
       results: {
         users: matchingUsers.length,
         households: matchingHouseholds.length,
@@ -276,12 +296,85 @@ export const search = mutation({
       users: matchingUsers,
       households: matchingHouseholds,
       moves: matchingMoves,
-      // True when the substring scan stopped at its cap: older rows may match
-      // too; search by exact id or email to reach them.
-      truncated: searchTruncated,
+      // True when older records were not searched yet: pass continueCursor
+      // back as `cursor` to search them.
+      truncated: continueCursor !== null,
+      continueCursor,
     };
   },
 });
+
+type AdminSearchPosition = Record<"users" | "households" | "moves", number | null>;
+
+/** Start of a search: every table continues below "now". */
+const adminSearchStart = Number.MAX_SAFE_INTEGER;
+
+export function decodeAdminSearchCursor(cursor: string | undefined): AdminSearchPosition {
+  if (cursor === undefined) {
+    return { users: adminSearchStart, households: adminSearchStart, moves: adminSearchStart };
+  }
+  try {
+    const parsed = JSON.parse(cursor) as Partial<AdminSearchPosition>;
+    const read = (value: unknown) =>
+      typeof value === "number" && Number.isFinite(value) ? value : null;
+    return {
+      users: read(parsed.users),
+      households: read(parsed.households),
+      moves: read(parsed.moves),
+    };
+  } catch {
+    throw new ConvexError("Invalid admin search cursor.");
+  }
+}
+
+/** null when every table is exhausted. */
+export function encodeAdminSearchCursor(position: AdminSearchPosition) {
+  if (position.users === null && position.households === null && position.moves === null) {
+    return null;
+  }
+  return JSON.stringify(position);
+}
+
+/**
+ * One page of one table, newest first, strictly older than `before`. Returns
+ * the `_creationTime` to continue below, or null once the table is exhausted.
+ */
+async function searchTablePage<TableName extends "users" | "households" | "moves">(
+  ctx: MutationCtx,
+  table: TableName,
+  before: number | null,
+  limit: number,
+  budget: ReadBudget,
+  matches: (doc: Doc<TableName>) => boolean,
+): Promise<{ matches: Doc<TableName>[]; nextBefore: number | null }> {
+  if (before === null) {
+    return { matches: [], nextBefore: null };
+  }
+  const found: Doc<TableName>[] = [];
+  if (budget.remainingBytes <= 0) {
+    return { matches: found, nextBefore: before };
+  }
+  let scanned = 0;
+  const rows = ctx.db
+    .query(table)
+    // `before` is a _creationTime; the generic table union needs the cast.
+    .withIndex("by_creation_time", (q) => q.lt("_creationTime", before as never))
+    .order("desc");
+  for await (const row of rows) {
+    const doc = row as Doc<TableName>;
+    scanned += 1;
+    budget.remainingBytes -= estimateDocumentBytes(doc);
+    if (matches(doc)) found.push(doc);
+    if (
+      found.length >= limit ||
+      scanned >= adminSearchScanCap ||
+      budget.remainingBytes <= 0
+    ) {
+      return { matches: found, nextBefore: doc._creationTime };
+    }
+  }
+  return { matches: found, nextBefore: null };
+}
 
 export const getUser = mutation({
   args: {
@@ -289,6 +382,8 @@ export const getUser = mutation({
   },
   handler: async (ctx, args) => {
     const admin = await requireAppAdmin(ctx);
+    // One read budget shared by every scan below.
+    const budget = createReadBudget();
     const user = await ctx.db.get(args.userId);
     if (!user) {
       return null;
@@ -296,18 +391,18 @@ export const getUser = mutation({
 
     const [membershipsScan, ownedHouseholdsScan, createdMovesScan, recentAudit] =
       await Promise.all([
-        membershipsForUser(ctx, args.userId),
+        membershipsForUser(ctx, args.userId, budget),
         takeBounded(
           ctx.db
             .query("households")
             .withIndex("by_owner", (q) => q.eq("ownerUserId", args.userId)),
-          adminDetailScanCaps.relatedRecords,
+          adminDetailScanCaps.relatedRecords, budget,
         ),
         takeBounded(
           ctx.db
             .query("moves")
             .withIndex("by_created_by", (q) => q.eq("createdByUserId", args.userId)),
-          adminDetailScanCaps.relatedRecords,
+          adminDetailScanCaps.relatedRecords, budget,
         ),
         ctx.db
           .query("auditLogs")
@@ -382,6 +477,8 @@ export const getHousehold = mutation({
   },
   handler: async (ctx, args) => {
     const admin = await requireAppAdmin(ctx);
+    // One read budget shared by every scan below.
+    const budget = createReadBudget();
     const now = Date.now();
     const household = await ctx.db.get(args.householdId);
     if (!household) {
@@ -408,7 +505,7 @@ export const getHousehold = mutation({
           q.eq("householdId", args.householdId)
         )
         ,
-        caps.memberships,
+        caps.memberships, budget,
       ),
       takeBounded(
         ctx.db
@@ -417,28 +514,28 @@ export const getHousehold = mutation({
           q.eq("householdId", args.householdId)
         )
         ,
-        caps.moves,
+        caps.moves, budget,
       ),
       takeBounded(
         ctx.db
         .query("items")
         .withIndex("by_household", (q) => q.eq("householdId", args.householdId))
         ,
-        caps.items,
+        caps.items, budget,
       ),
       takeBounded(
         ctx.db
         .query("boxes")
         .withIndex("by_household", (q) => q.eq("householdId", args.householdId))
         ,
-        caps.boxes,
+        caps.boxes, budget,
       ),
       takeBounded(
         ctx.db
         .query("itemPhotos")
         .withIndex("by_household", (q) => q.eq("householdId", args.householdId))
         ,
-        caps.photos,
+        caps.photos, budget,
       ),
       takeBounded(
         ctx.db
@@ -447,7 +544,7 @@ export const getHousehold = mutation({
           q.eq("householdId", args.householdId)
         )
         ,
-        caps.jobs,
+        caps.jobs, budget,
       ),
       takeBounded(
         ctx.db
@@ -456,7 +553,7 @@ export const getHousehold = mutation({
           q.eq("householdId", args.householdId)
         )
         ,
-        caps.jobs,
+        caps.jobs, budget,
       ),
       takeBounded(
         ctx.db
@@ -465,7 +562,7 @@ export const getHousehold = mutation({
           q.eq("householdId", args.householdId)
         )
         ,
-        caps.keysAndLinks,
+        caps.keysAndLinks, budget,
       ),
       takeBounded(
         ctx.db
@@ -474,7 +571,7 @@ export const getHousehold = mutation({
           q.eq("householdId", args.householdId)
         )
         ,
-        caps.keysAndLinks,
+        caps.keysAndLinks, budget,
       ),
       ctx.db
         .query("auditLogs")
@@ -578,6 +675,8 @@ export const getMove = mutation({
   },
   handler: async (ctx, args) => {
     const admin = await requireAppAdmin(ctx);
+    // One read budget shared by every scan below.
+    const budget = createReadBudget();
     const now = Date.now();
     const move = await ctx.db.get(args.moveId);
     if (!move) {
@@ -604,63 +703,63 @@ export const getMove = mutation({
         .query("items")
         .withIndex("by_move_status", (q) => q.eq("moveId", args.moveId))
         ,
-        caps.items,
+        caps.items, budget,
       ),
       takeBounded(
         ctx.db
         .query("boxes")
         .withIndex("by_move_status", (q) => q.eq("moveId", args.moveId))
         ,
-        caps.boxes,
+        caps.boxes, budget,
       ),
       takeBounded(
         ctx.db
         .query("boxItems")
         .withIndex("by_move", (q) => q.eq("moveId", args.moveId))
         ,
-        caps.items,
+        caps.items, budget,
       ),
       takeBounded(
         ctx.db
         .query("itemPhotos")
         .withIndex("by_move_created", (q) => q.eq("moveId", args.moveId))
         ,
-        caps.photos,
+        caps.photos, budget,
       ),
       takeBounded(
         ctx.db
         .query("photoUploadSessions")
         .withIndex("by_move_status", (q) => q.eq("moveId", args.moveId))
         ,
-        caps.jobs,
+        caps.jobs, budget,
       ),
       takeBounded(
         ctx.db
         .query("exportJobs")
         .withIndex("by_move_created", (q) => q.eq("moveId", args.moveId))
         ,
-        caps.jobs,
+        caps.jobs, budget,
       ),
       takeBounded(
         ctx.db
         .query("aiJobs")
         .withIndex("by_move_created", (q) => q.eq("moveId", args.moveId))
         ,
-        caps.jobs,
+        caps.jobs, budget,
       ),
       takeBounded(
         ctx.db
         .query("apiKeys")
         .withIndex("by_move_status", (q) => q.eq("moveId", args.moveId))
         ,
-        caps.keysAndLinks,
+        caps.keysAndLinks, budget,
       ),
       takeBounded(
         ctx.db
         .query("shareLinks")
         .withIndex("by_move_status", (q) => q.eq("moveId", args.moveId))
         ,
-        caps.keysAndLinks,
+        caps.keysAndLinks, budget,
       ),
       ctx.db
         .query("auditLogs")
@@ -852,7 +951,11 @@ async function recentAuditsByCategory(
     .take(limit);
 }
 
-async function membershipsForUser(ctx: MutationCtx, userId: Id<"users">) {
+async function membershipsForUser(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  budget: ReadBudget,
+) {
   const statuses: Doc<"householdMemberships">["status"][] = [
     "active",
     "invited",
@@ -866,7 +969,7 @@ async function membershipsForUser(ctx: MutationCtx, userId: Id<"users">) {
           .withIndex("by_user_status", (q) =>
             q.eq("userId", userId).eq("status", status)
           ),
-        adminDetailScanCaps.memberships,
+        adminDetailScanCaps.memberships, budget,
       )
     )
   );

@@ -63,13 +63,41 @@ export const statusForHousehold = query({
           truncatedDimensions.includes(dimension) &&
           !(dimension === "photoStorageBytes" && storage.ready),
         limit: definition.limits[dimension],
-        evaluation: evaluateEntitlement(usage, definition.limits, dimension, 0),
+        evaluation: readinessEvaluation(
+          evaluateEntitlement(usage, definition.limits, dimension, 0),
+          truncatedDimensions.includes(dimension) &&
+            !(dimension === "photoStorageBytes" && storage.ready),
+        ),
       })),
       upgradeMessage:
         "Usage limits are configured. Payment collection remains inactive until pricing and provider setup are approved.",
     };
   },
 });
+
+/**
+ * A capped usage sample is a lower bound: it can prove a refusal (already over
+ * the limit) but never an allowance, so an under-limit partial sample reports
+ * "indeterminate" instead of allowed.
+ */
+export function readinessEvaluation<T extends { allowed: boolean; reason?: string }>(
+  evaluation: T,
+  partial: boolean,
+) {
+  if (!partial) {
+    return { ...evaluation, status: evaluation.allowed ? ("allowed" as const) : ("refused" as const) };
+  }
+  if (!evaluation.allowed) {
+    return { ...evaluation, status: "refused" as const };
+  }
+  return {
+    ...evaluation,
+    allowed: false,
+    status: "indeterminate" as const,
+    reason:
+      "Usage is too large to count here, so this limit cannot be confirmed from this view.",
+  };
+}
 
 export const setHouseholdTier = mutation({
   args: {

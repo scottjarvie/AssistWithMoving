@@ -12,8 +12,6 @@ import {
   tierDefinitions,
   usagePercent,
   type UsageSnapshot,
-  checkHouseholdEntitlementUsage,
-  entitlementReadCeiling,
   usageSnapshotForHousehold,
   usageSnapshotScanCaps,
   usageSnapshotWithCoverageForHousehold,
@@ -148,75 +146,5 @@ describe("billing readiness helpers", () => {
     expect(result.usage.photoCount).toBe(usageSnapshotScanCaps.photos);
     expect(result.truncatedDimensions).toEqual(["photoCount", "photoStorageBytes"]);
     expect(take).toHaveBeenCalledWith(usageSnapshotScanCaps.photos + 1);
-  });
-
-  describe("entitlement enforcement reads only the checked dimension, exactly", () => {
-    function ctxWith(table: string, rows: unknown[]) {
-      const queried: string[] = [];
-      const query = vi.fn((name: string) => {
-        queried.push(name);
-        return {
-          withIndex: vi.fn(() => ({
-            collect: vi.fn(() => {
-              throw new Error("unbounded collect");
-            }),
-            take: vi.fn(async (n: number) => (name === table ? rows : []).slice(0, n)),
-          })),
-        };
-      });
-      return { ctx: { db: { query } } as unknown as QueryCtx, queried };
-    }
-    const householdId = "household_123" as Id<"households">;
-
-    it("refuses the 10,001st Launch photo even past the old 4,000-row snapshot cap", async () => {
-      const photos = Array.from({ length: 10_000 }, () => ({ sizeBytes: 1 }));
-      const { ctx, queried } = ctxWith("itemPhotos", photos);
-      const result = await checkHouseholdEntitlementUsage(ctx, {
-        householdId,
-        dimension: "photoCount",
-        limit: billingTierDefinition("launch").limits.photoCount,
-        increment: 1,
-      });
-      expect(result).toMatchObject({ allowed: false, used: 10_000, exact: true });
-      expect(queried).toEqual(["itemPhotos"]);
-    });
-
-    it("allows when the exact count is under the limit", async () => {
-      const photos = Array.from({ length: 4_500 }, () => ({ sizeBytes: 1 }));
-      const { ctx } = ctxWith("itemPhotos", photos);
-      const result = await checkHouseholdEntitlementUsage(ctx, {
-        householdId,
-        dimension: "photoCount",
-        limit: 10_000,
-        increment: 1,
-      });
-      expect(result).toMatchObject({ allowed: true, used: 4_500, exact: true });
-    });
-
-    it("refuses instead of guessing when the rows run past the read ceiling", async () => {
-      const photos = Array.from({ length: entitlementReadCeiling + 5 }, () => ({ sizeBytes: 1 }));
-      const { ctx } = ctxWith("itemPhotos", photos);
-      const result = await checkHouseholdEntitlementUsage(ctx, {
-        householdId,
-        dimension: "photoCount",
-        limit: 25_000,
-        increment: 1,
-      });
-      expect(result.allowed).toBe(false);
-      expect(result.exact).toBe(false);
-      expect(result.reason).toContain("too large to count");
-    });
-
-    it("does not read anything for an unlimited dimension", async () => {
-      const { ctx, queried } = ctxWith("itemPhotos", []);
-      const result = await checkHouseholdEntitlementUsage(ctx, {
-        householdId,
-        dimension: "photoStorageBytes",
-        limit: Number.POSITIVE_INFINITY,
-        increment: 1,
-      });
-      expect(result.allowed).toBe(true);
-      expect(queried).toEqual([]);
-    });
   });
 });

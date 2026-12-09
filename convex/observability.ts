@@ -7,10 +7,11 @@ import {
 import { requireAppAdmin, recordAdminAccess } from "./lib/admin";
 import { countBy, safeAuditSummary, sumBy } from "./lib/adminSummaries";
 import { countEffectivelyActiveApiKeys } from "./lib/apiKeys";
-import { takeBounded, truncatedKeys } from "./lib/boundedRead";
+import { createReadBudget, takeBounded, truncatedKeys } from "./lib/boundedRead";
 import {
   apiRateLimitWindowDeleteBefore,
   buildAbuseReviewQueue,
+  type AbuseReviewCard,
   evaluateOperationalSignals,
   operationalHealth,
   type OperationalMetrics,
@@ -28,6 +29,8 @@ export const status = mutation({
   args: {},
   handler: async (ctx) => {
     const admin = await requireAppAdmin(ctx);
+    // One read budget shared by every scan below.
+    const budget = createReadBudget();
     const now = Date.now();
     const dayStart = now - 24 * 60 * 60 * 1000;
     const [
@@ -63,7 +66,7 @@ export const status = mutation({
             q.gte("_creationTime", dayStart - creationSkewMs),
           )
           .order("desc"),
-        observabilityScanCaps.recentRows,
+        observabilityScanCaps.recentRows, budget,
       ),
       takeBounded(
         ctx.db
@@ -72,7 +75,7 @@ export const status = mutation({
             q.gte("_creationTime", dayStart - creationSkewMs),
           )
           .order("desc"),
-        observabilityScanCaps.recentRows,
+        observabilityScanCaps.recentRows, budget,
       ),
       takeBounded(
         ctx.db
@@ -81,31 +84,34 @@ export const status = mutation({
             q.gte("_creationTime", dayStart - creationSkewMs),
           )
           .order("desc"),
-        observabilityScanCaps.recentRows,
+        observabilityScanCaps.recentRows, budget,
       ),
       // Only unexpired links can be active.
       takeBounded(
         ctx.db
           .query("shareLinks")
-          .withIndex("by_expires", (q) => q.gt("expiresAt", now)),
-        observabilityScanCaps.activeRows,
+          .withIndex("by_expires", (q) => q.gt("expiresAt", now))
+          .order("desc"),
+        observabilityScanCaps.activeRows, budget,
       ),
       takeBounded(
         ctx.db.query("apiKeys").order("desc"),
-        observabilityScanCaps.activeRows,
+        observabilityScanCaps.activeRows, budget,
       ),
-      // A window touched in the last 24h ends at or after dayStart.
+      // A window touched in the last 24h ends at or after dayStart. Newest
+      // first, so a capped scan still sees the most recent (riskiest) windows.
       takeBounded(
         ctx.db
           .query("apiRateLimitWindows")
-          .withIndex("by_expires", (q) => q.gte("windowEnd", dayStart)),
-        observabilityScanCaps.recentRows,
+          .withIndex("by_expires", (q) => q.gte("windowEnd", dayStart))
+          .order("desc"),
+        observabilityScanCaps.recentRows, budget,
       ),
       // Original-photo metadata (active originals' sizeBytes), newest first.
       // A capped scan makes photoStorageBytes a lower bound.
       takeBounded(
         ctx.db.query("itemPhotos").order("desc"),
-        observabilityScanCaps.photos,
+        observabilityScanCaps.photos, budget,
       ),
     ]);
     const aiJobs = aiJobsScan.rows;
@@ -125,6 +131,11 @@ export const status = mutation({
       apiRateLimitedWindows24h: apiRateLimitWindowsScan,
       apiHighestWindowUsagePercent24h: apiRateLimitWindowsScan,
       photoStorageBytes: photosScan,
+      // Audit reads take the newest N per category; if all N are still inside
+      // the 24h window, older same-day events were not counted.
+      authFailures24h: auditWindowScan(authAudits, 100, dayStart),
+      apiEvents24h: auditWindowScan(apiAudits, 200, dayStart),
+      shareLinkAccesses24h: auditWindowScan(shareAudits, 200, dayStart),
     });
 
     const audits = [
@@ -187,7 +198,10 @@ export const status = mutation({
       ),
     };
     const signals = evaluateOperationalSignals(metrics);
-    const reviewQueue = buildAbuseReviewQueue({
+    const coverage = cappedMetrics.length > 0 ? ("partial" as const) : ("complete" as const);
+    // Partial coverage is never "ok": a capped scan can hide a breach.
+    const health = coverageAwareHealth(operationalHealth(signals), coverage);
+    const abuseQueue = buildAbuseReviewQueue({
       signals,
       audits: audits.map(safeAuditSummary),
       rateLimitWindows: recentApiRateLimitWindows.map((window) => ({
@@ -205,15 +219,22 @@ export const status = mutation({
       now,
     });
 
+    const reviewQueue =
+      coverage === "partial"
+        ? [coverageReviewCard(cappedMetrics, now), ...abuseQueue]
+        : abuseQueue;
+
     await recordAdminAccess(ctx, admin, "admin.observability_viewed", {
-      health: operationalHealth(signals),
+      health,
+      coverage,
       signalCount: signals.length,
       reviewCount: reviewQueue.length,
     });
 
     return {
       generatedAt: now,
-      health: operationalHealth(signals),
+      health,
+      coverage,
       signals,
       reviewQueue,
       metrics,
@@ -233,6 +254,15 @@ export const status = mutation({
         ),
       },
       healthChecks: [
+        {
+          key: "metricCoverage",
+          label: "Metric coverage",
+          status: coverage === "partial" ? "warning" : "ok",
+          detail:
+            coverage === "partial"
+              ? `Read limits were reached for: ${cappedMetrics.join(", ")}. Those metrics are lower bounds, so health cannot be reported as ok.`
+              : "Every metric read its full 24-hour window.",
+        },
         {
           key: "convexFunctions",
           label: "Convex functions",
@@ -290,6 +320,39 @@ export const cleanupExpiredRateLimitWindows = internalMutation({
     return { deleted: expired.length };
   },
 });
+
+/** A "newest N" audit read is partial for 24h metrics when all N fall inside the day. */
+export function auditWindowScan(
+  entries: Array<{ createdAt: number }>,
+  limit: number,
+  dayStart: number,
+) {
+  const oldest = entries[entries.length - 1];
+  return { truncated: entries.length >= limit && oldest !== undefined && oldest.createdAt >= dayStart };
+}
+
+export function coverageAwareHealth(
+  health: ReturnType<typeof operationalHealth>,
+  coverage: "partial" | "complete",
+) {
+  return coverage === "partial" && health === "ok" ? ("warning" as const) : health;
+}
+
+export function coverageReviewCard(cappedMetrics: string[], now: number): AbuseReviewCard {
+  return {
+    id: "coverage:partial",
+    title: "Observability coverage is incomplete",
+    severity: "warning",
+    area: "observability",
+    reason: `Read limits were reached for ${cappedMetrics.join(", ")}; signals and this queue may miss older events.`,
+    count: cappedMetrics.length,
+    thresholdLabel: "Any capped scan",
+    lastSeenAt: now,
+    recommendedAction:
+      "Treat the metrics as lower bounds and review rate-limit and audit activity directly before concluding everything is healthy.",
+    events: [],
+  };
+}
 
 async function recentAuditsByCategory(
   ctx: MutationCtx,
