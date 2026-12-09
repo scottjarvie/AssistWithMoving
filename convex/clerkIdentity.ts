@@ -24,7 +24,7 @@ import { recordAuditEvent } from "./lib/audit";
 import { claimPendingHouseholdInvitationsForUser } from "./lib/householdInvitations";
 import { normalizeCollaboratorEmail } from "./lib/householdMembers";
 import { claimPendingMoveParticipantsForUser } from "./lib/moveParticipantClaim";
-import { isAccountDeleted, recordVerifiedEmails } from "./lib/proPassAccess";
+import { isAccountDeleted, isVerifiedEmailFor, recordVerifiedEmails } from "./lib/proPassAccess";
 
 type ClerkEmailAddress = {
   id: string;
@@ -35,6 +35,7 @@ type ClerkEmailAddress = {
 type ClerkUserResponse = {
   primary_email_address_id?: string | null;
   email_addresses?: ClerkEmailAddress[];
+  updated_at?: number | null;
 };
 
 export type SyncEmailAndClaimResult = {
@@ -65,6 +66,8 @@ export const syncEmailAndClaim = action({
     if (!secret) return { ok: false, emailApplied: false, claimed: 0 };
 
     let verifiedEmail: string | undefined;
+    let verifiedEmails: string[] = [];
+    let sourceUpdatedAt: number | undefined;
     try {
       const response = await fetch(
         `https://api.clerk.com/v1/users/${encodeURIComponent(identity.subject)}`,
@@ -80,18 +83,19 @@ export const syncEmailAndClaim = action({
       if (primary && primary.verification?.status === "verified") {
         verifiedEmail = primary.email_address;
       }
+      // Clerk's whole verified set, as of its own updated_at, for friend Pro pass matching.
+      verifiedEmails = addresses.filter((a) => a.verification?.status === "verified").map((a) => a.email_address);
+      sourceUpdatedAt = typeof clerkUser.updated_at === "number" ? clerkUser.updated_at : undefined;
     } catch {
       // Network / parse failure — fail soft, the JWT/webhook path still applies.
       return { ok: false, emailApplied: false, claimed: 0 };
     }
 
-    if (!verifiedEmail) return { ok: true, emailApplied: false, claimed: 0 };
-
     const claimed: number = await ctx.runMutation(
       internal.clerkIdentity.applyVerifiedEmailAndClaim,
-      { clerkUserId: identity.subject, email: verifiedEmail },
+      { clerkUserId: identity.subject, email: verifiedEmail, verifiedEmails, sourceUpdatedAt },
     );
-    return { ok: true, emailApplied: true, claimed };
+    return { ok: true, emailApplied: verifiedEmail !== undefined, claimed };
   },
 });
 
@@ -103,11 +107,14 @@ export const syncEmailAndClaim = action({
  * participations. Returns the number of things claimed.
  */
 export const applyVerifiedEmailAndClaim = internalMutation({
-  args: { clerkUserId: v.string(), email: v.string() },
+  args: {
+    clerkUserId: v.string(),
+    email: v.optional(v.string()),
+    /** Clerk's whole verified set from the same Backend API read, as of `sourceUpdatedAt`. */
+    verifiedEmails: v.optional(v.array(v.string())),
+    sourceUpdatedAt: v.optional(v.number()),
+  },
   handler: async (ctx, args): Promise<number> => {
-    const normalized = normalizeCollaboratorEmail(args.email);
-    if (!normalized) return 0;
-
     const user = await ctx.db
       .query("users")
       .withIndex("by_clerk_user_id", (q) =>
@@ -117,13 +124,19 @@ export const applyVerifiedEmailAndClaim = internalMutation({
     if (!user) return 0;
     // A deleted or turned-off account never gets an address written back.
     if (user.status !== "active" || (await isAccountDeleted(ctx, user._id))) return 0;
-    // Clerk's Backend API just reported this address as verified: it can match a friend Pro pass.
-    await recordVerifiedEmails(ctx, user._id, [normalized], "clerk_api", { replace: false });
+    // An ordered snapshot like the webhook's: it fills the verified-address ledger for people who
+    // already had an email stored (whose tokens never prove it), and an older read changes nothing.
+    if (args.verifiedEmails) {
+      await recordVerifiedEmails(ctx, user._id, args.verifiedEmails, "clerk_api", { replace: true, sourceUpdatedAt: args.sourceUpdatedAt });
+    }
+    const normalized = args.email ? normalizeCollaboratorEmail(args.email) : null;
+    if (!normalized) return 0;
 
     if (user.email !== normalized) {
+      const roleEmail = (await isVerifiedEmailFor(ctx, user._id, normalized)) ? normalized : undefined;
       await ctx.db.patch(user._id, {
         email: normalized,
-        appRole: appRoleForEmail(normalized, user.appRole),
+        appRole: appRoleForEmail(roleEmail, user.appRole),
         updatedAt: Date.now(),
       });
       await recordAuditEvent(ctx, {

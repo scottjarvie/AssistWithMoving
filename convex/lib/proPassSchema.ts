@@ -1,5 +1,5 @@
 /**
- * Moving's tables around the shared friend and tester Pro pass kit. All additive: five new tables
+ * Moving's tables around the shared friend and tester Pro pass kit. All additive: seven new tables
  * and two extra indexes on the kit's new `proPasses` table. None of them holds payment data.
  */
 import { defineTable } from "convex/server";
@@ -52,12 +52,14 @@ export const proPassSupportTables = {
     userId: v.id("users"),
     email: v.string(),
     current: v.boolean(),
-    source: v.union(v.literal("clerk_webhook"), v.literal("clerk_api"), v.literal("session")),
+    /** `deletion`: the primary address of a deleted account, kept (never current) only until erased. */
+    source: v.union(v.literal("clerk_webhook"), v.literal("clerk_api"), v.literal("session"), v.literal("deletion")),
     verifiedAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_user", ["userId", "email"])
-    .index("by_email", ["email", "current"]),
+    .index("by_email", ["email", "current"])
+    .index("by_user_current", ["userId", "current", "email"]),
 
   /**
    * The Clerk `updated_at` of the newest verified-address snapshot applied for an account. A
@@ -83,8 +85,30 @@ export const proPassSupportTables = {
     /** Where the scrub of the account's Clerk receipts got to, and whether it finished. */
     receiptCursor: v.optional(v.union(v.string(), v.null())),
     receiptsScrubbed: v.optional(v.boolean()),
+    /**
+     * The erasure epoch this deletion opened. Only passes recorded under an earlier epoch (or
+     * none: they predate epochs) existed when the account was deleted, so only they are erased.
+     */
+    epoch: v.optional(v.number()),
+    /**
+     * The deleted person's raw Clerk id, kept only while their organization memberships are swept
+     * (they are found by it) and cleared before the job is done. Never passed to the scheduler.
+     */
+    clerkSubject: v.optional(v.union(v.string(), v.null())),
+    /** Where the scrub of the current membership's receipts got to. */
+    membershipReceiptCursor: v.optional(v.union(v.string(), v.null())),
     createdAt: v.number(),
     updatedAt: v.number(),
     completedAt: v.union(v.number(), v.null()),
-  }).index("by_status", ["status", "createdAt"]),
+  })
+    .index("by_status", ["status", "createdAt"])
+    .index("by_user", ["userId", "status"]),
+
+  /**
+   * A transaction-ordered clock for erasure: one row, bumped by every account deletion. A grant
+   * reads it (so it is ordered against every deletion) and records the value it saw for its new
+   * pass, so erasure never mistakes a later grant for a pass that existed at deletion.
+   */
+  proPassErasureClock: defineTable({ epoch: v.number() }),
+  proPassEpochs: defineTable({ passId: v.id("proPasses"), epoch: v.number() }).index("by_passId", ["passId"]),
 };

@@ -271,6 +271,78 @@ describe("Clerk sync and admin role", () => {
   });
 });
 
+describe("R3: freshness, proof and limits", () => {
+  it("a stale Clerk snapshot can neither promote an admin nor restore an address", async () => {
+    vi.stubEnv("ADMIN_EMAILS", "boss@example.com");
+    const { t } = await setup();
+    const role = () => t.run(async (ctx) =>
+      (await ctx.db.query("users").withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", "user_boss")).unique())?.appRole);
+    await t.mutation(internal.clerkUsers.upsertFromWebhook, { clerkUserId: "user_boss", email: "boss@example.com", verifiedEmails: [], sourceUpdatedAt: NOW + 300 });
+    await t.mutation(internal.clerkUsers.upsertFromWebhook, { clerkUserId: "user_boss", email: "boss@example.com", verifiedEmails: ["boss@example.com"], sourceUpdatedAt: NOW + 100 });
+    expect(await role()).toBe("member");
+    const rows = await t.run((ctx) => ctx.db.query("accountVerifiedEmails").collect());
+    expect(rows.some((row) => row.email === "boss@example.com" && row.current)).toBe(false);
+  });
+
+  it("a session token older than Clerk's newest snapshot cannot restore a removed address", async () => {
+    const { t, admin, addUser, proFor } = await setup();
+    const friend = await addUser({ clerk: "user_friend", email: "friend@example.com" });
+    await admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", operationId: opId() });
+    await t.run(async (ctx) => ctx.db.patch((await ctx.db.query("proPasses").collect())[0]._id, { userId: null }));
+    await t.mutation(internal.clerkUsers.upsertFromWebhook, { clerkUserId: "user_friend", email: "friend@example.com", verifiedEmails: [], sourceUpdatedAt: NOW + 60_000 });
+    expect(await proFor(friend)).toBeNull();
+    const session = { ...nativeWebsiteIdentity("user_friend", undefined, "sess_friend"), email: "friend@example.com", emailVerified: true };
+    await t.withIdentity(session).mutation(api.users.upsertCurrent, {});
+    expect(await proFor(friend)).toBeNull();
+    await t.withIdentity({ ...session, iat: Math.floor((NOW + 120_000) / 1000) }).mutation(api.users.upsertCurrent, {});
+    expect(await proFor(friend)).not.toBeNull();
+  });
+
+  it("fills the ledger from Clerk's API for a member whose email was already stored", async () => {
+    const { t, admin, addUser, proFor } = await setup();
+    const member = await addUser({ clerk: "user_member", email: "member@example.com", verified: false });
+    await admin.mutation(api.proPasses.grantFriendProPass, { email: "member@example.com", operationId: opId() });
+    expect(await proFor(member)).toBeNull();
+    const synced = () => t.run(async (ctx) => (await ctx.db.query("accountVerifiedEmailSyncs").collect()).length);
+    expect(await synced()).toBe(0);
+    await t.mutation(internal.clerkIdentity.applyVerifiedEmailAndClaim, {
+      clerkUserId: "user_member", email: "member@example.com", verifiedEmails: ["member@example.com"], sourceUpdatedAt: NOW,
+    });
+    expect(await synced()).toBe(1);
+    expect(await proFor(member)).not.toBeNull();
+  });
+
+  it("never renews an email-only pass for an account that has not verified that email", async () => {
+    const { t, admin, addUser, passes, proFor, base } = await setup();
+    const friend = await addUser({ clerk: "user_friend", email: "friend@example.com" });
+    const strangerPass = await t.run((ctx) => ctx.db.insert("proPasses", { ...base, email: "stranger@example.com", userId: null }));
+    const result = await admin.mutation(api.proPasses.grantFriendProPass, { userId: friend, email: "stranger@example.com", operationId: opId() });
+    expect(result.action).toBe("create");
+    expect(result.pass.userId).toBe(friend);
+    expect(await proFor(friend)).not.toBeNull();
+    const untouched = (await passes()).find((p) => p._id === strangerPass)!;
+    expect(untouched).toMatchObject({ userId: null, expiresAt: base.expiresAt, revokedAt: null });
+  });
+
+  it("an address beyond 200 old ones still matches, and a snapshot still removes it", async () => {
+    const { t, admin, addUser, proFor } = await setup();
+    const friend = await addUser({ clerk: "user_friend" });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 250; i += 1) {
+        await ctx.db.insert("accountVerifiedEmails", { userId: friend, email: `a${String(i).padStart(3, "0")}@example.com`, current: false, source: "clerk_webhook", verifiedAt: NOW, updatedAt: NOW });
+      }
+      await ctx.db.insert("accountVerifiedEmails", { userId: friend, email: "zz@example.com", current: true, source: "clerk_webhook", verifiedAt: NOW, updatedAt: NOW });
+    });
+    await admin.mutation(api.proPasses.grantFriendProPass, { email: "zz@example.com", operationId: opId() });
+    expect(await proFor(friend)).not.toBeNull();
+    await t.run(async (ctx) => {
+      for (const p of await ctx.db.query("proPasses").collect()) await ctx.db.patch(p._id, { userId: null });
+    });
+    await t.mutation(internal.clerkUsers.upsertFromWebhook, { clerkUserId: "user_friend", verifiedEmails: [], sourceUpdatedAt: NOW });
+    expect(await proFor(friend)).toBeNull();
+  });
+});
+
 describe("one live pass per person", () => {
   it("+1 year adds a year past the person's latest live end and merges their passes into one", async () => {
     const { t, admin, addUser, passes, proFor, base } = await setup();
@@ -447,7 +519,7 @@ describe("account deletion", () => {
     expect(passReceipts.length).toBeGreaterThan(0);
     expect(passReceipts.some((r) => r.objectId === s.boundId)).toBe(false);
     const jobs = await s.t.run((ctx) => ctx.db.query("proPassErasureJobs").collect());
-    expect(jobs.every((job) => job.status === "done" && job.emails.length === 0)).toBe(true);
+    expect(jobs.every((job) => job.status === "done" && job.emails.length === 0 && !job.clerkSubject)).toBe(true);
     expect(jobs[0]).toMatchObject({ deletedPassCount: 2, redactedPassCount: 1 });
     expect(await s.t.run((ctx) => ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", s.friend)).collect())).toEqual([]);
     // Replaying the original grant can never bring Pro back.
@@ -560,5 +632,47 @@ describe("account deletion", () => {
     expect(left.map((p) => String(p._id)).sort()).toEqual([String(s.otherId), fresh.pass.id].sort());
     expect(left.some((p) => p.email === "old59@example.com")).toBe(false);
     expect(await s.t.run((ctx) => ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", s.friend)).collect())).toEqual([]);
+  });
+
+  it("a grant right after deletion is a new pass: it never renews the pass being erased, and erasure leaves it", async () => {
+    const s = await seedFriendWithPasses();
+    const doomed = await s.t.run((ctx) => ctx.db.insert("proPasses", { ...s.base, email: "friend@example.com", userId: null }));
+    await s.t.mutation(internal.clerkUsers.disableFromWebhook, { clerkUserId: "user_friend" });
+    // Same millisecond as the deletion: only the erasure epoch decides.
+    const fresh = await s.admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", operationId: opId() });
+    expect(fresh.action).toBe("create");
+    expect(fresh.pass.id).not.toBe(String(doomed));
+    const row = (await s.admin.query(api.proPasses.listProPasses, page)).page.find((p) => p.id === String(doomed))!;
+    await expect(s.admin.mutation(api.proPasses.extendFriendProPass, { passId: row.id, operationId: opId(), expectedRevision: row.revision, extraDays: 365 }))
+      .rejects.toThrow(/being erased/);
+    await drain(s.t);
+    const left = (await s.passes()).map((p) => String(p._id));
+    expect(left).toContain(fresh.pass.id);
+    expect(left).not.toContain(String(doomed));
+  });
+
+  it("sweeps every organization membership and its receipts, however many", async () => {
+    const s = await setup();
+    const friend = await s.addUser({ clerk: "user_friend", email: "friend@example.com" });
+    await s.t.run(async (ctx) => {
+      for (let i = 0; i < 120; i += 1) {
+        const membershipId = await ctx.db.insert("clerkOrganizationMemberships", {
+          clerkOrganizationMembershipId: `orgmem_${i}`, clerkOrganizationId: `org_${i}`, clerkUserId: "user_friend", userId: friend,
+          rawRole: "org:member", status: "active", createdAt: NOW, updatedAt: NOW,
+        });
+        for (let r = 0; r < 3; r += 1) {
+          await ctx.db.insert("auditLogs", {
+            actorType: "webhook", category: "auth", action: "clerk_organization_membership.updated", objectTable: "clerkOrganizationMemberships",
+            objectId: membershipId, metadata: { clerkUserId: "user_friend" }, createdAt: NOW,
+          } as never);
+        }
+      }
+    });
+    await s.t.mutation(internal.clerkUsers.disableFromWebhook, { clerkUserId: "user_friend" });
+    // One membership per step (a Convex function may paginate once), so allow plenty of steps.
+    await s.t.finishAllScheduledFunctions(vi.runAllTimers, 1000);
+    expect(JSON.stringify(await s.t.run((ctx) => ctx.db.query("clerkOrganizationMemberships").collect()))).not.toContain("user_friend");
+    expect(JSON.stringify(await s.t.run((ctx) => ctx.db.query("auditLogs").collect()))).not.toContain("user_friend");
+    expect(JSON.stringify(await s.t.run((ctx) => ctx.db.query("proPassErasureJobs").collect()))).not.toContain("user_friend");
   });
 });

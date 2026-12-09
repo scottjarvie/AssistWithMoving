@@ -135,9 +135,11 @@ export function MoveWorkspaceProvider({
     });
   }, [upsertCurrentUser, user]);
 
-  // Durable invite-claim fallback (MOVE-352). Fires ONLY when Convex still has
+  // Durable invite-claim fallback (MOVE-352). Fires when Convex still has
   // no trusted email for this user — i.e. the Clerk JWT carried no `email` claim
-  // and the webhook hasn't populated it. It then pulls the server-attested email
+  // and the webhook hasn't populated it — or when the account's Clerk-verified
+  // addresses have never been read (friend Pro passes match only those; a
+  // stored email alone is not proof). Either way at most once per account. It then pulls the server-attested email
   // from the Clerk Backend API and claims any pending invites. Gated on the
   // missing email so it costs at most ONE Clerk API call per user (ever, until
   // their email is captured) — no per-load tax at scale; once any path populates
@@ -147,7 +149,7 @@ export function MoveWorkspaceProvider({
   const didSyncEmail = useRef(false);
   useEffect(() => {
     if (didSyncEmail.current) return;
-    if (!currentUser || currentUser.email) return;
+    if (!currentUser || (currentUser.email && currentUser.verifiedEmailsSynced !== false)) return;
     didSyncEmail.current = true;
     void syncEmailAndClaim({}).catch(() => {
       // Best-effort; the JWT/webhook claim paths still apply.

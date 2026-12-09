@@ -35,6 +35,7 @@ import {
 import { insertMissingMovePlanningDefaults } from "./movePlanningDefaults";
 import { insertTransportResourceFromPreset } from "./transportResources";
 import { transportPresetsForMoveType } from "./lib/transportPresets";
+import { verifiedEmailsSyncedAt } from "./lib/proPassAccess";
 
 export const listForHousehold = query({
   args: {
@@ -74,7 +75,10 @@ export const workspaceBootstrap = query({
     for (const move of participantMoves) {
       if (move.householdId === householdId) moves.set(move._id, move);
     }
-    return { user: { email: user.email }, households, householdId, moves: [...moves.values()] };
+    // `verifiedEmailsSynced` tells the client to run the one Clerk Backend API read that fills the
+    // verified-address ledger (friend Pro passes match only verified addresses).
+    const verifiedEmailsSynced = (await verifiedEmailsSyncedAt(ctx, user._id)) !== null;
+    return { user: { email: user.email, verifiedEmailsSynced }, households, householdId, moves: [...moves.values()] };
   },
 });
 

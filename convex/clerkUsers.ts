@@ -10,6 +10,7 @@ import {
   isClerkSubjectDeleted,
   recordVerifiedEmails,
   startProPassErasure,
+  verifiedEmailsSyncedAt,
 } from "./lib/proPassAccess";
 import { normalizeProPassEmail } from "./lib/usageLimits/proPasses";
 import { claimPendingHouseholdInvitationsForUser } from "./lib/householdInvitations";
@@ -35,21 +36,29 @@ export const upsertFromWebhook = internalMutation({
       .withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", args.clerkUserId))
       .unique();
 
-    // Admin by configured email needs Clerk's positive verification of that address in this
-    // snapshot; an existing admin role is kept either way.
+    // Admin by configured email needs Clerk's positive verification of that address in a snapshot
+    // that is applied (not older than one already applied); an existing admin role is kept.
     const primary = normalizeProPassEmail(args.email);
     const primaryVerified = primary !== null
       && (args.verifiedEmails ?? []).some((email) => normalizeProPassEmail(email) === primary);
-    const roleEmail = primaryVerified ? args.email : undefined;
 
     if (existing) {
       // A Moving-deleted account stays deleted: a Clerk update never reactivates or refills it.
       if (existing.status === "disabled" && (await isAccountDeleted(ctx, existing._id))) return null;
+      // A user snapshot older than one already applied changes nothing: not the profile, not the
+      // verified addresses and not the admin role.
+      const syncedAt = await verifiedEmailsSyncedAt(ctx, existing._id);
+      if (args.verifiedEmails && args.sourceUpdatedAt !== undefined && syncedAt !== null && args.sourceUpdatedAt < syncedAt) {
+        return existing._id;
+      }
+      const applied = args.verifiedEmails
+        ? await recordVerifiedEmails(ctx, existing._id, args.verifiedEmails, "clerk_webhook", { replace: true, sourceUpdatedAt: args.sourceUpdatedAt })
+        : false;
       await ctx.db.patch(existing._id, {
         email: args.email,
         name: args.name,
         imageUrl: args.imageUrl,
-        appRole: appRoleForEmail(roleEmail, existing.appRole),
+        appRole: appRoleForEmail(applied && primaryVerified ? args.email : undefined, existing.appRole),
         status: "active",
         updatedAt: args.sourceUpdatedAt ?? now,
       });
@@ -61,9 +70,6 @@ export const upsertFromWebhook = internalMutation({
         objectTable: "users",
         objectId: existing._id,
       });
-      if (args.verifiedEmails) {
-        await recordVerifiedEmails(ctx, existing._id, args.verifiedEmails, "clerk_webhook", { replace: true, sourceUpdatedAt: args.sourceUpdatedAt });
-      }
 
       await claimPendingHouseholdInvitationsForUser(ctx, {
         userId: existing._id,
@@ -84,7 +90,7 @@ export const upsertFromWebhook = internalMutation({
       email: args.email,
       name: args.name,
       imageUrl: args.imageUrl,
-      appRole: appRoleForEmail(roleEmail),
+      appRole: appRoleForEmail(undefined),
       status: "active",
       createdAt: now,
       updatedAt: args.sourceUpdatedAt ?? now,
@@ -99,7 +105,8 @@ export const upsertFromWebhook = internalMutation({
       objectId: userId,
     });
     if (args.verifiedEmails) {
-      await recordVerifiedEmails(ctx, userId, args.verifiedEmails, "clerk_webhook", { replace: true, sourceUpdatedAt: args.sourceUpdatedAt });
+      const applied = await recordVerifiedEmails(ctx, userId, args.verifiedEmails, "clerk_webhook", { replace: true, sourceUpdatedAt: args.sourceUpdatedAt });
+      if (applied && primaryVerified) await ctx.db.patch(userId, { appRole: appRoleForEmail(args.email) });
     }
 
     await claimPendingHouseholdInvitationsForUser(ctx, {

@@ -23,10 +23,12 @@ import {
   activeAccountsWithVerifiedEmail,
   consolidateProPerson,
   currentVerifiedEmails,
+  isPassPendingErasure,
   liveBound,
   liveForEmail,
   proPassOperationDigest,
   recordProPassAudit,
+  recordProPassEpoch,
   recordProPassOperation,
   replayedProPassOperation,
   revokeSiblingProPasses,
@@ -169,6 +171,9 @@ async function refuseUnavailableAccount(ctx: MutationCtx, passId: string) {
   if (pass && pass.userId !== null && !(await activeAccount(ctx, pass.userId))) {
     throw refuse("account_unavailable", ACCOUNT_UNAVAILABLE);
   }
+  if (pass && (await isPassPendingErasure(ctx, pass))) {
+    throw refuse("account_unavailable", "This pass belongs to a deleted account and is being erased. Give Pro by email to start a new pass.");
+  }
 }
 
 /** The digest of a well-formed operation id; a malformed one is left for the kit to refuse. */
@@ -232,8 +237,12 @@ const storedPass = (pass: ProPassRecord, appliedOperationIds: string[]) => ({
 /** Live passes a grant could renew: bound to the account, or email-only for the address. Live index only. */
 async function grantCandidates(ctx: MutationCtx, userId: string | null, email: string | null, now: number) {
   const found = new Map<string, ReturnType<typeof toMovingProPass>>();
-  if (userId) for (const doc of await liveBound(ctx, userId, now).take(50)) found.set(String(doc._id), toMovingProPass(doc));
-  if (email) for (const doc of await liveForEmail(ctx, email, now).take(50)) found.set(String(doc._id), toMovingProPass(doc));
+  const docs = [
+    ...(userId ? await liveBound(ctx, userId, now).take(50) : []),
+    ...(email ? await liveForEmail(ctx, email, now).take(50) : []),
+  ];
+  // A pass that a pending account erasure will delete is never renewed: the grant makes a new one.
+  for (const doc of docs) if (!(await isPassPendingErasure(ctx, doc))) found.set(String(doc._id), toMovingProPass(doc));
   return [...found.values()];
 }
 
@@ -294,15 +303,23 @@ export const grantFriendProPass = mutation({
 
       // Only live passes are candidates (live index), so a long history never blocks a grant; an
       // ended pass stays as history and the person gets a fresh one.
-      const candidates = await grantCandidates(ctx, userId, email, now);
+      // Named account plus an address it has not verified: they are not proven to be one person,
+      // so an email-only pass is never renewed for the account (it gets its own bound pass).
+      const candidates = await grantCandidates(ctx, userId, userId && !userEmailVerified ? null : email, now);
       const result = plainRefusal(() => applyProPassGrant(candidates, {
         email, userId, durationDays: args.durationDays, ...(args.note !== undefined ? { note: args.note } : {}),
         grantedBy: actor, now, userEmailVerified,
       }));
       const previous = result.previous as (ProPassRecord & { _id: Id<"proPasses">; appliedOperationIds?: string[] }) | null;
       const stored = storedPass(result.pass, rememberProPassOperation(previous?.appliedOperationIds ?? [], args.operationId));
-      const passId = previous ? previous._id : await ctx.db.insert("proPasses", stored);
-      if (previous) await ctx.db.replace(previous._id, stored);
+      let passId: Id<"proPasses">;
+      if (previous) {
+        passId = previous._id;
+        await ctx.db.replace(passId, stored);
+      } else {
+        passId = await ctx.db.insert("proPasses", stored);
+        await recordProPassEpoch(ctx, passId);
+      }
       await recordProPassAudit(ctx, { actor, action: result.action, passId: String(passId), after: stored });
       return { action: result.action, pass: toProPassAdminRow({ ...stored, id: String(passId) }, now) };
     }, keepOne(ctx, args.durationDays));
