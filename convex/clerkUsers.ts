@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { appRoleForEmail } from "./lib/admin";
 import { recordAuditEvent } from "./lib/audit";
+import { eraseProPassesForAccount } from "./lib/proPassAccess";
 import { claimPendingHouseholdInvitationsForUser } from "./lib/householdInvitations";
 import { claimPendingMoveParticipantsForUser } from "./lib/moveParticipantClaim";
 
@@ -103,6 +104,9 @@ export const disableFromWebhook = internalMutation({
     if (!existing) {
       return null;
     }
+
+    // Clerk deleted the person: their friend and tester passes go too, before the email is cleared.
+    await eraseProPassesForAccount(ctx, existing);
 
     await ctx.db.patch(existing._id, {
       email: undefined,

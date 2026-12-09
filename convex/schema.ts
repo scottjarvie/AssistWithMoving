@@ -1,4 +1,5 @@
 import { usageLimitTables } from "./usageLimitsSchema";
+import { proPassesTable } from "./lib/usageLimits/pro-pass-convex";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
@@ -871,6 +872,8 @@ const aiGrantFields = {
 
 export default defineSchema({
   ...usageLimitTables,
+  // Friend and tester Pro passes (shared kit pro-pass-admin v1.1.0). Additive: one new table.
+  proPasses: proPassesTable,
   users: defineTable({
     clerkUserId: v.string(),
     email: v.optional(v.string()),

@@ -19,6 +19,8 @@ import { nullableLimitPatch, enforcementValidator } from "./usageLimitsSchema";
 import { nextHourStart, nextDayStart, batchVerdict, ownerReady, ownerEnforcement, aiStorage, applyStoredRemoval, applyCommit, applyRelease, applyReserve, applyStoredAddition, checkCommit, checkUpload, checkFileSize, effectiveLimits, emptyCounters, rollBuckets, storageSummary, storageLine, usageLimitError, validateLimits, validatePlanStoredBytes, validateFileCaps, type Refusal, type UsageCounters, type LimitSettings, DEFAULT_PLAN_STORED_BYTES } from "./lib/usageLimits/core";
 
 import { defineProPlanConfig, hasProAccess } from "./lib/usageLimits/pro-gates";
+import type { ProPassRecord } from "./lib/usageLimits/pro-passes";
+import { activeProPassForAccount } from "./lib/proPassAccess";
 
 import { siteDefaults } from "./lib/mediaStorage";
 type Ctx = QueryCtx | MutationCtx;
@@ -35,8 +37,9 @@ function siteStorageDefaults(settings: LimitSettings | null) {
   };
 }
 
-export function storagePlan(tier: string, admin: boolean) {
-  return hasProAccess({ isAdmin: admin, isPro: tier !== "free" }) ? "pro" : "free";
+/** Admin, a paid-or-launch tier, or a live friend and tester Pro pass (never billing) gives Pro. */
+export function storagePlan(tier: string, admin: boolean, proPass: ProPassRecord | null = null, now: number = Date.now()) {
+  return hasProAccess({ isAdmin: admin, isPro: tier !== "free", proPass }, now) ? "pro" : "free";
 }
 export async function ownerFor(ctx: Ctx, householdId: Id<"households">) {
   const household = await ctx.db.get(householdId);
@@ -50,7 +53,9 @@ export async function limitsFor(ctx: Ctx, householdId: Id<"households">) {
   const override = await ctx.db.query("usageLimitOverrides").withIndex("by_owner", q => q.eq("ownerId", ownerId)).unique();
   const households = await ctx.db.query("households").withIndex("by_owner", q => q.eq("ownerUserId", ownerId)).collect();
   const profiles = await Promise.all(households.map(h => billingProfileForHousehold(ctx, h._id)));
-  const plan = storagePlan(profiles.some(profile => profile && profile.tier !== "free") ? "pro" : "free", appRoleForEmail(user?.email, user?.appRole) === "admin");
+  const now = Date.now();
+  const proPass = await activeProPassForAccount(ctx, user, now);
+  const plan = storagePlan(profiles.some(profile => profile && profile.tier !== "free") ? "pro" : "free", appRoleForEmail(user?.email, user?.appRole) === "admin", proPass, now);
   return { ownerId, site, override, effective: effectiveLimits(siteStorageDefaults(site), override, plan) };
 }
 async function rowFor(ctx: Ctx, ownerId: string) { return ctx.db.query("usageCounters").withIndex("by_owner", q => q.eq("ownerId", ownerId)).unique(); }

@@ -17,6 +17,7 @@ import {
 import { recordAuditEvent } from "./lib/audit";
 import { requireCurrentUser } from "./lib/auth";
 import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
+import { eraseProPassesForAccount } from "./lib/proPassAccess";
 import { visibilityForHouseholdRole } from "./lib/roles";
 
 export const status = query({
@@ -242,12 +243,17 @@ export const completeAccountDeletion = mutation({
       disableUserMoveParticipants(ctx, user._id, now),
     ]);
 
+    // Before the user row is anonymized: the erase needs the verified email it is about to lose.
+    const { deletedProPassCount, redactedProPassCount } = await eraseProPassesForAccount(ctx, user);
+
     const completedSummary = {
       revokedApiKeyCount,
       revokedShareLinkCount,
       disabledMembershipCount,
       disabledMoveGrantCount,
       disabledMoveParticipantCount,
+      deletedProPassCount,
+      redactedProPassCount,
     };
 
     await ctx.db.patch(user._id, anonymizedUserPatch(now));
