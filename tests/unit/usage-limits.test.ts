@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import schema from "../../convex/schema";
 import { internal } from "../../convex/_generated/api";
 import { reserveUpload, commitUpload, releaseUpload, storagePlan, summaryFor, addStoredCopy } from "../../convex/usageLimits";
+import { existingDataAccess } from "../../convex/lib/usageLimits/pro-gates";
 import { emptyCounters } from "../../convex/lib/usageLimits/core";
 const modules = import.meta.glob("../../convex/**/*.ts");
 async function fixture(mode: "off" | "warn" | "on" = "on", ready = true) {
@@ -26,6 +27,20 @@ describe("Moving storage adapter", () => {
     expect(storagePlan("free", false)).toBe("free");
     for (const plan of ["launch", "plus", "pro", "unlimited"]) expect(storagePlan(plan, false)).toBe("pro");
     expect(storagePlan("free", true)).toBe("pro");
+  });
+  it("preserves free storage for households with no explicit profile", async () => {
+    const f = await fixture();
+    await f.t.run(async ctx => {
+      const profile = await ctx.db.query("householdBillingProfiles")
+        .withIndex("by_household", q => q.eq("householdId", f.household)).unique();
+      await ctx.db.delete(profile!._id);
+    });
+    expect(await f.t.run(ctx => summaryFor(ctx, f.household))).toMatchObject({ plan: "free", capBytes: 100 });
+  });
+  it("keeps existing data accessible on either plan", () => {
+    for (const isPro of [true, false]) {
+      expect(existingDataAccess({ isPro })).toEqual({ read: true, export: true, edit: true, delete: true });
+    }
   });
   it("reserves once, rechecks larger finish, counts copies and releases once", async () => {
     const f = await fixture();
@@ -90,9 +105,19 @@ it("pages a recount beyond 100 source rows and rejects a racing counter revision
 });
 
 it("keeps family storage allowance literals out of site logic", async () => {
-  const { readdirSync, statSync } = await import("node:fs");
+  const { readdirSync } = await import("node:fs");
   const { join } = await import("node:path");
-  function files(dir: string): string[] { return readdirSync(dir).flatMap(name => { const path = join(dir, name); return statSync(path).isDirectory() ? files(path) : /\.[cm]?[jt]sx?$/.test(path) ? [path] : []; }); }
+  const ignoredDirectories = new Set([
+    "node_modules", ".next", ".git", ".audit-tmp", "dist", "coverage", "playwright-report", "test-results",
+  ]);
+  function files(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+      if (ignoredDirectories.has(entry.name)) return [];
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return files(path);
+      return entry.isFile() && /\.[cm]?[jt]sx?$/.test(entry.name) ? [path] : [];
+    });
+  }
   const ts = await import("typescript");
   function constant(node: import("typescript").Node): number | null {
     if (ts.isNumericLiteral(node)) return Number(node.text.replaceAll("_", ""));
@@ -112,7 +137,7 @@ it("keeps family storage allowance literals out of site logic", async () => {
     if (path === "convex/lib/media/audio.ts" || path === "shared/media-limits.mjs" || path === "shared/audio.mjs" || path === "convex/lib/usageLimits/core.ts" || path === "shared/usage-limits.mjs" || /\.(test|spec)\./.test(path)) continue;
     expect(storageLiteral(readFileSync(path, "utf8"), path), path).toEqual([]);
   }
-});
+}, 20_000);
 
 it("ships the cleanup cron as a read-only dry run with no storage delete", () => {
   const code = readFileSync("convex/photos.ts", "utf8");

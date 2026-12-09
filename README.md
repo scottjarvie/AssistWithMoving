@@ -116,8 +116,8 @@ a capability is missing). Three code surfaces serve four public doors: `/mcp`,
    `tests/unit/mcp-doc-tool-catalog.test.ts` derives it from source.
 2. **Legacy persisted OAuth** — `convex/mcp.ts` + `convex/mcpTools*.ts`
    (including `mcpToolsCanonicalQueue.ts`), served
-   at `movingmanifest.com/mcp/connect`. It preserves the original catalog plus
-   `describe_connection` and `reduce_connection` for already-connected clients.
+   at `movingmanifest.com/mcp/connect`. It preserves 34 tools, including
+   `describe_connection` and `reduce_connection`, for already-connected clients.
 3. **API-key HTTP/stdio** — `src/app/api/mcp/route.ts` and `mcp-server/`, using
    an `mmk_` key against REST. This is the granular automation surface. It has
    its own Queue tools under `queue/read` / `queue/write`; the canonical OAuth

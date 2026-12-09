@@ -151,6 +151,7 @@ import type * as lib_subManifest from "../lib/subManifest.js";
 import type * as lib_textIntakeParser from "../lib/textIntakeParser.js";
 import type * as lib_transportPresets from "../lib/transportPresets.js";
 import type * as lib_usageLimits_core from "../lib/usageLimits/core.js";
+import type * as lib_usageLimits_pro_gates from "../lib/usageLimits/pro-gates.js";
 import type * as lib_usageLimits_refusal from "../lib/usageLimits/refusal.js";
 import type * as mcp from "../mcp.js";
 import type * as mcpArchive from "../mcpArchive.js";
@@ -363,6 +364,7 @@ declare const fullApi: ApiFromModules<{
   "lib/textIntakeParser": typeof lib_textIntakeParser;
   "lib/transportPresets": typeof lib_transportPresets;
   "lib/usageLimits/core": typeof lib_usageLimits_core;
+  "lib/usageLimits/pro-gates": typeof lib_usageLimits_pro_gates;
   "lib/usageLimits/refusal": typeof lib_usageLimits_refusal;
   mcp: typeof mcp;
   mcpArchive: typeof mcpArchive;

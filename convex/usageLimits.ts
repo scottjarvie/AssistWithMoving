@@ -16,11 +16,28 @@ import { appRoleForEmail, requireAppAdmin } from "./lib/admin";
 import { billingProfileForHousehold } from "./lib/billing";
 import { requireHouseholdPermission } from "./lib/permissions";
 import { nullableLimitPatch, enforcementValidator } from "./usageLimitsSchema";
-import { nextHourStart, nextDayStart, batchVerdict, ownerReady, ownerEnforcement, aiStorage, applyStoredRemoval, applyCommit, applyRelease, applyReserve, applyStoredAddition, checkCommit, checkUpload, checkFileSize, effectiveLimits, emptyCounters, rollBuckets, storageSummary, storageLine, usageLimitError, validateLimits, validatePlanStoredBytes, validateFileCaps, type Refusal, type UsageCounters, DEFAULT_PLAN_STORED_BYTES } from "./lib/usageLimits/core";
+import { nextHourStart, nextDayStart, batchVerdict, ownerReady, ownerEnforcement, aiStorage, applyStoredRemoval, applyCommit, applyRelease, applyReserve, applyStoredAddition, checkCommit, checkUpload, checkFileSize, effectiveLimits, emptyCounters, rollBuckets, storageSummary, storageLine, usageLimitError, validateLimits, validatePlanStoredBytes, validateFileCaps, type Refusal, type UsageCounters, type LimitSettings, DEFAULT_PLAN_STORED_BYTES } from "./lib/usageLimits/core";
+
+import { defineProPlanConfig, hasProAccess } from "./lib/usageLimits/pro-gates";
 
 import { siteDefaults } from "./lib/mediaStorage";
 type Ctx = QueryCtx | MutationCtx;
-export function storagePlan(tier: string, admin: boolean) { return admin || tier !== "free" ? "pro" : "free"; }
+const movingProPlan = defineProPlanConfig({
+  enforcement: "off",
+  planStoredBytes: DEFAULT_PLAN_STORED_BYTES,
+});
+
+function siteStorageDefaults(settings: LimitSettings | null) {
+  return {
+    ...settings,
+    enforcement: settings?.enforcement ?? movingProPlan.enforcement,
+    planStoredBytes: { ...movingProPlan.planStoredBytes, ...settings?.planStoredBytes },
+  };
+}
+
+export function storagePlan(tier: string, admin: boolean) {
+  return hasProAccess({ isAdmin: admin, isPro: tier !== "free" }) ? "pro" : "free";
+}
 export async function ownerFor(ctx: Ctx, householdId: Id<"households">) {
   const household = await ctx.db.get(householdId);
   if (!household) throw new ConvexError("Household not found.");
@@ -33,8 +50,8 @@ export async function limitsFor(ctx: Ctx, householdId: Id<"households">) {
   const override = await ctx.db.query("usageLimitOverrides").withIndex("by_owner", q => q.eq("ownerId", ownerId)).unique();
   const households = await ctx.db.query("households").withIndex("by_owner", q => q.eq("ownerUserId", ownerId)).collect();
   const profiles = await Promise.all(households.map(h => billingProfileForHousehold(ctx, h._id)));
-  const plan = storagePlan(profiles.some(p => p && p.tier !== "free") ? "pro" : "free", appRoleForEmail(user?.email, user?.appRole) === "admin");
-  return { ownerId, site, override, effective: effectiveLimits(site, override, plan) };
+  const plan = storagePlan(profiles.some(profile => profile && profile.tier !== "free") ? "pro" : "free", appRoleForEmail(user?.email, user?.appRole) === "admin");
+  return { ownerId, site, override, effective: effectiveLimits(siteStorageDefaults(site), override, plan) };
 }
 async function rowFor(ctx: Ctx, ownerId: string) { return ctx.db.query("usageCounters").withIndex("by_owner", q => q.eq("ownerId", ownerId)).unique(); }
 async function load(ctx: MutationCtx, ownerId: string, schedule = true) {
@@ -307,7 +324,7 @@ export const adminOverview = query({ args: {}, handler: async ctx => {
   await requirePersonConnectionManagement(ctx);
   await requireAppAdmin(ctx);
   const settings = await ctx.db.query("usageLimitSettings").withIndex("by_key", q => q.eq("key", "site")).unique();
-  return { settings, effectiveSite: { ...effectiveLimits(settings).limits, planStoredBytes: { ...DEFAULT_PLAN_STORED_BYTES, ...settings?.planStoredBytes }, maxFileBytes: { ...siteDefaults, ...settings?.maxFileBytes } }, people: await ctx.db.query("usageCounters").take(500), overrides: await ctx.db.query("usageLimitOverrides").take(500), audit: await ctx.db.query("usageLimitAudit").withIndex("by_at").order("desc").take(50), events: await ctx.db.query("usageLimitEvents").withIndex("by_at").order("desc").take(50) };
+  return { settings, effectiveSite: { ...effectiveLimits(settings).limits, planStoredBytes: siteStorageDefaults(settings).planStoredBytes, maxFileBytes: { ...siteDefaults, ...settings?.maxFileBytes } }, people: await ctx.db.query("usageCounters").take(500), overrides: await ctx.db.query("usageLimitOverrides").take(500), audit: await ctx.db.query("usageLimitAudit").withIndex("by_at").order("desc").take(50), events: await ctx.db.query("usageLimitEvents").withIndex("by_at").order("desc").take(50) };
 } });
 export const adminSetLimits = mutation({
   args: { ownerId: v.optional(v.id("users")), limits: nullableLimitPatch, enforcement: v.optional(v.union(enforcementValidator, v.null())), reason: v.string() },
@@ -325,7 +342,7 @@ export const adminSetLimits = mutation({
     for (const [field, after] of Object.entries(patch)) {
       const rawOld = before?.[field as keyof typeof before];
       if (JSON.stringify(rawOld) === JSON.stringify(after)) continue;
-      const resolved = args.ownerId ? before : { ...effectiveLimits(before).limits, enforcement: before?.enforcement ?? "off", planStoredBytes: { ...DEFAULT_PLAN_STORED_BYTES, ...before?.planStoredBytes }, maxFileBytes: { ...siteDefaults, ...before?.maxFileBytes } };
+      const resolved = args.ownerId ? before : { ...effectiveLimits(before).limits, enforcement: before?.enforcement ?? "off", planStoredBytes: siteStorageDefaults(before).planStoredBytes, maxFileBytes: { ...siteDefaults, ...before?.maxFileBytes } };
       const old = resolved?.[field as keyof typeof resolved];
       await ctx.db.insert("usageLimitAudit", { at: Date.now(), actor: String(actor._id), target, field, before: old === undefined ? undefined : JSON.stringify(old), after: after === undefined ? undefined : JSON.stringify(after), reason: args.reason.trim() });
     }
