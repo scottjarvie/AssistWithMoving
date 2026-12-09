@@ -111,7 +111,7 @@ export default function ApiPage() {
                 key={label}
                 className="rounded-md border border-border bg-card p-3"
               >
-                <div className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
+                <div className="text-xs text-muted-foreground">
                   {label}
                 </div>
                 <code className="mt-2 block break-words font-mono text-sm">
@@ -156,9 +156,6 @@ function ApiVisual() {
     <div className="rounded-md border border-border bg-card p-4 shadow-xl shadow-black/25">
       <div className="flex items-center justify-between border-b border-border pb-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-            API flow
-          </p>
           <p className="mt-1 text-lg font-semibold">Assistant-safe order</p>
         </div>
         <Badge>

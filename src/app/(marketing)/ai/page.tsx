@@ -512,9 +512,6 @@ function AssistantVisual() {
     <div className="rounded-md border border-border bg-card p-4 shadow-xl shadow-black/25">
       <div className="flex items-center justify-between border-b border-border pb-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-            Human part
-          </p>
           <p className="mt-1 text-lg font-semibold">Connect an AI you choose</p>
         </div>
         <Badge>

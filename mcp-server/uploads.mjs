@@ -71,7 +71,7 @@ export async function uploadEvidenceFile(config, input) {
   const detectedMimeType = requestedMimeType?.startsWith("audio/") ? requestedMimeType : sniffMimeType(media.bytes);
   if (!detectedMimeType) {
     throw new Error(
-      "Could not verify the media type from its file signature. Use a supported JPEG, PNG, WebP, MP3, MP4/MOV, AAC, WAV, WebM, or Ogg file.",
+      "Could not verify the media type from its file signature. Use a supported JPEG, PNG, WebP, HEIC, HEIF, PDF, MP3, MP4/MOV, AAC, WAV, WebM, or Ogg file.",
     );
   }
   if (requestedMimeType && !mediaMimeTypesCompatible(requestedMimeType, detectedMimeType)) {
@@ -84,7 +84,7 @@ export async function uploadEvidenceFile(config, input) {
   const dimensions = imageDimensionsFromBuffer(media.bytes, mimeType);
   const width = input.width ?? dimensions?.width;
   const height = input.height ?? dimensions?.height;
-  if (mimeType.startsWith("image/") && (!width || !height)) {
+  if (mimeType.startsWith("image/") && !isHeif(mimeType) && (!width || !height)) {
     throw new Error(
       "Image uploads require width and height. Pass width and height if they cannot be read from the file."
     );
@@ -154,6 +154,7 @@ export async function uploadEvidenceFile(config, input) {
     uploadUrl: data.uploadUrl,
     contentType: data.headers?.["Content-Type"] ?? mimeType,
     bytes: media.bytes,
+    relay: data.relay,
   });
 
   const finalizeResponse = await finalizePhotoUpload(config, {
@@ -163,7 +164,7 @@ export async function uploadEvidenceFile(config, input) {
   const finalizedData = finalizeResponse.data ?? finalizeResponse;
   const derivativeStatus =
     finalizedData.derivativeStatus ??
-    (mimeType.startsWith("image/")
+    (isVisualEvidence(mimeType)
       ? data.derivativeUploads && data.derivativeUploads.length > 0
         ? "ready"
         : "pending"
@@ -354,10 +355,10 @@ async function loadLocalImageForDirectUpload(config, input) {
     input.mimeType ?? mimeTypeForFilename(fileName),
   );
   const detectedMimeType = sniffMimeType(bytes);
-  if (!detectedMimeType || !detectedMimeType.startsWith("image/")) {
-    throw new Error("filePath content is not a supported JPEG, PNG, or WebP image.");
+  if (!detectedMimeType || !isVisualEvidence(detectedMimeType)) {
+    throw new Error("filePath content is not a supported JPEG, PNG, WebP, HEIC, HEIF, or PDF file.");
   }
-  if (requestedMimeType && requestedMimeType !== detectedMimeType) {
+  if (requestedMimeType && !mediaMimeTypesCompatible(requestedMimeType, detectedMimeType)) {
     throw new Error(
       `Image MIME type mismatch: content is ${detectedMimeType}, not ${requestedMimeType}.`,
     );
@@ -401,7 +402,7 @@ function loadBase64ImageForDirectUpload(input) {
 }
 
 function finalizeImageForDirectUpload({ bytes, source, fileName, mimeType }) {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType ?? "")) {
+  if (!["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"].includes(mimeType ?? "")) {
     throw new Error(
       "upload_evidence_image accepts JPEG, PNG, or WebP files. Use upload_evidence_file for audio, video, or unsupported media."
     );
@@ -659,18 +660,50 @@ async function loadEvidenceMedia(config, input) {
   };
 }
 
-async function putEvidenceBytes({ uploadUrl, contentType, bytes }) {
-  const response = await fetch(uploadUrl, {
-    method: "PUT",
-    headers: {
-      "Content-Type": contentType,
-      "Content-Length": String(bytes.byteLength),
-    },
-    body: bytes,
-  });
-  if (!response.ok) {
-    throw new Error(`Storage upload failed with HTTP ${response.status}.`);
+async function putEvidenceBytes({ uploadUrl, contentType, bytes, relay }) {
+  const put = async (url, part) => {
+    const response = await fetch(url, {
+      method: "PUT", redirect: "error",
+      headers: { "Content-Type": contentType, "Content-Length": String(part.byteLength) },
+      body: part,
+    });
+    if (!response.ok) throw new Error(`Upload relay returned HTTP ${response.status}.`);
+    return response;
+  };
+  if (!relay) {
+    await put(uploadUrl, bytes);
+    return;
   }
+
+  const receipts = [];
+  let offset = 0;
+  for (const [index, chunk] of relay.chunks.entries()) {
+    if (chunk.index !== index || chunk.start !== offset || !Number.isSafeInteger(chunk.end) ||
+        chunk.end <= offset || chunk.end > bytes.byteLength || chunk.sizeBytes !== chunk.end - offset) {
+      throw new Error("The upload relay returned an invalid chunk plan.");
+    }
+    const url = new URL(uploadUrl);
+    url.searchParams.set("chunk", String(index));
+    const result = await put(url.href, bytes.subarray(offset, chunk.end));
+    const { receipt } = await result.json();
+    if (typeof receipt !== "string") throw new Error("The upload relay did not confirm a chunk.");
+    receipts.push(receipt);
+    offset = chunk.end;
+  }
+  if (offset !== bytes.byteLength) throw new Error("The upload relay did not cover the entire file.");
+  const response = await fetch(uploadUrl, {
+    method: "POST", redirect: "error", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ receipts }),
+  });
+  if (!response.ok) throw new Error(`Upload relay completion returned HTTP ${response.status}.`);
+}
+
+function isHeif(mimeType) {
+  return mimeType === "image/heic" || mimeType === "image/heif";
+}
+
+function isVisualEvidence(mimeType) {
+  return mimeType?.startsWith("image/") || mimeType === "application/pdf";
 }
 
 function normalizeMimeType(mimeType) {
@@ -686,6 +719,12 @@ function mimeTypeForFilename(filename) {
       return "image/png";
     case ".webp":
       return "image/webp";
+    case ".heic":
+      return "image/heic";
+    case ".heif":
+      return "image/heif";
+    case ".pdf":
+      return "application/pdf";
     case ".mp3":
       return "audio/mpeg";
     case ".m4a":
@@ -712,6 +751,7 @@ function mimeTypeForFilename(filename) {
 }
 
 function sniffMimeType(bytes) {
+  if (bytes.toString("ascii", 0, 5) === "%PDF-") return "application/pdf";
   if (bytes.length >= 12) {
     if (
       bytes[0] === 0x89 &&
@@ -732,6 +772,8 @@ function sniffMimeType(bytes) {
     }
     if (bytes.toString("ascii", 4, 8) === "ftyp") {
       const majorBrand = bytes.toString("ascii", 8, 12);
+      if (["heic", "heix", "hevc", "hevx"].includes(majorBrand)) return "image/heic";
+      if (["mif1", "msf1", "heif"].includes(majorBrand)) return "image/heif";
       return majorBrand === "qt  " ? "video/quicktime" : "video/mp4";
     }
   }
@@ -748,7 +790,7 @@ function sniffMimeType(bytes) {
 }
 
 function mediaMimeTypesCompatible(requestedMimeType, detectedMimeType) {
-  if (requestedMimeType === detectedMimeType) return true;
+  if (requestedMimeType === detectedMimeType || (isHeif(requestedMimeType) && isHeif(detectedMimeType))) return true;
   return (
     (requestedMimeType === "audio/mp4" && detectedMimeType === "video/mp4") ||
     (requestedMimeType === "video/mp4" && detectedMimeType === "audio/mp4") ||

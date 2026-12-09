@@ -406,7 +406,7 @@ function QueueDetailSheet({
         <div className="space-y-5 px-4 pb-6">
           {item.summary ? (
             <section>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              <p className="text-xs font-semibold text-muted-foreground">
                 Context
               </p>
               <p className="mt-2 leading-6">{item.summary}</p>
@@ -417,7 +417,7 @@ function QueueDetailSheet({
             <section
               className={cn("rounded-xl border p-4", presentation.panelClass)}
             >
-              <p className="text-xs font-semibold uppercase tracking-[0.16em]">
+              <p className="text-xs font-semibold">
                 Exact next step
               </p>
               <p className="mt-2 leading-6">
@@ -475,7 +475,7 @@ function QueueDetailSheet({
             <section
               className={cn("rounded-xl border p-4", presentation.panelClass)}
             >
-              <p className="text-xs font-semibold uppercase tracking-[0.16em]">
+              <p className="text-xs font-semibold">
                 Current step
               </p>
               <p className="mt-2 leading-6">
@@ -505,7 +505,7 @@ function QueueDetailSheet({
             <section
               className={cn("rounded-xl border p-4", presentation.panelClass)}
             >
-              <p className="text-xs font-semibold uppercase tracking-[0.16em]">
+              <p className="text-xs font-semibold">
                 Handoff status
               </p>
               <p className="mt-2 leading-6">
@@ -523,7 +523,7 @@ function QueueDetailSheet({
             <section
               className={cn("rounded-xl border p-4", presentation.panelClass)}
             >
-              <p className="text-xs font-semibold uppercase tracking-[0.16em]">
+              <p className="text-xs font-semibold">
                 Recorded result
               </p>
               <p className="mt-2 leading-6">
@@ -556,7 +556,7 @@ function QueueDetailSheet({
           {item.state !== "done" &&
           (item.resultSummary || item.resultRefs.length) ? (
             <section className="rounded-xl border border-primary/25 bg-primary/[0.045] p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              <p className="text-xs font-semibold text-primary">
                 Linked move work
               </p>
               <p className="mt-2 leading-6">
@@ -840,7 +840,7 @@ export function QueueDesk({
           <div>
             <div className="flex items-center gap-2 text-primary">
               <Route className="size-4" aria-hidden="true" />
-              <p className="text-xs font-semibold uppercase tracking-[0.18em]">
+              <p className="text-xs font-semibold">
                 Leave a route note
               </p>
             </div>
@@ -960,9 +960,6 @@ export function QueueDesk({
         <section aria-labelledby="queue-state-heading" className="min-w-0">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                Move handoffs
-              </p>
               <h2
                 id="queue-state-heading"
                 className="mt-1 text-lg font-semibold"

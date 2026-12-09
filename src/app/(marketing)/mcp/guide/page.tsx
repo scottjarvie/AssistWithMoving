@@ -449,9 +449,6 @@ function McpVisual() {
     <div className="rounded-md border border-border bg-card p-4 shadow-xl shadow-black/25">
       <div className="flex items-center justify-between border-b border-border pb-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-            MCP path
-          </p>
           <p className="mt-1 text-lg font-semibold">Your AI calls tools</p>
         </div>
         <Badge>

@@ -1,3 +1,6 @@
+import { matchesNewEvidenceSignature } from "./lib/mediaStorage";
+import { aiMediaUrl, assertAiMediaReply, relayInstructions } from "./lib/aiMediaCapability";
+import { RELAY_CHUNK_BYTES } from "./lib/media/upload-contract";
 import { ConvexError, v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -44,7 +47,7 @@ export const fileAdmission = internalQuery({
 });
 
 
-type Receipt = { operationId: string; ok: boolean; uploadSessionId?: Id<"photoUploadSessions">; uploadUrl?: string; expiresAt?: number; alreadyUploaded?: boolean; error?: unknown };
+type Receipt = { operationId: string; ok: boolean; uploadSessionId?: Id<"photoUploadSessions">; uploadUrl?: string; expiresAt?: number; alreadyUploaded?: boolean; relay?: ReturnType<typeof relayInstructions>; error?: unknown };
 export const begin = internalAction({
   args: { principal: mcpPrincipalValidator, moveId: v.id("moves"), files: v.array(file), single: v.boolean() },
   handler: async (ctx, args): Promise<{ receipts: Receipt[] }> => {
@@ -57,9 +60,11 @@ export const begin = internalAction({
         if (init.refusal) throw new ConvexError(init.refusal);
         const uploadSessionId = init.uploadSessionId as Id<"photoUploadSessions">;
         const session = await ctx.runQuery(internal.aiUploads.resolve, { uploadSessionId, principal: args.principal });
-        const url = new URL("/api/ai-upload", process.env.APP_URL ?? "https://movingmanifest.com");
+        const url = aiMediaUrl("/api/ai-upload");
         url.searchParams.set("session", uploadSessionId); url.searchParams.set("token", session.aiUpload!.token);
-        receipts.push({ operationId: input.operationId, ok: true, alreadyUploaded: session.aiUpload!.transferred, uploadSessionId, uploadUrl: url.href, expiresAt: Math.min(session.expiresAt, session.aiUpload!.expiresAt ?? session.expiresAt) });
+        const receipt = { operationId: input.operationId, ok: true, alreadyUploaded: session.aiUpload!.transferred, uploadSessionId, uploadUrl: url.href, expiresAt: Math.min(session.expiresAt, session.aiUpload!.expiresAt ?? session.expiresAt), ...(session.expectedSizeBytes > RELAY_CHUNK_BYTES ? { relay: relayInstructions(session.expectedSizeBytes) } : {}) };
+        assertAiMediaReply(receipt);
+        receipts.push(receipt);
       } catch (error) {
         receipts.push({ operationId: input.operationId, ok: false, error: refusalOf(error) ?? uploadErrorData(error) });
       }
@@ -79,11 +84,12 @@ export const resolve = internalQuery({
 });
 /** Consume the URL credential in the same transaction that grants one attempt. */
 export const claimPut = internalMutation({
-  args: { uploadSessionId: v.id("photoUploadSessions"), token: v.string(), principal: v.optional(mcpPrincipalValidator) },
+  args: { uploadSessionId: v.id("photoUploadSessions"), token: v.string(), principal: v.optional(mcpPrincipalValidator), singlePut: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<Doc<"photoUploadSessions">> => {
     const access = await requireAiUploadSession(ctx, args);
     const session = access?.session;
     if (!session?.aiUpload || session.completedPhotoId || session.aiUpload.transferred || (session.aiUpload.putState ?? "awaiting") !== "awaiting") return invalid("This PUT capability has already been consumed. Retry begin with the same operationId and content.");
+    if (args.singlePut && session.expectedSizeBytes > RELAY_CHUNK_BYTES) return invalid("Upload this file in chunks using the returned plan.");
     const binding = { ...session.aiUpload, putState: "in_progress" as const };
     await ctx.db.patch(session._id, { aiUpload: binding });
     return { ...session, aiUpload: binding };
@@ -125,7 +131,7 @@ export async function handlePut(ctx: ActionCtx, request: Request): Promise<Respo
   try {
     const url = new URL(request.url), token = url.searchParams.get("token") ?? "";
     const uploadSessionId = url.searchParams.get("session") as Id<"photoUploadSessions">;
-    const session = await ctx.runMutation(internal.aiUploads.claimPut, { uploadSessionId, token });
+    const session = await ctx.runMutation(internal.aiUploads.claimPut, { uploadSessionId, token, singlePut: true });
     claimed = session; attempt.uncertain = session.aiUpload!.putUncertain === true;
     const upload = session.aiUpload!;
     if (Number(request.headers.get("content-length")) !== session.expectedSizeBytes) invalid("Send the declared Content-Length.");
@@ -155,7 +161,8 @@ export async function handlePut(ctx: ActionCtx, request: Request): Promise<Respo
 async function transfer(ctx: ActionCtx, session: Doc<"photoUploadSessions">, bytes: Uint8Array<ArrayBuffer>, token: string, attempt: { uncertain: boolean }) {
     const upload = session.aiUpload!;
     const uploadSessionId = session._id;
-    const digest = await sha256Hex(bytes);
+    if (!matchesNewEvidenceSignature(bytes, session.expectedMimeType)) invalid("The original does not match its declared type.");
+  const digest = await sha256Hex(bytes);
     if (digest !== upload.sha256) throw new ConvexError({ code: "OPERATION_CONFLICT", message: "Bytes do not match the operation's SHA-256." });
     await ctx.runQuery(internal.aiUploads.preflight, { principal: upload.principal, moveId: session.moveId, single: true, files: [{ operationId: session.operationId!, sizeBytes: session.expectedSizeBytes, mimeType: session.expectedMimeType, sha256: upload.sha256, audioKind: session.audioKind }] });
     const init = await ctx.runAction(internal.photos.initUploadForActor, { householdId: session.householdId, moveId: session.moveId, apiActor: uploadActor(session), operationId: session.operationId!.slice(`${session.moveId}:${session.createdByUserId}:`.length), mimeType: session.expectedMimeType, sizeBytes: session.expectedSizeBytes, audioKind: session.audioKind });

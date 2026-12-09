@@ -6,7 +6,7 @@ import { friendlyUploadError } from "@/components/media-upload-provider";
 import { oldUploadRefusal, oldIsRetryableUploadError, oldFriendlyUploadError } from "../fixtures/audio/old-reader";
 import { invalidAudioFileError, audioVideoTrackError, voiceNoteTooLongError } from "../../convex/lib/media/audio";
 import { usageLimitError } from "../../convex/lib/usageLimits/core";
-vi.mock("@/lib/photo-upload", () => ({ fileSha256Hex: async () => "synthetic-hash", imageDimensions: async () => undefined, uploadFileWithProgress: async () => {} }));
+vi.mock("@/lib/photo-upload", async (load) => ({ ...await load<typeof import("@/lib/photo-upload")>(), fileSha256Hex: async () => "synthetic-hash", imageDimensions: async () => undefined, uploadFileWithProgress: async () => {} }));
 const refusals = [invalidAudioFileError(), audioVideoTrackError(), voiceNoteTooLongError(601)];
 describe("audio refusal reader", () => {
   it.each(refusals)("shows $code as text and stops automatic retries", async refusal => {

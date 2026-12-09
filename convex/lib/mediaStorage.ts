@@ -1,3 +1,4 @@
+import { sameImageFamily, sniffImageType } from "./media/upload-contract";
 import { AUDIO_TYPES, normalizeAudioMime } from "./media/audio";
 import { checkFileSize, formatBytes } from "./usageLimits/core";
 export const mediaKinds = ["image", "audio", "video"] as const;
@@ -10,6 +11,27 @@ export const allowedImageMimeTypes = [
   "image/webp",
 ] as const;
 
+// The existing evidence collections use the image lane for visual documents.
+export const allowedPhotoMimeTypes = [...allowedImageMimeTypes, "image/heic", "image/heif", "application/pdf"] as const;
+
+export function usesServerEvidenceDimensions(mimeType: string) {
+  return mimeType === "image/heic" || mimeType === "image/heif" || mimeType === "application/pdf";
+}
+
+export function sniffNewEvidenceType(bytes: Uint8Array) {
+  if (String.fromCharCode(...bytes.subarray(0, 5)) === "%PDF-") return "application/pdf";
+  const type = sniffImageType(bytes);
+  if (type === "image/heic" || type === "image/heif") return type;
+  return undefined;
+}
+
+export function matchesNewEvidenceSignature(bytes: Uint8Array, mimeType: string) {
+  if (!usesServerEvidenceDimensions(mimeType)) return true;
+  const detected = sniffNewEvidenceType(bytes);
+  if (mimeType === "application/pdf") return detected === mimeType;
+  return detected !== undefined && detected !== "application/pdf" && sameImageFamily(detected, mimeType as "image/heic" | "image/heif");
+}
+
 export const allowedAudioMimeTypes = AUDIO_TYPES;
 
 export const allowedVideoMimeTypes = [
@@ -19,7 +41,7 @@ export const allowedVideoMimeTypes = [
 ] as const;
 
 export const allowedMediaMimeTypes = [
-  ...allowedImageMimeTypes,
+  ...allowedPhotoMimeTypes,
   ...allowedAudioMimeTypes,
   ...allowedVideoMimeTypes,
 ] as const;
@@ -47,7 +69,7 @@ export function normalizeMimeType(mimeType: string) {
 
 export function mediaKindForMimeType(mimeType: string): MediaKind | null {
   const normalized = normalizeMimeType(mimeType);
-  if (isAllowedImageMimeType(normalized)) return "image";
+  if (allowedPhotoMimeTypes.some(type => type === normalized)) return "image";
   if (isAllowedAudioMimeType(normalized)) return "audio";
   if (isAllowedVideoMimeType(normalized)) return "video";
   return null;
@@ -61,7 +83,7 @@ export function assertOriginalUploadFileShape({
   const mediaKind = mediaKindForMimeType(normalizedMimeType);
   if (!mediaKind) {
     throw new Error(
-      "Unsupported media type. Use JPEG, PNG, WebP, MP3, M4A, AAC, WAV, WebM, OGG, MP4, or MOV.",
+      "Unsupported media type. Use JPEG, PNG, WebP, HEIC, HEIF, PDF, MP3, M4A, AAC, WAV, WebM, OGG, MP4, or MOV.",
     );
   }
 
@@ -113,14 +135,16 @@ export function assertDerivativeUploadsAllowed(
 
 export function assertImageDimensions({
   mediaKind,
+  mimeType,
   width,
   height,
 }: {
   mediaKind: MediaKind;
+  mimeType?: string;
   width?: number;
   height?: number;
 }) {
-  if (mediaKind !== "image") return;
+  if (mediaKind !== "image" || (width === undefined && height === undefined && mimeType && usesServerEvidenceDimensions(mimeType))) return;
   if (!isPositiveFiniteNumber(width) || !isPositiveFiniteNumber(height)) {
     throw new Error("Image uploads require positive width and height.");
   }
@@ -145,6 +169,12 @@ export function fileExtensionForMediaMimeType(mimeType: string) {
       return "png";
     case "image/webp":
       return "webp";
+    case "image/heic":
+      return "heic";
+    case "image/heif":
+      return "heif";
+    case "application/pdf":
+      return "pdf";
     case "audio/mpeg":
       return "mp3";
     case "audio/mp4":

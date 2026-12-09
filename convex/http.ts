@@ -1,3 +1,4 @@
+import { usesServerEvidenceDimensions } from "./lib/mediaStorage";
 import { audioResponse } from "./lib/audioResponse";
 import { legacyUploadResponse } from "./lib/legacyUploadResponse";
 import {
@@ -51,9 +52,30 @@ import { roomGrantClaim } from "./lib/mcpGrantAccess";
 type LegacyGrantDecisionRow = GrantDecisionInput & { grantId?: string };
 
 const http = httpRouter();
-http.route({ path: "/ai-upload", method: "PUT", handler: httpAction(async (ctx, request) => {
-  const { handlePut } = await import("./aiUploads");
-  return handlePut(ctx, request);
+for (const method of ["PUT", "POST"] as const) {
+  http.route({ path: "/ai-upload", method, handler: httpAction(async (ctx, request) => {
+    const { handleAiMediaRelay } = await import("./aiMediaRelay");
+    return handleAiMediaRelay(ctx, request);
+  }) });
+}
+http.route({ path: "/media/display", method: "GET", handler: httpAction(async (_ctx, request) => {
+  const headers = new Headers({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+  try {
+    const { readMediaCapability } = await import("./lib/aiMediaCapability");
+    const token = new URL(request.url).searchParams.get("token") ?? "";
+    const { source } = await readMediaCapability("display", token);
+    if (typeof source !== "string") return new Response(null, { status: 404, headers });
+    const response = await fetch(source, { redirect: "error", signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) return new Response(null, { status: 404, headers });
+    const type = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+    if (type !== "image/webp" && type !== "image/jpeg" && type !== "image/png" && type !== "image/avif") {
+      return new Response(null, { status: 415, headers });
+    }
+    headers.set("Content-Type", type);
+    return new Response(response.body, { headers });
+  } catch {
+    return new Response(null, { status: 404, headers });
+  }
 }) });
 http.route({ path: "/audio/playback", method: "GET", handler: httpAction(async (ctx, request) => {
   const token = new URL(request.url).searchParams.get("token");
@@ -156,6 +178,7 @@ const internalActions = anyApi as unknown as {
         method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
         path: string;
         query: Record<string, string>;
+        internalTransfer?: boolean;
         authorization?: string;
         idempotencyKey?: string;
         body?: unknown;
@@ -219,7 +242,7 @@ const directImageUploadHttpAction = httpAction(async (ctx, request) => {
   }
 
   const dimensions = imageDimensions(parsed.bytes, parsed.mimeType);
-  if (!dimensions) {
+  if (!dimensions && !usesServerEvidenceDimensions(parsed.mimeType)) {
     return Response.json(
       {
         error: {
@@ -236,6 +259,7 @@ const directImageUploadHttpAction = httpAction(async (ctx, request) => {
   const initResponse = await ctx.runAction(internalActions.restApiActions.handle, {
     method: "POST",
     path: "uploads/init",
+    internalTransfer: true,
     query: {},
     authorization,
     body: {
@@ -299,8 +323,8 @@ const directImageUploadHttpAction = httpAction(async (ctx, request) => {
         uploadSessionId,
         mimeType: parsed.mimeType,
         fileName: parsed.fileName,
-        width: dimensions.width,
-        height: dimensions.height,
+        width: dimensions?.width,
+        height: dimensions?.height,
         originalHash,
         source: parsed.body.source ?? "api",
       },

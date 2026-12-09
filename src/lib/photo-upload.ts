@@ -1,10 +1,21 @@
 import { checkFileSize, formatBytes } from "../../convex/lib/usageLimits/core";
-import { siteDefaults } from "../../convex/lib/mediaStorage";
-export const allowedPhotoMimeTypes = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-] as const;
+import {
+  allowedPhotoMimeTypes,
+  imageDimensions as dimensionsFromBytes,
+  siteDefaults,
+  usesServerEvidenceDimensions,
+} from "../../convex/lib/mediaStorage";
+export { allowedPhotoMimeTypes };
+
+export function photoFileMimeType(file: Pick<File, "type"> & { name?: string }) {
+  if (file.type && file.type !== "application/octet-stream") return file.type.toLowerCase();
+  switch (file.name?.split(".").pop()?.toLowerCase()) {
+    case "heic": return "image/heic";
+    case "heif": return "image/heif";
+    case "pdf": return "application/pdf";
+    default: return file.type;
+  }
+}
 
 export const allowedAudioMimeTypes = [
   "audio/mpeg",
@@ -54,15 +65,15 @@ export type PhotoDerivativeUpload = {
   height: number;
 };
 
-export function validatePhotoUploadFile(file: Pick<File, "type" | "size">, cap = maxPhotoUploadBytes) {
+export function validatePhotoUploadFile(file: Pick<File, "type" | "size"> & { name?: string }, cap = maxPhotoUploadBytes) {
   if (
     !allowedPhotoMimeTypes.includes(
-      file.type as (typeof allowedPhotoMimeTypes)[number]
+      photoFileMimeType(file) as (typeof allowedPhotoMimeTypes)[number]
     )
   ) {
     return {
       ok: false,
-      message: "Use a JPEG, PNG, or WebP image.",
+      message: "Use a JPEG, PNG, WebP, HEIC, HEIF, or PDF file.",
     } satisfies PhotoUploadValidation;
   }
 
@@ -76,13 +87,13 @@ export function validatePhotoUploadFile(file: Pick<File, "type" | "size">, cap =
   return { ok: true } satisfies PhotoUploadValidation;
 }
 
-export function validateMediaUploadFile(file: Pick<File, "type" | "size">, cap?: number) {
-  const mediaKind = mediaKindForMimeType(file.type);
+export function validateMediaUploadFile(file: Pick<File, "type" | "size"> & { name?: string }, cap?: number) {
+  const mediaKind = mediaKindForMimeType(photoFileMimeType(file));
   if (!mediaKind) {
     return {
       ok: false,
       message:
-        "Use JPEG, PNG, WebP, MP3, M4A, AAC, WAV, WebM, OGG, MP4, or MOV.",
+        "Use JPEG, PNG, WebP, HEIC, HEIF, PDF, MP3, M4A, AAC, WAV, WebM, OGG, MP4, or MOV.",
     } satisfies PhotoUploadValidation;
   }
 
@@ -146,20 +157,19 @@ export async function fileSha256Hex(file: File) {
     .join("");
 }
 
-export function imageDimensions(file: File) {
-  return new Promise<{ width: number; height: number }>((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve({ width: image.naturalWidth, height: image.naturalHeight });
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Could not read image dimensions."));
-    };
-    image.src = url;
-  });
+export async function imageDimensions(file: File) {
+  const type = photoFileMimeType(file);
+  if (usesServerEvidenceDimensions(type)) return undefined;
+  // Read just the container headers. JPEG can place its size after EXIF or ICC
+  // segments, so grow the read only when the initial header is insufficient.
+  let length = Math.min(file.size, 64 * 1024);
+  while (length > 0) {
+    const dimensions = dimensionsFromBytes(new Uint8Array(await file.slice(0, length).arrayBuffer()), type);
+    if (dimensions?.width && dimensions.height) return dimensions;
+    if (type !== "image/jpeg" || length === file.size) break;
+    length = Math.min(length * 2, file.size);
+  }
+  throw new Error("Could not read image dimensions.");
 }
 
 export function fitWithin({

@@ -174,7 +174,7 @@ If the same key and same request are replayed, the stored response is returned.
 If the same key is reused with different request content, the API returns `409`.
 
 Most idempotency entries live for 24 hours. Upload-init idempotency uses the
-shorter upload session TTL so expired presigned URLs are not replayed.
+shorter upload session TTL for first-party upload links.
 
 ## Rate Limits
 
@@ -1309,9 +1309,7 @@ User request: "The kitchen's south wall, W12, needs the door moved."
 
 ## Evidence Media
 
-Evidence media upload is a presigned storage flow. The current product UI is
-still photo-first, but the storage contract accepts image, audio, and video
-originals. Image derivatives remain image-only.
+Evidence media accepts image, PDF, audio, and video originals. Connected clients get first-party upload and display links.
 
 For API-key MCP agents, prefer the plain `upload_image` or `upload_photo` alias, or
 `upload_evidence_image` when the client already knows that name, for normal
@@ -1327,7 +1325,7 @@ image bytes directly to `POST /photos/upload`; it does not require the agent to
 base64-wrap the photo, calculate dimensions, or create display files. Use
 `upload_images`, `upload_photos`, or `upload_evidence_images` when the user gives several
 ordinary photos from the same room or context. Use `upload_evidence_file` for
-audio/video or when a client wants the explicit presigned upload flow.
+audio/video or when a client wants the explicit upload relay.
 
 Quick rule for agents: one user photo should normally mean one
 `upload_image`/`upload_photo`/`upload_evidence_image` call in MCP or one
@@ -1428,16 +1426,14 @@ curl -X POST https://movingmanifest.com/api/v1/photos/upload \
   }'
 ```
 
-`POST /images/upload` and `POST /photos/upload` accept JPEG, PNG, or WebP images as raw image bytes,
+`POST /images/upload` and `POST /photos/upload` accept JPEG, PNG, WebP, HEIC, HEIF, or PDF as raw bytes,
 multipart form data, or JSON with exactly one of `sourceUrl`, `dataUrl`, or
-`fileBase64`. It is intentionally image-only and server-preps `thumb`, `card`,
-`detail`, and `full` WebP derivatives after storing the original. Direct upload
+`fileBase64`. The server prepares `thumb`, `card`, `detail`, and `full` WebP renditions after storing the original. For PDFs it uses the first page for the cover and stores extracted text privately. Direct upload
 responses include a `derivativeVariants` array describing those prepared web
 sizes without storage URLs or object keys. Remote URLs must use public HTTPS
 without embedded credentials. Assist With Moving validates every DNS result and
 redirect hop, pins the accepted address for the connection, applies a timeout,
-and enforces the effective image cap from both headers and streamed bytes, within the direct transport ceiling defined in `shared/media-limits.mjs`. Claimed image
-types must also match JPEG, PNG, or WebP file signatures. API-key REST/MCP
+and enforces the effective image cap from both headers and streamed bytes, within the direct transport ceiling defined in `shared/media-limits.mjs`. Declared types must match the original file signature. API-key REST/MCP
 clients may pass a public `sourceUrl`, `dataUrl`, or `fileBase64`; the
 maintainer-only stdio server can also read an approved local `filePath`. The
 canonical OAuth catalog reads existing evidence with `get_evidence_media` but
@@ -1445,7 +1441,7 @@ also supports private uploads with begin_media_upload, begin_media_upload_batch,
 Set `generateAiSuggestions` when the same upload
 should also place
 the photo into AI review; that queueing step requires `inventory/write` in
-addition to `photos/write`. Use the presigned flow below for larger/custom
+addition to `photos/write`. Use the relay below for larger/custom
 upload clients, audio/video evidence, progress bars, or client-created
 derivatives.
 
@@ -1454,11 +1450,11 @@ and clients that already create web-ready image derivatives. API/MCP clients can
 omit image derivatives; Assist With Moving creates the web-ready variants during
 finalization after the original is in storage. REST clients do this:
 
-1. Start an upload session and receive a presigned Backblaze URL.
-2. PUT the file to the returned `uploadUrl`.
-3. Finalize the evidence metadata.
+1. Start an upload session and receive a short-lived first-party `uploadUrl`. Each requested derivative has its own URL.
+2. If there is no `relay` plan, PUT the exact original bytes with `Content-Length`. For a chunked file, PUT each range to the same URL with `chunk=<index>` appended to the query. The plan's `end` offset is exclusive. Retain the `receipt` from each response, then POST `{"receipts":[...]}` in order to the original URL. Each request carries up to 4 MiB. The same protocol applies to chunked derivative URLs.
+3. Finalize the evidence metadata. If the begin response shows `alreadyUploaded`, go straight to finalize.
 
-Start upload:
+Start upload with `POST /uploads/init` or `POST /moves/{moveId}/photos/upload-init`. An optional lowercase hex `sha256` binds the original to its exact bytes. Fetch a ready rendition through `GET /moves/{moveId}/photos/{photoId}/display-url`. The returned display URL serves bytes from the product origin and expires within one minute.
 
 ```bash
 curl -X POST https://movingmanifest.com/api/v1/uploads/init \
@@ -1482,8 +1478,8 @@ curl -X POST https://movingmanifest.com/api/v1/uploads/init \
   }'
 ```
 
-For audio/video originals, omit `derivatives`. Supported originals are JPEG,
-PNG, WebP, MP3, M4A, AAC, WAV, WebM audio, OGG audio, MP4, MOV, and WebM video.
+Omit `derivatives` for HEIC, HEIF, PDF, audio, and video. Supported originals include JPEG,
+PNG, WebP, HEIC, HEIF, PDF, MP3, M4A, AAC, WAV, WebM audio, OGG audio, MP4, MOV, and WebM video.
 File caps come from the owner’s effective settings, with defaults in `shared/media-limits.mjs`. The independent transport ceilings also live there; `/me` reports the effective policy.
 
 Finalize:
@@ -1625,8 +1621,8 @@ long photo form.
 
 Use `upload_evidence_file` for non-image media or when the agent has a local
 file and should keep the storage PUT in the local process. Use
-`start_photo_upload`, a direct PUT to the returned presigned URL, and
-`finalize_photo_upload` only when the client needs to manage the presigned flow
+`start_photo_upload`, the returned upload relay, and
+`finalize_photo_upload` only when the client needs to manage the relay
 itself, upload audio/video, show upload progress, or supply client-created image
 derivatives. Use `attach_photo` afterward only when evidence metadata needs to
 be changed or linked differently.
@@ -2144,8 +2140,8 @@ With text, this API-key tool sends `q` to `GET /moves/:moveId/items`. Small move
 | `upload_evidence_image` | Easiest API-key MCP single-image upload: pass public HTTPS `sourceUrl`, `dataUrl`, or `fileBase64`; maintainer-only local stdio can also read a `filePath` inside an explicitly configured real-path root. Assist With Moving stores the original, finalizes metadata, creates derivatives server-side, and returns the `photoId` plus `agentReview`. |
 | `upload_evidence_images` | Batch MCP image helper: pass shared defaults plus one image entry per user photo; each image still uses the one-call upload path and returns per-image status plus `agentReview`. |
 | `upload_evidence_file` | Maintainer-only local stdio media upload: pass a `filePath` inside an explicitly configured real-path root or a bounded public HTTPS `sourceUrl`; hosted transports reject filesystem paths. The tool starts the upload session, PUTs the original, finalizes metadata, triggers server-side image derivatives, and returns the `photoId`. |
-| `start_photo_upload` | Start an evidence media upload session and return presigned original/optional derivative upload information. |
-| `finalize_photo_upload` | Finalize a completed presigned upload and create the evidence record after server-side object verification. |
+| `start_photo_upload` | Start an evidence media upload session and return first-party original and optional derivative upload links. |
+| `finalize_photo_upload` | Finalize a completed upload and create the evidence record after server-side object verification. |
 | `attach_photo` | Attach/update photo evidence metadata after upload finalization, with `dryRun` support. |
 | `list_transport_resources` | List resources and zones for load planning. |
 | `list_move_people` | List move people/contact records, with optional archived records. |

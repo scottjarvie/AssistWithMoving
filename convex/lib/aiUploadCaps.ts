@@ -1,7 +1,7 @@
 import { ConvexError } from "convex/values";
 import { DEFAULT_LIMITS, effectiveFileCap as coreFileCap } from "./usageLimits/core";
-import { siteDefaults } from "../../shared/media-limits.mjs";
-/** Reuse the canonical MCP request ceiling for the small first-party relay. */
+import { siteDefaults, transportLimits } from "../../shared/media-limits.mjs";
+/** JSON-RPC request ceiling, including any inline base64. */
 export const canonicalRequestBytes = 512 * 1024;
 export const uploadFilesPerCall = DEFAULT_LIMITS.mcpBatchMaxItems;
 export const singleFileCount = 1;
@@ -13,7 +13,8 @@ export function normalizeUploadBound(value: unknown, ceiling: number, fallback =
   return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 1 && value <= ceiling ? value : fallback;
 }
 export function relayCap(kind: string, site: Parameters<typeof coreFileCap>[2], override: Parameters<typeof coreFileCap>[3]) {
-  return Math.min(effectiveFileCap(kind, siteDefaults, site, override) ?? canonicalRequestBytes, canonicalRequestBytes);
+  const ceiling = kind === "voicenote" ? transportLimits.audio : transportLimits[kind as keyof typeof transportLimits] ?? transportLimits.image;
+  return Math.min(effectiveFileCap(kind, siteDefaults, site, override) ?? ceiling, ceiling);
 }
 
 export const unavailableStatus = 503;
@@ -21,7 +22,7 @@ export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), b => b.toString(16).padStart(2, "0")).join("");
 }
 export function decodeInline(base64: string, size: number): Uint8Array<ArrayBuffer> {
-  if (base64.length !== Math.ceil(size / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64)) throw new ConvexError({ code: "INVALID_UPLOAD", message: "Supply canonical base64 for the declared size." });
+  if (base64.length > canonicalRequestBytes || base64.length !== Math.ceil(size / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64)) throw new ConvexError({ code: "INVALID_UPLOAD", message: "Supply canonical base64 for the declared size." });
   const bytes = new Uint8Array(size);
   const block = 4096;
   let offset = 0;

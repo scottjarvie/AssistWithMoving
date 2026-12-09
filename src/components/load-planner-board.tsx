@@ -1319,10 +1319,10 @@ function MovableUnitsPanel({
           ) : usesDesktopUnitTable ? (
             <div className="overflow-x-auto rounded-md border border-border">
               <table
-                className="w-full min-w-[980px] text-left text-sm"
+                className="w-full text-left text-sm [overflow-wrap:anywhere]"
                 aria-label="Movable units"
               >
-                <thead className="bg-muted/35 text-xs uppercase text-muted-foreground">
+                <thead className="bg-muted/35 text-xs text-muted-foreground">
                   <tr>
                     <th className="w-14 px-3 py-2 font-medium">Use</th>
                     <th className="px-3 py-2 font-medium">Unit</th>
@@ -1361,6 +1361,8 @@ function MovableUnitsPanel({
               resourcesWithZones={resourcesWithZones}
               savingMeasurementUnitIds={savingMeasurementUnitIds}
               savingUnitIds={savingUnitIds}
+              selectedUnitIds={selectedUnitIds}
+              onToggleSelected={toggleUnitSelection}
               units={displayedUnits}
               onAssignUnit={onAssignUnit}
               onUpdateMeasurements={onUpdateMeasurements}
@@ -1451,6 +1453,8 @@ function MovableUnitMobileList({
   resourcesWithZones,
   savingMeasurementUnitIds,
   savingUnitIds,
+  selectedUnitIds,
+  onToggleSelected,
   units,
   onAssignUnit,
   onUpdateMeasurements,
@@ -1464,6 +1468,8 @@ function MovableUnitMobileList({
   >;
   savingMeasurementUnitIds: string[];
   savingUnitIds: string[];
+  selectedUnitIds: readonly string[];
+  onToggleSelected: (id: string) => void;
   units: readonly MovableUnit[];
   onAssignUnit: (input: {
     unit: MovableUnit;
@@ -1475,7 +1481,7 @@ function MovableUnitMobileList({
 }) {
   return (
     <div
-      className="grid gap-2 md:hidden"
+      className="grid min-w-0 gap-2"
       aria-label="Movable units mobile cards"
     >
       {units.map((unit) => (
@@ -1487,6 +1493,8 @@ function MovableUnitMobileList({
           savingMeasurements={savingMeasurementUnitIds.includes(unit.id)}
           savingAssignment={savingUnitIds.includes(unit.id)}
           unit={unit}
+          selected={selectedUnitIds.includes(unit.id)}
+          onToggleSelected={() => onToggleSelected(unit.id)}
           onAssignUnit={onAssignUnit}
           onUpdateMeasurements={onUpdateMeasurements}
         />
@@ -1501,6 +1509,8 @@ function MovableUnitMobileCard({
   resourcesWithZones,
   savingAssignment,
   savingMeasurements,
+  selected,
+  onToggleSelected,
   unit,
   onAssignUnit,
   onUpdateMeasurements,
@@ -1514,6 +1524,8 @@ function MovableUnitMobileCard({
   >;
   savingAssignment: boolean;
   savingMeasurements: boolean;
+  selected: boolean;
+  onToggleSelected: () => void;
   unit: MovableUnit;
   onAssignUnit: (input: {
     unit: MovableUnit;
@@ -1535,7 +1547,7 @@ function MovableUnitMobileCard({
       : null;
 
   return (
-    <div className="rounded-md border border-border bg-background/75 p-3">
+    <article className="min-w-0 rounded-md border border-border bg-background/75 p-3 [overflow-wrap:anywhere]">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -1544,11 +1556,16 @@ function MovableUnitMobileCard({
             </Badge>
             <Badge variant="outline">{unit.status}</Badge>
           </div>
-          <p className="mt-1 truncate text-sm font-medium">{unit.name}</p>
+          <h3 className="mt-1 text-sm font-semibold">{unit.name}</h3>
           <p className="mt-1 text-xs text-muted-foreground">
             {unit.roomLabel} to {unit.destinationLabel}
           </p>
         </div>
+        <label className="flex min-h-11 shrink-0 items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-primary" checked={selected}
+            aria-label={`Select ${unit.name}`} onChange={onToggleSelected} />
+          Use
+        </label>
         {openBoxHref ? (
           <Button asChild size="sm" variant="outline">
             <Link
@@ -1587,56 +1604,41 @@ function MovableUnitMobileCard({
           <Badge variant="secondary">ready to plan</Badge>
         )}
       </div>
-      {unit.missingFields.length ? (
-        <div
-          className="mt-3 rounded-md border border-border bg-muted/15 p-3"
-          aria-label={`Mobile measurement controls for ${unit.name}`}
-        >
-          <p className="text-sm font-medium">Update measurements</p>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Save rough values here while you are standing next to this movable
-            unit.
-          </p>
-          <div className="mt-3 grid gap-3">
-            {unit.missingFields.includes("weight") ? (
-              <MovableUnitWeightEstimateControl
-                key={`${unit.id}:mobile-weight:${unit.editableWeightLb ?? ""}`}
-                ariaPrefix="Mobile "
-                unit={unit}
-                saving={savingMeasurements}
-                onUpdateMeasurements={onUpdateMeasurements}
-              />
-            ) : null}
-            {unit.missingFields.includes("dimensions") ? (
-              <MovableUnitDimensionEstimateControl
-                key={`${unit.id}:mobile-dimensions:${unit.dimensionsIn?.lengthIn ?? ""}:${unit.dimensionsIn?.widthIn ?? ""}:${unit.dimensionsIn?.heightIn ?? ""}`}
-                ariaPrefix="Mobile "
-                unit={unit}
-                saving={savingMeasurements}
-                onUpdateMeasurements={onUpdateMeasurements}
-              />
-            ) : null}
-            {unit.missingFields.includes("volume") ? (
-              <MovableUnitVolumeEstimateControl
-                key={`${unit.id}:mobile-volume:${unit.editableVolumeCuFt ?? ""}`}
-                ariaPrefix="Mobile "
-                unit={unit}
-                saving={savingMeasurements}
-                onUpdateMeasurements={onUpdateMeasurements}
-              />
-            ) : null}
-          </div>
+      <details
+        open={unit.missingFields.length > 0}
+        className="mt-3 rounded-md border border-border bg-muted/15 p-3"
+        aria-label={`Mobile measurement controls for ${unit.name}`}
+      >
+        <summary className="cursor-pointer text-sm font-medium">Update measurements</summary>
+        <div className="mt-3 grid gap-3">
+          <MovableUnitWeightEstimateControl
+            key={`${unit.id}:mobile-weight:${unit.editableWeightLb ?? ""}`}
+            ariaPrefix="Mobile "
+            unit={unit}
+            saving={savingMeasurements}
+            onUpdateMeasurements={onUpdateMeasurements}
+          />
+          <MovableUnitDimensionEstimateControl
+            key={`${unit.id}:mobile-dimensions:${unit.dimensionsIn?.lengthIn ?? ""}:${unit.dimensionsIn?.widthIn ?? ""}:${unit.dimensionsIn?.heightIn ?? ""}`}
+            ariaPrefix="Mobile "
+            unit={unit}
+            saving={savingMeasurements}
+            onUpdateMeasurements={onUpdateMeasurements}
+          />
+          <MovableUnitVolumeEstimateControl
+            key={`${unit.id}:mobile-volume:${unit.editableVolumeCuFt ?? ""}`}
+            ariaPrefix="Mobile "
+            unit={unit}
+            saving={savingMeasurements}
+            onUpdateMeasurements={onUpdateMeasurements}
+          />
         </div>
-      ) : null}
+      </details>
       <div
         className="mt-3 rounded-md border border-border bg-muted/15 p-3"
         aria-label={`Mobile load assignment controls for ${unit.name}`}
       >
         <p className="text-sm font-medium">Update load assignment</p>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">
-          Choose where this unit should ride without opening the wide planning
-          table.
-        </p>
         <MovableUnitAssignmentControls
           key={`${unit.id}:mobile-assignment:${unit.assignedResourceId ?? ""}:${unit.assignedZoneId ?? ""}`}
           ariaPrefix="Mobile "
@@ -1646,7 +1648,7 @@ function MovableUnitMobileCard({
           onAssignUnit={onAssignUnit}
         />
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -2315,9 +2317,9 @@ function RoughMovableUnitIntake({
             />
           </div>
 
-          <div className="overflow-x-auto rounded-md border border-border">
-            <table className="w-full min-w-[900px] text-left text-sm">
-              <thead className="bg-muted/35 text-xs uppercase text-muted-foreground">
+          <div className="@container min-w-0">
+            <table aria-label="Movable units ready to import" role="table" className="block w-full text-left text-sm @min-[58rem]:table @min-[58rem]:rounded-md @min-[58rem]:border">
+              <thead role="rowgroup" className="hidden bg-muted/35 text-xs text-muted-foreground @min-[58rem]:table-header-group">
                 <tr>
                   <th className="w-14 px-3 py-2 font-medium">Use</th>
                   <th className="w-32 px-3 py-2 font-medium">Type</th>
@@ -2330,7 +2332,7 @@ function RoughMovableUnitIntake({
                   <th className="px-3 py-2 font-medium">Source</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup" className="grid gap-3 @min-[58rem]:table-row-group">
                 {rows.map((row) => {
                   const existingBox =
                     row.kind === "box"
@@ -2390,8 +2392,9 @@ function RoughMovableUnitRowEditor({
   onChange: (patch: Partial<RoughMovableUnitRow>) => void;
 }) {
   return (
-    <tr className="border-t border-border align-top">
-      <td className="px-3 py-3">
+    <tr role="row" className="grid min-w-0 gap-2 rounded-md border border-border p-3 align-top [overflow-wrap:anywhere] @min-[58rem]:table-row @min-[58rem]:p-0">
+      <td role="cell" className="block min-w-0 @min-[58rem]:table-cell @min-[58rem]:px-3 @min-[58rem]:py-3">
+        <span className="mb-1 block text-xs font-medium text-muted-foreground @min-[58rem]:hidden">Use</span>
         <input
           type="checkbox"
           className="size-3.5 accent-primary"
@@ -2400,7 +2403,8 @@ function RoughMovableUnitRowEditor({
           onChange={(event) => onChange({ selected: event.target.checked })}
         />
       </td>
-      <td className="px-3 py-3">
+      <td role="cell" className="block min-w-0 @min-[58rem]:table-cell @min-[58rem]:px-3 @min-[58rem]:py-3">
+        <span className="mb-1 block text-xs font-medium text-muted-foreground @min-[58rem]:hidden">Type</span>
         <select
           className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
           value={row.kind}
@@ -2415,7 +2419,8 @@ function RoughMovableUnitRowEditor({
           <option value="looseItem">Loose item</option>
         </select>
       </td>
-      <td className="space-y-2 px-3 py-3">
+      <td role="cell" className="block min-w-0 @min-[58rem]:table-cell space-y-2 @min-[58rem]:px-3 @min-[58rem]:py-3">
+        <span className="mb-1 block text-xs font-medium text-muted-foreground @min-[58rem]:hidden">Name / code</span>
         <Input
           value={row.name}
           aria-label={`Name for ${row.name}`}
@@ -2476,14 +2481,16 @@ function RoughMovableUnitRowEditor({
           </div>
         )}
       </td>
-      <td className="px-3 py-3">
+      <td role="cell" className="block min-w-0 @min-[58rem]:table-cell @min-[58rem]:px-3 @min-[58rem]:py-3">
+        <span className="mb-1 block text-xs font-medium text-muted-foreground @min-[58rem]:hidden">Room</span>
         <Input
           value={row.room}
           aria-label={`Room for ${row.name}`}
           onChange={(event) => onChange({ room: event.target.value })}
         />
       </td>
-      <td className="space-y-2 px-3 py-3">
+      <td role="cell" className="block min-w-0 @min-[58rem]:table-cell space-y-2 @min-[58rem]:px-3 @min-[58rem]:py-3">
+        <span className="mb-1 block text-xs font-medium text-muted-foreground @min-[58rem]:hidden">Weight / size / volume</span>
         <Input
           value={row.estimatedWeightLb}
           inputMode="decimal"
@@ -2526,7 +2533,8 @@ function RoughMovableUnitRowEditor({
           }
         />
       </td>
-      <td className="px-3 py-3">
+      <td role="cell" className="block min-w-0 @min-[58rem]:table-cell @min-[58rem]:px-3 @min-[58rem]:py-3">
+        <span className="mb-1 block text-xs font-medium text-muted-foreground @min-[58rem]:hidden">Handling</span>
         <div className="space-y-2">
           {row.kind === "looseItem" ? (
             <label className="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
@@ -2560,7 +2568,8 @@ function RoughMovableUnitRowEditor({
           </p>
         </div>
       </td>
-      <td className="px-3 py-3">
+      <td role="cell" className="block min-w-0 @min-[58rem]:table-cell @min-[58rem]:px-3 @min-[58rem]:py-3">
+        <span className="mb-1 block text-xs font-medium text-muted-foreground @min-[58rem]:hidden">Source</span>
         <p className="line-clamp-3 break-words text-xs leading-5 text-muted-foreground">
           {row.sourceLine}
         </p>
@@ -3187,7 +3196,7 @@ function MovableUnitWeightEstimateControl({
   const estimatedWeightLb = positiveNumber(weight);
 
   return (
-    <div className="mt-2 grid min-w-32 gap-1.5">
+    <div className="mt-2 grid min-w-0 gap-1.5">
       <Input
         value={weight}
         inputMode="decimal"
@@ -3238,7 +3247,7 @@ function MovableUnitDimensionEstimateControl({
   });
 
   return (
-    <div className="mt-2 min-w-44 space-y-1.5">
+    <div className="mt-2 min-w-0 space-y-1.5">
       <div className="grid grid-cols-3 gap-1.5">
         <Input
           value={lengthIn}
@@ -3302,7 +3311,7 @@ function MovableUnitVolumeEstimateControl({
   const estimatedVolumeCuFt = positiveNumber(volume);
 
   return (
-    <div className="mt-2 grid min-w-32 gap-1.5">
+    <div className="mt-2 grid min-w-0 gap-1.5">
       <Input
         value={volume}
         inputMode="decimal"
@@ -3375,7 +3384,7 @@ function MovableUnitAssignmentControls({
   }
 
   return (
-    <div className="mt-2 grid min-w-56 gap-1.5">
+    <div className="mt-2 grid min-w-0 gap-1.5">
       <div className="grid gap-1.5 sm:grid-cols-2">
         <select
           className="h-8 rounded-md border border-input bg-background px-2 text-xs"

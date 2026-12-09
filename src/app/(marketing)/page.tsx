@@ -45,9 +45,6 @@ export default function MarketingPage() {
                 <a href="#connect">How to connect</a>
               </Button>
             </div>
-            <p className="moving-status">
-              Active development · Start with your home move.
-            </p>
           </div>
           <div>
             <MovingDrawing />

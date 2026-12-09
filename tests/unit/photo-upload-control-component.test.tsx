@@ -9,6 +9,7 @@ const apiMock = vi.hoisted(() => ({
     cancelUploadSession: "photos.cancelUploadSession",
     finalizeUpload: "photos.finalizeUpload",
     initUpload: "photos.initUpload",
+    uploadImageCap: "photos.uploadImageCap",
   },
 }));
 
@@ -53,6 +54,7 @@ vi.mock("../../convex/_generated/api", () => ({
 }));
 
 vi.mock("convex/react", () => ({
+  useQuery: () => 25 * 1024 * 1024,
   useAction: (action: string) => {
     if (action === apiMock.photos.initUpload) {
       return photoUploadData.initUpload;
@@ -70,7 +72,8 @@ vi.mock("convex/react", () => ({
   },
 }));
 
-vi.mock("@/lib/photo-upload", () => ({
+vi.mock("@/lib/photo-upload", async (load) => ({
+  ...await load<typeof import("@/lib/photo-upload")>(),
   fileSha256Hex: photoUploadData.fileSha256Hex,
   imageDimensions: photoUploadData.imageDimensions,
   uploadFileWithProgress: photoUploadData.uploadFileWithProgress,
@@ -102,7 +105,7 @@ describe("PhotoUploadControl", () => {
 
     expect(screen.getByText("Drop photos here or choose files.")).toBeInTheDocument();
     expect(
-      screen.getByText("JPEG, PNG, or WebP originals. Web versions are prepared by the server after upload."),
+      screen.getByText("JPEG, PNG, WebP, HEIC, HEIF, and PDF. Web versions are prepared after upload."),
     ).toBeInTheDocument();
 
     await user.upload(screen.getByLabelText("Room photos"), [
