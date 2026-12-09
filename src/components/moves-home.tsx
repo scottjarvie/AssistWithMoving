@@ -195,9 +195,6 @@ export function MovesHome() {
     <div className="space-y-6 p-4 sm:p-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-            Workspace
-          </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
             Your moves
           </h1>
@@ -583,9 +580,6 @@ function FirstMoveSetupCard() {
             <Home className="size-5" aria-hidden="true" />
           </span>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-              Private first step
-            </p>
             <CardTitle className="mt-1 text-xl">Start your move</CardTitle>
             <CardDescription className="mt-2 max-w-2xl leading-6">
               Give the move a name and add any route details you already know.

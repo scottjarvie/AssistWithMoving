@@ -20,6 +20,8 @@ export const requiredCorsOrigins = [
   "http://localhost:3827",
   "https://movingmanifest.com",
   "https://www.movingmanifest.com",
+  "https://assistwithmoving.com",
+  "https://www.assistwithmoving.com",
   "https://*.vercel.app",
 ];
 export const requiredCorsMethods = ["PUT", "GET", "HEAD"];

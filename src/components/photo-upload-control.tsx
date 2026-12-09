@@ -1,16 +1,18 @@
 "use client";
 import { uploadRefusal } from "@/lib/upload-refusal";
 
-import { type ChangeEvent, useRef, useState } from "react";
-import { useAction, useMutation } from "convex/react";
-import { Camera, FileImage, RotateCcw, Upload, X } from "lucide-react";
+import { type ChangeEvent, useCallback, useRef, useState } from "react";
+import { useAction, useMutation, useQuery } from "convex/react";
+import { Camera, FileImage, FileText, RotateCcw, Upload, X } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  allowedPhotoMimeTypes,
   fileSha256Hex,
+  photoFileMimeType,
   imageDimensions,
   uploadFileWithProgress,
   validatePhotoUploadFile,
@@ -26,8 +28,8 @@ type PhotoUploadTarget = {
 
 type UploadedPhoto = {
   photoId: Id<"itemPhotos">;
-  width: number;
-  height: number;
+  width?: number;
+  height?: number;
   derivativeStatus?: "pending" | "ready" | "failed";
 };
 
@@ -64,6 +66,7 @@ export function PhotoUploadControl({
   const initUpload = useAction(api.photos.initUpload);
   const finalizeUpload = useAction(api.photos.finalizeUpload);
   const cancelUploadSession = useMutation(api.photos.cancelUploadSession);
+  const imageCap = useQuery(api.photos.uploadImageCap, householdId && moveId ? { householdId, moveId } : "skip");
   const operationIds = useRef(new WeakMap<File, string>());
   const [files, setFiles] = useState<File[]>([]);
   const [caption, setCaption] = useState("");
@@ -96,7 +99,7 @@ export function PhotoUploadControl({
     }
 
     for (const selectedFile of nextFiles) {
-      const validation = validatePhotoUploadFile(selectedFile, Number.MAX_SAFE_INTEGER);
+      const validation = validatePhotoUploadFile(selectedFile, imageCap);
       if (!validation.ok) {
         setFiles([]);
         clearFileInput();
@@ -118,6 +121,13 @@ export function PhotoUploadControl({
       return;
     }
 
+    for (const file of files) {
+      const validation = validatePhotoUploadFile(file, imageCap);
+      if (!validation.ok) {
+        setStatus(validation.message ?? "Choose a valid file.");
+        return;
+      }
+    }
     setUploading(true);
     setStatus(null);
     setProgress(0);
@@ -176,7 +186,7 @@ export function PhotoUploadControl({
 
     try {
       onProgress(0);
-      const [{ width, height }, originalHash] = await Promise.all([
+      const [dimensions, originalHash] = await Promise.all([
         imageDimensions(file),
         fileSha256Hex(file),
       ]);
@@ -191,7 +201,7 @@ export function PhotoUploadControl({
         itemId,
         boxId,
         room,
-        mimeType: file.type,
+        mimeType: photoFileMimeType(file),
         sizeBytes: file.size,
       });
       activeUploadSessionId =
@@ -218,8 +228,8 @@ export function PhotoUploadControl({
         householdId: householdId!,
         moveId: moveId!,
         uploadSessionId: activeUploadSessionId,
-        width,
-        height,
+        width: dimensions?.width,
+        height: dimensions?.height,
         originalHash,
         caption,
         photoType: photoType ?? (boxId ? "boxContents" : "item"),
@@ -235,8 +245,8 @@ export function PhotoUploadControl({
       uploadSessionRef.current = null;
       return {
         photoId: finalizeResult.photoId,
-        width,
-        height,
+        width: finalizeResult.width ?? dimensions?.width,
+        height: finalizeResult.height ?? dimensions?.height,
         derivativeStatus: finalizeResult.derivativeStatus,
       };
     } catch (error) {
@@ -279,8 +289,6 @@ export function PhotoUploadControl({
   const canSelectFiles = Boolean(
     householdId && moveId && !uploading && !uploadDisabled,
   );
-  const visibleFiles = files.slice(0, 3);
-  const hiddenFileCount = Math.max(files.length - visibleFiles.length, 0);
 
   return (
     <div
@@ -302,8 +310,7 @@ export function PhotoUploadControl({
                 {label}
               </div>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                JPEG, PNG, or WebP originals. Web versions are prepared by the
-                server after upload.
+                JPEG, PNG, WebP, HEIC, HEIF, and PDF. Web versions are prepared after upload.
               </p>
             </div>
             <Button
@@ -320,7 +327,7 @@ export function PhotoUploadControl({
           <Input
             ref={fileInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept={allowedPhotoMimeTypes.join(",") + ",.heic,.heif,.pdf"}
             capture={multiple ? undefined : "environment"}
             multiple={multiple}
             aria-label={label}
@@ -339,22 +346,11 @@ export function PhotoUploadControl({
                 <FileImage className="size-3.5" aria-hidden="true" />
                 {formatSelectedFiles(files)}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {visibleFiles.map((file) => (
-                  <span
-                    key={`${file.name}:${file.size}:${file.lastModified}`}
-                    className="max-w-full truncate rounded-md border border-border bg-background px-2 py-1 text-xs text-muted-foreground"
-                    title={file.name}
-                  >
-                    {file.name} · {formatFileSize(file.size)}
-                  </span>
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2">
+                {files.map((file, index) => (
+                  <SelectedFileTile key={`${file.name}:${file.size}:${file.lastModified}:${index}`} file={file} />
                 ))}
-                {hiddenFileCount ? (
-                  <span className="rounded-md border border-border bg-background px-2 py-1 text-xs text-muted-foreground">
-                    +{hiddenFileCount} more
-                  </span>
-                ) : null}
-              </div>
+              </ul>
             </div>
           ) : (
             <div className="mt-3 rounded-md border border-border/70 bg-background/70 px-3 py-2 text-xs text-muted-foreground">
@@ -423,6 +419,33 @@ export function PhotoUploadControl({
         </p>
       ) : null}
     </div>
+  );
+}
+
+function SelectedFileTile({ file }: { file: File }) {
+  const setPreview = useCallback((element: HTMLImageElement | null) => {
+    if (!element || typeof URL.createObjectURL !== "function") return;
+    const url = URL.createObjectURL(file);
+    element.hidden = false;
+    element.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  const pdf = photoFileMimeType(file) === "application/pdf";
+  const Icon = pdf ? FileText : FileImage;
+
+  return (
+    <li className="min-w-0 overflow-hidden rounded-md border border-border bg-background">
+      <div className="relative grid aspect-[4/3] place-items-center bg-muted">
+        <Icon className="size-6 text-muted-foreground" aria-hidden="true" />
+        {pdf ? null : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img ref={setPreview} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" onError={(event) => { event.currentTarget.hidden = true; }} />
+        )}
+      </div>
+      <p className="truncate px-2 py-1.5 text-xs text-muted-foreground" title={file.name}>
+        {file.name} · {formatFileSize(file.size)}
+      </p>
+    </li>
   );
 }
 
@@ -497,6 +520,8 @@ export function photoUploadFailureMessage(error: unknown, uploadedCount = 0) {
 function normalizeFinalizeUploadResult(value: unknown): {
   photoId: Id<"itemPhotos">;
   derivativeStatus?: "pending" | "ready" | "failed";
+  width?: number;
+  height?: number;
 } {
   if (typeof value === "string") {
     return { photoId: value as Id<"itemPhotos"> };
@@ -505,11 +530,15 @@ function normalizeFinalizeUploadResult(value: unknown): {
     const result = value as {
       photoId?: string;
       derivativeStatus?: "pending" | "ready" | "failed";
+      width?: number;
+      height?: number;
     };
     if (result.photoId) {
       return {
         photoId: result.photoId as Id<"itemPhotos">,
         derivativeStatus: result.derivativeStatus,
+        width: result.width,
+        height: result.height,
       };
     }
   }

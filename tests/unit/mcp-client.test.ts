@@ -2271,6 +2271,7 @@ describe("Assist With Moving MCP API client", () => {
     );
     expect(fetchMock).toHaveBeenNthCalledWith(2, "https://b2.test/original", {
       method: "PUT",
+      redirect: "error",
       headers: {
         "Content-Type": "image/png",
         "Content-Length": String(pngBytes.length),

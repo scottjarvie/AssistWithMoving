@@ -86,7 +86,7 @@ declare module "@tanstack/react-table" {
 // Density / spacing constants so every table renders identically dense rows.
 export const DATA_TABLE_DENSITY = {
   cell: "p-2 align-top",
-  head: "h-10 px-2 text-xs font-medium uppercase tracking-wide text-muted-foreground",
+  head: "h-10 px-2 text-xs font-medium text-muted-foreground",
   defaultColumn: "min-w-28",
 } as const
 
@@ -163,12 +163,12 @@ export function DataTableColumnHeader<TData, TValue>({
   return (
     <button
       type="button"
-      className="inline-flex h-8 items-center gap-1 rounded-md px-1 text-left text-xs font-medium uppercase tracking-wide hover:bg-muted"
+      className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-md px-1 text-left text-xs font-medium whitespace-normal [overflow-wrap:anywhere] hover:bg-muted"
       onClick={column.getToggleSortingHandler()}
       aria-label={`Sort by ${label}`}
     >
       <span>{label}</span>
-      <Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
     </button>
   )
 }
@@ -427,7 +427,7 @@ export function DataTable<TData>({
     wrapPage ? wrapPage(pageRows.map((row) => row.original), children) : children
 
   return (
-    <div className="space-y-2">
+    <div className="@container min-w-0 space-y-2">
       {toolbar}
 
       {enableRowSelection && batchActions ? (
@@ -469,20 +469,23 @@ export function DataTable<TData>({
           {!cardOnly ? (
             <div
               className={cn(
-                "overflow-x-auto rounded-md border border-border",
+                "min-w-0 @min-[64rem]:overflow-x-auto @min-[64rem]:rounded-md @min-[64rem]:border @min-[64rem]:border-border",
                 renderMobileCard ? "hidden md:block" : "block"
               )}
             >
-            <Table aria-label={ariaLabel} className={cn(minWidthClassName)}>
-              <TableHeader>
+            <Table aria-label={ariaLabel} role="table" className={cn("block @min-[64rem]:table @min-[64rem]:table-fixed @max-[64rem]:min-w-0!", minWidthClassName)}>
+              <TableHeader role="rowgroup" className="block @min-[64rem]:table-header-group">
                 {table.getHeaderGroups().map((headerGroup) => (
-                  <TableRow key={headerGroup.id}>
+                  <TableRow key={headerGroup.id} role="row" className="flex flex-wrap items-center gap-1 @min-[64rem]:table-row">
                     {headerGroup.headers.map((header) => {
                       const meta = header.column.columnDef.meta
                       return (
                         <TableHead
                           key={header.id}
+                          role="columnheader"
                           className={cn(
+                            "min-w-0! whitespace-normal [overflow-wrap:anywhere] @max-[64rem]:h-auto @max-[64rem]:max-w-full",
+                            !header.column.getCanSort() && header.column.id !== SELECT_COLUMN_ID && "@max-[64rem]:sr-only",
                             DATA_TABLE_DENSITY.head,
                             meta?.headClassName ??
                               DATA_TABLE_DENSITY.defaultColumn,
@@ -501,25 +504,24 @@ export function DataTable<TData>({
                   </TableRow>
                 ))}
               </TableHeader>
-              <TableBody>
+              <TableBody role="rowgroup" className="grid gap-2 @min-[64rem]:table-row-group">
                 {pageRows.map((row) => {
                   const openable = Boolean(onRowOpen)
                   return (
                   <TableRow
                     key={row.id}
                     data-state={row.getIsSelected() ? "selected" : undefined}
-                    role={openable ? "button" : undefined}
+                    role={openable ? "button" : "row"}
                     tabIndex={openable ? 0 : undefined}
                     aria-label={
                       openable
                         ? getRowOpenLabel?.(row.original) ?? "Open row details"
                         : undefined
                     }
-                    className={
-                      openable
-                        ? "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                        : undefined
-                    }
+                    className={cn(
+                      "@max-[64rem]:grid @max-[64rem]:min-w-0 @max-[64rem]:gap-2 @max-[64rem]:rounded-md @max-[64rem]:border! @max-[64rem]:border-border @max-[64rem]:p-3",
+                      openable && "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                    )}
                     onClick={
                       openable
                         ? (event) => {
@@ -544,12 +546,19 @@ export function DataTable<TData>({
                       return (
                         <TableCell
                           key={cell.id}
+                          role="cell"
                           className={cn(
+                            "min-w-0! max-w-full whitespace-normal [overflow-wrap:anywhere] @max-[64rem]:block @max-[64rem]:p-0! @max-[64rem]:text-left",
                             DATA_TABLE_DENSITY.cell,
                             meta?.cellClassName,
                             meta?.align === "end" && "text-right"
                           )}
                         >
+                          {meta?.label && cell.column.id !== SELECT_COLUMN_ID ? (
+                            <span aria-hidden="true" className="mb-1 block text-xs font-medium text-muted-foreground @min-[64rem]:hidden">
+                              {meta.label}
+                            </span>
+                          ) : null}
                           {flexRender(
                             cell.column.columnDef.cell,
                             cell.getContext()

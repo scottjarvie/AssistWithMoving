@@ -1,14 +1,10 @@
 import { formatBytes } from "./usageLimits/core";
 import { transportLimits } from "../../shared/media-limits.mjs";
-import { imageDimensions } from "./mediaStorage";
+import { imageDimensions, matchesNewEvidenceSignature, sniffNewEvidenceType, allowedPhotoMimeTypes } from "./mediaStorage";
 
 export { imageDimensions };
 
-const allowedDirectImageMimeTypes = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
+const allowedDirectImageMimeTypes = new Set<string>(allowedPhotoMimeTypes);
 const maxDirectImageUploadBytes = transportLimits.image;
 const directImageFileFieldNames = new Set(["file", "image", "photo"]);
 const directImageMetadataFields = new Set([
@@ -113,7 +109,7 @@ export async function parseDirectImageUploadRequest(
   }
 
   throw new Error(
-    "Use raw JPEG, PNG, or WebP bytes, multipart form data, or JSON with exactly one of sourceUrl, dataUrl, or fileBase64.",
+    "Use raw JPEG, PNG, WebP, HEIC, HEIF, or PDF bytes, multipart form data, or JSON with exactly one of sourceUrl, dataUrl, or fileBase64.",
   );
 }
 
@@ -163,8 +159,10 @@ function finalizeDirectImageUploadBody({
     );
   }
   if (!mimeType || !allowedDirectImageMimeTypes.has(mimeType)) {
-    throw new Error("Direct image upload accepts JPEG, PNG, or WebP images.");
+    throw new Error("Direct evidence upload accepts JPEG, PNG, WebP, HEIC, HEIF, or PDF.");
   }
+
+  if (!matchesNewEvidenceSignature(bytes, mimeType)) throw new Error("The original does not match its declared type.");
 
   return {
     kind: "binary" as const,
@@ -289,7 +287,7 @@ export function sniffDirectUploadImageMimeType(bytes: Uint8Array) {
   ) {
     return "image/webp";
   }
-  return undefined;
+  return sniffNewEvidenceType(bytes);
 }
 
 /** Shared by direct-upload HTTP and REST action upload doors (proven equivalent). */
@@ -308,6 +306,12 @@ export function mimeTypeForImageFilename(filename: string | undefined) {
       return "image/png";
     case "webp":
       return "image/webp";
+    case "heic":
+      return "image/heic";
+    case "heif":
+      return "image/heif";
+    case "pdf":
+      return "application/pdf";
     default:
       return undefined;
   }

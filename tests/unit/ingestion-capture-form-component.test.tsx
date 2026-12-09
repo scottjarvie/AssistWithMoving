@@ -68,7 +68,8 @@ vi.mock("@/components/media-upload-provider", () => ({
   useMediaUpload: () => ({ enqueue: captureData.enqueue }),
 }));
 
-vi.mock("@/lib/photo-upload", () => ({
+vi.mock("@/lib/photo-upload", async (load) => ({
+  ...await load<typeof import("@/lib/photo-upload")>(),
   mediaKindForMimeType: captureData.mediaKindForMimeType,
   validateMediaUploadFile: captureData.validateMediaUploadFile,
 }));

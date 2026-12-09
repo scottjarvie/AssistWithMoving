@@ -15,7 +15,7 @@ export function ShellSectionEyebrow() {
   const label = active?.label ?? "Workspace";
 
   return (
-    <p className="shrink-0 text-xs uppercase tracking-[0.18em] text-muted-foreground">
+    <p className="shrink-0 text-xs text-muted-foreground">
       {label}
     </p>
   );

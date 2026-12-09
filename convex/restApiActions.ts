@@ -1,6 +1,9 @@
 "use node";
 
 import { createHash } from "node:crypto";
+import { aiMediaUrl, assertAiMediaReply, relayInstructions, signMediaCapability } from "./lib/aiMediaCapability";
+import { capabilityExpiry } from "./lib/media/upload-contract";
+import { sha256Pattern } from "./lib/aiUploadCaps";
 import {
   GetObjectCommand,
   HeadObjectCommand,
@@ -33,6 +36,9 @@ import {
   fileExtensionForMediaMimeType,
   mediaKindForMimeType,
   mediaObjectPrefix,
+  usesServerEvidenceDimensions,
+  matchesNewEvidenceSignature,
+  sniffNewEvidenceType,
 } from "./lib/mediaStorage";
 import {
   serverDerivativeSpecs,
@@ -115,6 +121,7 @@ export const handle = internalAction({
     authorization: v.optional(v.string()),
     idempotencyKey: v.optional(v.string()),
     body: v.optional(v.any()),
+    internalTransfer: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<RestResponse> => {
     const segments = parseRestPath(args.path);
@@ -125,8 +132,11 @@ export const handle = internalAction({
       return restOk({ data: await ctx.runQuery(internal.usageLimits.policyInternal, { householdId: auth.auth.householdId }) });
     }
     if (segments[0] === "uploads" && segments[1] === "batch" && args.method === "POST") return handleUploadBatch(ctx, args);
-    if (segments[0] === "uploads" && segments[1] === "init" && args.method === "POST") {
-      return (await handleUploadInit(ctx, args)) as RestResponse;
+    if (args.method === "POST" && (
+      (segments[0] === "uploads" && segments[1] === "init") ||
+      (segments[0] === "moves" && segments[2] === "photos" && segments[3] === "upload-init")
+    )) {
+      return (await handleUploadInit(ctx, args, segments[0] === "moves" ? segments[1] : undefined)) as RestResponse;
     }
     if (
       (segments[0] === "photos" || segments[0] === "images") &&
@@ -203,14 +213,25 @@ async function handlePhotoDisplayUrl(
       internal.photos.getDisplayUrlForApiActor,
       { ...delivery, variant }
     );
-    return restOk({ data: result });
+    const expiresAt = capabilityExpiry(result.expiresAt, Date.now(), 60_000);
+    if (!expiresAt) throw new ConvexError("Display link expired.");
+    const url = aiMediaUrl("/api/media/display");
+    url.searchParams.set("token", await signMediaCapability("display", { source: result.url }, expiresAt));
+    const data = { ...result, url: url.href, expiresAt, deliveryProvider: "firstParty" };
+    assertAiMediaReply(data);
+    return restOk({ data });
   });
 }
 
-async function handleUploadInit(ctx: ActionCtx, args: RestRequestInput) {
+async function handleUploadInit(
+  ctx: ActionCtx, args: RestRequestInput & { internalTransfer?: boolean }, pathMoveId?: string,
+) {
   if (!hasBearer(args.authorization)) return unknownAuthError();
   const body = bodyObject(args.body);
-  const moveId = requiredId<"moves">(body.moveId, "moveId is required.");
+  const moveId = requiredId<"moves">(pathMoveId ?? body.moveId, "moveId is required.");
+  if (pathMoveId && body.moveId && body.moveId !== pathMoveId) {
+    return restError({ status: 400, code: "invalid_move", message: "The move in the body must match the route." });
+  }
   const authResult = await authenticateAction(ctx, args, moveId);
   if (!authResult.ok || !authResult.auth) {
     return authResult.response ?? unknownAuthError();
@@ -220,8 +241,11 @@ async function handleUploadInit(ctx: ActionCtx, args: RestRequestInput) {
     moveId: (authResult.auth as ApiActionAuth).moveId ?? moveId,
   };
 
-  return await withActionRateLimit(ctx, args, auth, async () => {
+  const response = await withActionRateLimit(ctx, args, auth, async () => {
     try {
+      const sha256 = optionalString(body.sha256);
+      if (sha256 && !sha256Pattern.test(sha256)) throw new Error("SHA-256 must be 64 lowercase hex characters.");
+      const apiActor = { apiKeyId: String(auth.apiKeyId), createdByUserId: auth.createdByUserId, acknowledgeContactDetails: body.acknowledgeContactDetails as { emails: number; phones: number; addresses: number } | undefined, restorePrivately: body.restorePrivately as boolean | undefined };
       const result = await ctx.runAction(internal.photos.initUploadForActor, {
         householdId: auth.householdId, moveId,
         operationId: optionalString(body.operationId) ?? args.idempotencyKey,
@@ -232,19 +256,60 @@ async function handleUploadInit(ctx: ActionCtx, args: RestRequestInput) {
         audioKind: body.audioKind === "voicenote" ? "voicenote" : undefined,
         mimeType: requiredString(body.mimeType, "mimeType is required."), sizeBytes: requiredNumber(body.sizeBytes, "sizeBytes is required."),
         derivatives: parseDerivativeUploads(body.derivatives),
-        apiActor: { apiKeyId: String(auth.apiKeyId), createdByUserId: auth.createdByUserId, acknowledgeContactDetails: body.acknowledgeContactDetails as { emails: number; phones: number; addresses: number } | undefined, restorePrivately: body.restorePrivately as boolean | undefined },
+        apiActor,
       });
       if (result.refusal) return { status: 413, body: { error: result.refusal } };
-      return restOk({ data: result }, 201);
+      // Only the server-side raw upload adapter may use a storage PUT directly.
+      if (args.internalTransfer) return restOk({ data: result }, 201);
+      if (result.replayedPhotoId) {
+        const data = { ...result, uploadUrl: "", derivativeUploads: [] };
+        assertAiMediaReply(data);
+        return restOk({ data }, 201);
+      }
+      const session = await ctx.runQuery(internal.photos.getUploadSession, {
+        householdId: auth.householdId, moveId,
+        uploadSessionId: result.uploadSessionId as Id<"photoUploadSessions">, apiActor,
+      });
+      const expiresAt = Math.min(result.expiresAt, session.expiresAt);
+      const upload = async (size: number, variant?: string) => {
+        const url = aiMediaUrl("/api/ai-upload");
+        url.searchParams.set("kind", "rest");
+        url.searchParams.set("session", result.uploadSessionId);
+        url.searchParams.set("token", await signMediaCapability("rest-put", {
+          sub: result.uploadSessionId, keyId: auth.apiKeyId, originalKey: session.originalStorageKey,
+          ...(variant ? { variant } : sha256 ? { sha256 } : {}),
+        }, expiresAt));
+        const relay = relayInstructions(size);
+        return { uploadUrl: url.href, ...(relay ? { relay } : {}) };
+      };
+      const data = {
+        ...result,
+        ...await upload(session.expectedSizeBytes),
+        expiresAt,
+        derivativeUploads: await Promise.all(result.derivativeUploads.map(async (derivative, index) => ({
+          ...derivative, ...await upload(session.derivativeUploads![index].expectedSizeBytes, derivative.variant),
+        }))),
+      };
+      assertAiMediaReply(data);
+      return restOk({ data }, 201);
     } catch (error) {
       if (error instanceof ConvexError && typeof error.data === "object" && error.data?.code === "USAGE_LIMIT_REACHED") return { status: 413, body: { error: error.data } };
       return restError({
         status: errorStatus(error),
         code: "upload_init_failed",
-        message: error instanceof Error ? error.message : "Upload init failed.",
+        message: safeUploadInitMessage(error),
       });
     }
-  }, Date.now() + uploadSessionTtlMs);
+  }, Date.now() + uploadSessionTtlMs, replay => {
+    if (args.internalTransfer) return true;
+    try { assertAiMediaReply(replay.body); return true; }
+    catch { return false; }
+  });
+  if (!args.internalTransfer) {
+    try { assertAiMediaReply(response.body); }
+    catch { return restError({ status: 502, code: "upload_init_failed", message: "Upload storage is unavailable." }); }
+  }
+  return response;
 }
 
 async function handlePhotoUpload(ctx: ActionCtx, args: RestRequestInput) {
@@ -295,12 +360,13 @@ async function handlePhotoUpload(ctx: ActionCtx, args: RestRequestInput) {
       }, Number.MAX_SAFE_INTEGER);
       if (original.mediaKind !== "image") {
         throw new Error(
-          "Direct photo upload accepts JPEG, PNG, or WebP images. Use /uploads/init for audio or video."
+          "Direct evidence upload accepts JPEG, PNG, WebP, HEIC, HEIF or PDF. Use /uploads/init for audio or video."
         );
       }
 
-      const metadata = await sharp(media.bytes, { failOn: "none" }).metadata();
-      if (!metadata.width || !metadata.height) {
+      const serverDimensions = usesServerEvidenceDimensions(original.mimeType);
+      const metadata: { width?: number; height?: number } = serverDimensions ? {} : await sharp(media.bytes, { failOn: "none" }).metadata();
+      if (!serverDimensions && (!metadata.width || !metadata.height)) {
         throw new Error("Could not read image dimensions.");
       }
 
@@ -389,18 +455,16 @@ async function handlePhotoUpload(ctx: ActionCtx, args: RestRequestInput) {
       let derivativeStatus: "ready" | "failed" | undefined;
       let derivativeError: string | undefined;
       try {
-        const generated = await generateAndStoreImageDerivatives({
-          onPrepare: (storageKey, bytes) => ctx.runMutation(internal.photos.prepareStoredDerivative, { photoId, storageKey, bytes }),
-          onStored: (variant, storageKey, bytes) => ctx.runMutation(internal.photos.recordStoredDerivative, { photoId, variant, storageKey, bytes }),
-          bucketName: config.bucketName,
-          moveId,
-          originalStorageKey: objectKey,
+        const generated = await ctx.runAction(internal.imageDerivatives.generateFromOriginal, {
+          photoId, bucketName: config.bucketName, moveId, originalStorageKey: objectKey, mimeType: original.mimeType,
         });
+        metadata.width ??= generated.width;
+        metadata.height ??= generated.height;
         await ctx.runMutation(internal.photos.markGeneratedDerivativesReady, {
           householdId: auth.householdId,
           moveId,
           photoId,
-          derivativeRefs: generated.derivativeRefs,
+          ...generated,
           apiActor,
         });
         derivativeStatus = "ready";
@@ -575,6 +639,15 @@ async function handlePhotoFinalize(ctx: ActionCtx, args: RestRequestInput) {
         sizeBytes: session.expectedSizeBytes,
         mimeType: session.expectedMimeType,
       });
+      if (usesServerEvidenceDimensions(session.expectedMimeType)) {
+        const prefix = await b2Client().send(new GetObjectCommand({
+          Bucket: session.originalBucket, Key: session.originalStorageKey,
+          Range: `bytes=0-${Math.min(session.expectedSizeBytes, 512) - 1}`,
+        }));
+        if (!prefix.Body || !matchesNewEvidenceSignature(await prefix.Body.transformToByteArray(), session.expectedMimeType)) {
+          throw new Error("The original does not match its declared type.");
+        }
+      }
       for (const derivative of session.derivativeUploads ?? []) {
         await assertUploadedObject(derivative.bucket, derivative.storageKey, {
           sizeBytes: derivative.expectedSizeBytes,
@@ -614,18 +687,15 @@ async function handlePhotoFinalize(ctx: ActionCtx, args: RestRequestInput) {
       let derivativeError: string | undefined;
       if (shouldGenerateServerDerivatives(session)) {
         try {
-          const generated = await generateAndStoreImageDerivatives({
-          onPrepare: (storageKey, bytes) => ctx.runMutation(internal.photos.prepareStoredDerivative, { photoId, storageKey, bytes }),
-          onStored: (variant, storageKey, bytes) => ctx.runMutation(internal.photos.recordStoredDerivative, { photoId, variant, storageKey, bytes }),
-            bucketName: session.originalBucket ?? config.bucketName,
-            moveId,
-            originalStorageKey: session.originalStorageKey,
+          const generated = await ctx.runAction(internal.imageDerivatives.generateFromOriginal, {
+            photoId, bucketName: session.originalBucket ?? config.bucketName, moveId,
+            originalStorageKey: session.originalStorageKey, mimeType: session.expectedMimeType,
           });
           await ctx.runMutation(internal.photos.markGeneratedDerivativesReady, {
             householdId: auth.householdId,
             moveId,
             photoId,
-            derivativeRefs: generated.derivativeRefs,
+            ...generated,
             apiActor: {
             acknowledgeContactDetails: body.acknowledgeContactDetails as { emails: number; phones: number; addresses: number } | undefined,
             restorePrivately: body.restorePrivately as boolean | undefined,
@@ -737,7 +807,8 @@ async function withActionIdempotency(
     apiKeyId: Id<"apiKeys">;
   },
   createResponse: () => Promise<RestResponse>,
-  idempotencyExpiresAt?: number
+  idempotencyExpiresAt?: number,
+  allowReplay?: (replay: RestResponse) => boolean,
 ) {
   const idempotency = await ctx.runMutation(internal.restApi.checkIdempotency, {
     method: args.method,
@@ -748,6 +819,9 @@ async function withActionIdempotency(
   });
   if (idempotency.replay) {
     const replay = idempotency.replay;
+    // Older upload-init results may contain a provider URL. Rebuild from the
+    // same operation and durable session without serving the cached address.
+    if (allowReplay && !allowReplay(replay)) return createResponse();
     const payload = bodyObject(replay.body), data = bodyObject(payload.data);
     if ("storage" in data || /^(?:\/?uploads|\/?(?:photos|images)\/(?:upload|finalize))/.test(args.path)) return { ...replay, body: { ...payload, data: { ...data, uploadLimits: await ctx.runQuery(internal.usageLimits.policyInternal, { householdId: auth.householdId }), storage: await ctx.runQuery(internal.usageLimits.summaryInternal, { householdId: auth.householdId }) } } };
     return replay;
@@ -775,7 +849,8 @@ async function withActionRateLimit(
     apiKeyId: Id<"apiKeys">;
   },
   createResponse: () => Promise<RestResponse>,
-  idempotencyExpiresAt?: number
+  idempotencyExpiresAt?: number,
+  allowReplay?: (replay: RestResponse) => boolean,
 ) {
   const segments = parseRestPath(args.path);
   const rateLimit = await ctx.runMutation(internal.restApi.checkRateLimit, {
@@ -793,7 +868,8 @@ async function withActionRateLimit(
     args,
     auth,
     createResponse,
-    idempotencyExpiresAt
+    idempotencyExpiresAt,
+    allowReplay,
   );
   return withRestRateLimitHeaders(response, rateLimit);
 }
@@ -873,106 +949,6 @@ function shouldGenerateServerDerivatives(session: {
     (!Array.isArray(session.derivativeUploads) ||
       session.derivativeUploads.length === 0)
   );
-}
-
-async function generateAndStoreImageDerivatives({
-  onStored, onPrepare,
-  bucketName,
-  moveId,
-  originalStorageKey,
-}: {
-  onPrepare: (storageKey: string, bytes: number) => Promise<unknown>;
-  onStored: (variant: PhotoDerivativeVariant, storageKey: string, bytes: number) => Promise<unknown>;
-  bucketName: string;
-  moveId: Id<"moves">;
-  originalStorageKey: string;
-}) {
-  const client = b2Client();
-  const original = await client.send(
-    new GetObjectCommand({
-      Bucket: bucketName,
-      Key: originalStorageKey,
-    })
-  );
-  const originalBytes = await objectBodyToBuffer(original.Body);
-  const derivativeRefs: Partial<Record<PhotoDerivativeVariant, string>> = {};
-
-  for (const spec of serverDerivativeSpecs) {
-    const { data, info } = await sharp(originalBytes, { failOn: "none" })
-      .rotate()
-      .resize({
-        width: spec.width,
-        height: spec.height,
-        fit: spec.fit,
-        withoutEnlargement: spec.fit === "inside",
-      })
-      .webp({ quality: spec.quality })
-      .toBuffer({ resolveWithObject: true });
-    const storageKey = uploadObjectKey({
-      moveId,
-      mimeType: "image/webp",
-      prefix: "photo-derivatives",
-    });
-
-    await onPrepare(storageKey, data.byteLength);
-    await client.send(
-      new PutObjectCommand({
-        Bucket: bucketName,
-        Key: storageKey,
-        Body: data,
-        ContentType: "image/webp",
-        ContentLength: data.byteLength,
-        Metadata: {
-          variant: spec.variant,
-          width: String(info.width),
-          height: String(info.height),
-        },
-      })
-    );
-    await onStored(spec.variant, storageKey, data.byteLength);
-    derivativeRefs[spec.variant] = storageKey;
-  }
-
-  return { derivativeRefs };
-}
-
-async function objectBodyToBuffer(body: unknown) {
-  if (!body) {
-    throw new Error("Uploaded image object was empty.");
-  }
-  if (body instanceof Uint8Array) {
-    return Buffer.from(body);
-  }
-  if (body instanceof ArrayBuffer) {
-    return Buffer.from(body);
-  }
-  if (
-    typeof (body as { transformToByteArray?: unknown }).transformToByteArray ===
-    "function"
-  ) {
-    const bytes = await (
-      body as { transformToByteArray: () => Promise<Uint8Array> }
-    ).transformToByteArray();
-    return Buffer.from(bytes);
-  }
-  if (typeof (body as { arrayBuffer?: unknown }).arrayBuffer === "function") {
-    const arrayBuffer = await (
-      body as { arrayBuffer: () => Promise<ArrayBuffer> }
-    ).arrayBuffer();
-    return Buffer.from(arrayBuffer);
-  }
-  if (
-    typeof (body as AsyncIterable<Uint8Array>)[Symbol.asyncIterator] ===
-    "function"
-  ) {
-    const chunks: Buffer[] = [];
-    for await (const chunk of body as AsyncIterable<Uint8Array>) {
-      chunks.push(Buffer.from(chunk));
-    }
-    return Buffer.concat(chunks);
-  }
-
-  throw new Error("Could not read uploaded image bytes.");
 }
 
 function derivativeProcessingError(error: unknown) {
@@ -1255,11 +1231,11 @@ function finalizeLoadedImageUploadMedia({
   const detectedMimeType = sniffRestActionImageMimeType(bytes);
   if (!detectedMimeType) {
     throw new Error(
-      "Could not verify a JPEG, PNG, or WebP image from the file signature."
+      "Could not verify a JPEG, PNG, WebP, HEIC, HEIF, or PDF file from its signature."
     );
   }
   const requestedMimeType = normalizeImageHeaderMimeType(mimeType);
-  if (requestedMimeType && requestedMimeType !== detectedMimeType) {
+  if (requestedMimeType && requestedMimeType !== detectedMimeType && !(usesServerEvidenceDimensions(requestedMimeType) && matchesNewEvidenceSignature(bytes, requestedMimeType))) {
     throw new Error(
       `Image MIME type mismatch: content is ${detectedMimeType}, not ${requestedMimeType}.`,
     );
@@ -1320,7 +1296,7 @@ export function sniffRestActionImageMimeType(bytes: Buffer) {
   ) {
     return "image/webp";
   }
-  return undefined;
+  return sniffNewEvidenceType(bytes);
 }
 
 function uploadObjectKey({
@@ -1469,6 +1445,12 @@ function optionalLiteral<const Values extends readonly string[]>(
 ) {
   if (typeof value !== "string") return undefined;
   return values.includes(value) ? (value as Values[number]) : undefined;
+}
+
+function safeUploadInitMessage(error: unknown) {
+  const message = error instanceof Error ? error.message : "Upload init failed.";
+  try { assertAiMediaReply(message); return message; }
+  catch { return "Upload storage is unavailable."; }
 }
 
 function unknownAuthError() {

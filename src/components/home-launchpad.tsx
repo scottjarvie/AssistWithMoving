@@ -81,13 +81,11 @@ export function HomeLaunchpad() {
       ) : hasMoves && continueMove ? (
         <Link
           href={`/app/moves/${continueMove._id}`}
+          aria-label={`Continue ${continueMove.title}`}
           className="group flex items-center justify-between gap-3 rounded-lg border border-primary/25 bg-primary/5 p-4 transition-colors hover:bg-primary/10"
         >
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-              Continue where you left off
-            </p>
-            <p className="mt-1 break-words text-lg font-semibold">
+            <p className="break-words text-lg font-semibold">
               {continueMove.title}
             </p>
             {continueRoute ? (

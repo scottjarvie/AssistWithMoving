@@ -8,16 +8,39 @@ import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { nativeWebsiteIdentity } from "../helpers/website-session";
 
-const store = vi.hoisted(() => ({ objects: new Map<string, { bytes: Uint8Array; mime: string; size?: number; read?: (a: number, n: number) => Uint8Array }>(), versions: new Map<string, string[]>(), puts: 0, putMode: "normal" as "normal" | "reject" | "before_error" | "after_error", putHook: undefined as undefined | (() => Promise<void>), failDelete: false, onHead: undefined as undefined | (() => Promise<void>), reads: [] as number[], versionReads: [] as string[] }));
+const store = vi.hoisted(() => ({
+  multipart: new Map<string, { mime: string; sha256?: string; parts: Uint8Array[] }>(),
+  partSizes: [] as number[],
+  objects: new Map<string, { bytes: Uint8Array; mime: string; sha256?: string; size?: number; read?: (a: number, n: number) => Uint8Array }>(), versions: new Map<string, string[]>(), puts: 0, putMode: "normal" as "normal" | "reject" | "before_error" | "after_error", putHook: undefined as undefined | (() => Promise<void>), failDelete: false, onHead: undefined as undefined | (() => Promise<void>), reads: [] as number[], versionReads: [] as string[] }));
 vi.mock("@aws-sdk/client-s3", async load => {
   const actual = await load<typeof import("@aws-sdk/client-s3")>();
-  return { ...actual, S3Client: class { async send(command: { constructor: { name: string }; input: { Key: string; Range?: string; VersionId?: string; Body?: Uint8Array; ContentType?: string } }) {
+  return { ...actual, S3Client: class { async send(command: { constructor: { name: string }; input: { Key: string; Range?: string; VersionId?: string; Body?: Uint8Array; ContentType?: string; Metadata?: { sha256?: string }; PartNumber?: number } }) {
+    if (command.constructor.name === "CreateMultipartUploadCommand") {
+      store.multipart.set(command.input.Key, { mime: command.input.ContentType!, sha256: command.input.Metadata?.sha256, parts: [] });
+      return { UploadId: "synthetic-upload" };
+    }
+    if (command.constructor.name === "UploadPartCommand") {
+      const part = new Uint8Array(command.input.Body!);
+      store.partSizes.push(part.length);
+      store.multipart.get(command.input.Key)!.parts[command.input.PartNumber! - 1] = part;
+      return { ETag: "synthetic-part" };
+    }
+    if (command.constructor.name === "CompleteMultipartUploadCommand") {
+      const upload = store.multipart.get(command.input.Key)!;
+      store.objects.set(command.input.Key, { bytes: Buffer.concat(upload.parts), mime: upload.mime, sha256: upload.sha256 });
+      store.multipart.delete(command.input.Key);
+      return {};
+    }
+    if (command.constructor.name === "AbortMultipartUploadCommand") {
+      store.multipart.delete(command.input.Key);
+      return {};
+    }
     if (command.constructor.name === "DeleteObjectCommand") { if (store.failDelete) { store.failDelete = false; throw new Error("Synthetic provider unavailable"); } store.objects.delete(command.input.Key); store.versions.delete(command.input.Key); return {}; }
     if (command.constructor.name === "PutObjectCommand") { store.objects.set(command.input.Key, { bytes: command.input.Body!, mime: command.input.ContentType! }); return { VersionId: store.versions.get(command.input.Key)?.at(-1) ?? "synthetic-version", ETag: "synthetic-etag" }; }
     const object = store.objects.get(command.input.Key);
     if (!object) throw Object.assign(new Error("Missing synthetic object"), { name: "NotFound" });
     if (command.constructor.name === "HeadObjectCommand" && store.onHead) { const hook = store.onHead; store.onHead = undefined; await hook(); }
-    if (command.constructor.name === "HeadObjectCommand") return { ContentLength: object.size ?? object.bytes.length, ContentType: object.mime, VersionId: store.versions.get(command.input.Key)?.at(-1) ?? "synthetic-version", ETag: "synthetic-etag" };
+    if (command.constructor.name === "HeadObjectCommand") return { ContentLength: object.size ?? object.bytes.length, ContentType: object.mime, Metadata: { sha256: object.sha256 }, VersionId: store.versions.get(command.input.Key)?.at(-1) ?? "synthetic-version", ETag: "synthetic-etag" };
     if (command.constructor.name === "GetObjectCommand") {
       const match = /bytes=(\d+)-(\d+)/.exec(command.input.Range ?? "");
       if (!match) return { ContentLength: object.bytes.length, Body: { transformToByteArray: async () => object.bytes } };
@@ -32,7 +55,7 @@ vi.mock("@aws-sdk/client-s3", async load => {
 vi.mock("@aws-sdk/s3-request-presigner", () => ({ getSignedUrl: async (_: unknown, command: { input: { Key: string } }) => `https://storage.invalid/${encodeURIComponent(command.input.Key)}` }));
 const modules = import.meta.glob("../../convex/**/*.ts");
 beforeEach(() => {
-  vi.useFakeTimers(); store.versions.clear(); store.puts = 0; store.putMode = "normal"; store.putHook = undefined; store.failDelete = false; store.onHead = undefined; store.objects.clear(); store.reads.length = 0; store.versionReads.length = 0;
+  vi.useFakeTimers(); store.multipart.clear(); store.partSizes.length = 0; store.versions.clear(); store.puts = 0; store.putMode = "normal"; store.putHook = undefined; store.failDelete = false; store.onHead = undefined; store.objects.clear(); store.reads.length = 0; store.versionReads.length = 0;
   for (const name of ["B2_ENDPOINT", "B2_BUCKET_NAME", "B2_APPLICATION_KEY_ID", "B2_APPLICATION_KEY"]) vi.stubEnv(name, "synthetic-placeholder");
   vi.stubEnv("CLERK_JWT_ISSUER_DOMAIN", "https://synthetic.clerk.accounts.dev");
 });
@@ -62,6 +85,8 @@ async function fixture() {
   return { t, person, ...ids, scope, begin, finish };
 }
 
+import { transportLimits } from "../../shared/media-limits.mjs";
+import { assertNoProviderAddress, RELAY_CHUNK_BYTES } from "../../convex/lib/media/upload-contract";
 import { canonicalRequestBytes, normalizeUploadBound, relayCap, filesCap } from "../../convex/lib/aiUploadCaps";
 async function aiFixture() {
   const f = await fixture();
@@ -115,9 +140,9 @@ it.each(["off", "warn", "on"] as const)("count overflow refuses the call without
 it.each(["off", "warn", "on"] as const)("file failures keep independent sibling receipts in %s", async enforcement => {
  const f = await aiFixture(); await f.t.run(ctx => ctx.db.patch(f.settings, { enforcement, maxFileBytes: { voicenote: 1 } }));
  const good = { ...f.input, audioKind: "audio" as const };
- const result = await f.begin([good, { ...good, operationId: "over-transport", sizeBytes: canonicalRequestBytes + 1 }, { ...f.input, operationId: "over-setting" }, { ...good, operationId: "wrong-type", mimeType: "invalid/example" }, { ...good, operationId: "second-good" }]);
+ const result = await f.begin([good, { ...good, operationId: "over-transport", sizeBytes: transportLimits.audio + 1 }, { ...f.input, operationId: "over-setting" }, { ...good, operationId: "wrong-type", mimeType: "invalid/example" }, { ...good, operationId: "second-good" }]);
  expect(result.receipts.map(r => r.ok)).toEqual([true, false, false, false, true]);
- expect(result.receipts[1].error).toMatchObject({ code: "FILE_TOO_LARGE", max: canonicalRequestBytes });
+ expect(result.receipts[1].error).toMatchObject({ code: "FILE_TOO_LARGE", max: transportLimits.audio });
  expect(result.receipts[2].error).toMatchObject({ code: "FILE_TOO_LARGE", max: 1 });
  expect(result.receipts[3].error).toMatchObject({ code: "INVALID_UPLOAD" });
  expect(await f.t.run(ctx => ctx.db.query("photoUploadSessions").collect())).toHaveLength(2);
@@ -159,7 +184,7 @@ it("revoking the write grant refuses begin, PUT and finish", async () => {
 });
 it.each([NaN, Infinity, -1, 0, 1.5, canonicalRequestBytes + 1, null, "2"])("normalizes invalid route setting %s in the one caps reader", value => {
   expect(normalizeUploadBound(value, canonicalRequestBytes)).toBe(canonicalRequestBytes);
-  expect(relayCap("audio", { maxFileBytes: { audio: value as number } }, null)).toBe(canonicalRequestBytes);
+  expect(relayCap("audio", { maxFileBytes: { audio: value as number } }, null)).toBe(value === canonicalRequestBytes + 1 ? value : transportLimits.audio);
 });
 it("caps readers use the one normalizer and do not read settings directly in the route", () => {
   const route = readFileSync("convex/aiUploads.ts", "utf8");
@@ -394,7 +419,7 @@ it.each([false, true])("provider deletion retry remains ordinary lifecycle behav
 
 it.each(["off", "warn", "on"] as const)("a refused file changes no rows before reservation in %s", async enforcement => {
  const f = await aiFixture(); await f.t.run(ctx => ctx.db.patch(f.settings, { enforcement }));
- for (const input of [{ ...f.input, sizeBytes: canonicalRequestBytes + 1 }, { ...f.input, mimeType: "invalid/example" }, { ...f.input, mimeType: "image/png", audioKind: undefined }, { ...f.input, sha256: "invalid" }]) {
+ for (const input of [{ ...f.input, sizeBytes: transportLimits.audio + 1 }, { ...f.input, mimeType: "invalid/example" }, { ...f.input, mimeType: "image/png", audioKind: undefined }, { ...f.input, sha256: "invalid" }]) {
   const before = await rowSnapshot(f); expect((await f.begin([input])).receipts[0].ok).toBe(false); expect(await rowSnapshot(f)).toEqual(before);
  }
  expect((await f.begin()).receipts[0].ok).toBe(true);
@@ -508,4 +533,36 @@ it.each(["late-object", "cleanup"] as const)("an uncertain storage response reco
  expect((await f.t.run(ctx => ctx.db.get(result.photoId)))!.audioVersionId).toBe([...store.versions.values()][0][0]);
  expect(store.versionReads.length).toBeGreaterThan(0); expect(new Set(store.versionReads)).toEqual(new Set([[...store.versions.values()][0][0]]));
  expect((await f.t.run(ctx => ctx.db.query("usageCounters").collect()))[0]).toMatchObject({ storedBytes: f.bytes.length, reservedBytes: 0, inFlight: 0 });
+});
+
+it("assembles an original through 4 MiB requests and B2 multipart without exposing storage addresses", async () => {
+  const f = await aiFixture();
+  const bytes = Buffer.alloc(RELAY_CHUNK_BYTES * 2 + 123, 7);
+  const input = { ...f.input, sizeBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+  const { receipts: [receipt] } = await f.begin([input]);
+  expect(receipt.ok).toBe(true);
+  expect(() => assertNoProviderAddress(JSON.stringify(receipt), ["storage.invalid"])).not.toThrow();
+  expect(receipt.relay!.chunks.map(chunk => chunk.sizeBytes)).toEqual([RELAY_CHUNK_BYTES, RELAY_CHUNK_BYTES, 123]);
+  const url = new URL(receipt.uploadUrl!);
+  const chunkReceipts = [];
+  for (const chunk of receipt.relay!.chunks) {
+    url.searchParams.set("chunk", String(chunk.index));
+    const response = await f.t.fetch(`/ai-upload${url.search}`, { method: "PUT", body: bytes.subarray(chunk.start, chunk.end) });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(() => assertNoProviderAddress(JSON.stringify(body))).not.toThrow();
+    chunkReceipts.push(body.receipt);
+  }
+  expect(store.objects.size).toBe(0);
+  url.searchParams.delete("chunk");
+  const commit = (receipts: string[]) => f.t.fetch(`/ai-upload${url.search}`, {
+    method: "POST", body: JSON.stringify({ receipts }),
+  });
+  expect((await commit(chunkReceipts.toReversed())).status).toBe(400);
+  expect(store.partSizes).toEqual([]);
+  expect((await commit(chunkReceipts)).status).toBe(200);
+  expect((await commit(chunkReceipts)).status).toBe(200);
+  expect(store.partSizes).toEqual([RELAY_CHUNK_BYTES * 2, 123]);
+  expect(store.objects.size).toBe(1);
+  expect(Buffer.compare([...store.objects.values()][0].bytes, bytes)).toBe(0);
 });

@@ -39,6 +39,7 @@ import {
 import { QueueEntryDetailSheet } from "@/components/queue-entry-detail-sheet";
 import {
   mediaKindForMimeType,
+  photoFileMimeType,
   validateMediaUploadFile,
 } from "@/lib/photo-upload";
 import { toastError, toastSaved } from "@/lib/toast";
@@ -421,7 +422,7 @@ export function IngestionQueueList({
     const accepted: { file: File; kind: "image" | "audio" | "video" }[] = [];
     for (const file of files) {
       const validation = validateMediaUploadFile(file, Number.MAX_SAFE_INTEGER);
-      const kind = mediaKindForMimeType(file.type);
+      const kind = mediaKindForMimeType(photoFileMimeType(file));
       if (!validation.ok || !kind) {
         setMessage(
           validation.message ?? `${file.name} is not a supported file.`,

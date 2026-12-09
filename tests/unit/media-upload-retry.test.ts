@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // Mock the photo-upload primitives so we control the PUT + hashing without a
 // real network call or browser image decode.
 const putMock = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/photo-upload", () => ({
+vi.mock("@/lib/photo-upload", async (load) => ({
+  ...await load<typeof import("@/lib/photo-upload")>(),
   uploadFileWithProgress: putMock,
   fileSha256Hex: vi.fn(async () => "hash"),
   imageDimensions: vi.fn(async () => ({ width: 10, height: 10 })),

@@ -835,7 +835,7 @@ export function createMovingServer(
   for (const name of ["begin_media_upload", "begin_media_upload_batch"] as const) {
     registerGranted(name, {
       title: "Begin media upload",
-      description: "Reserve ordinary private uploads. Supply exact SHA-256 and byte size, plus positive width and height for images. PUT exact bytes to each short-lived product URL, then call finish_media_upload. Retain operationId on retries. Batch results contain an independent receipt per file.",
+      description: "Reserve ordinary private uploads. Supply exact SHA-256 and byte size, plus positive width and height for JPEG, PNG and WebP. When relay.chunks is present, PUT each byte range to uploadUrl with &chunk=<index> and Content-Length. POST {receipts:[...]} in order to uploadUrl, then call finish_media_upload. For small files PUT the whole original. Retain operationId on retries. Batch results contain an independent receipt per file.",
       inputSchema: z.object({ moveId: id, files: z.array(uploadFile) }).strict(),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     }, async input => {

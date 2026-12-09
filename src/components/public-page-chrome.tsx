@@ -275,9 +275,6 @@ export function HowItWorksPanel() {
     <div className="rounded-md border border-border bg-card p-4 shadow-xl shadow-black/25">
       <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-            How it works
-          </p>
           <p className="mt-1 text-lg font-semibold">A move becomes a usable record</p>
         </div>
         <Badge>

@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
@@ -40,6 +41,7 @@ export function PublicMobileNav({
       <SheetContent side="right" className="w-72">
         <SheetHeader>
           <SheetTitle>Menu</SheetTitle>
+          <SheetDescription className="sr-only">Browse Assist With Moving and manage sign-in</SheetDescription>
         </SheetHeader>
         <nav aria-label="Public navigation" className="flex flex-col gap-1 px-4">
           {primary.map((item) => (

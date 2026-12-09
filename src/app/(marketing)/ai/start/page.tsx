@@ -58,9 +58,6 @@ export default function AiStartPage() {
           <div className="rounded-md border border-border bg-card p-4 shadow-xl shadow-black/20">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
-                <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-                  What you will do
-                </p>
                 <p className="mt-1 text-lg font-semibold">
                   Simple connection setup
                 </p>

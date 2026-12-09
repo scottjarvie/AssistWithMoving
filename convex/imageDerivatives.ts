@@ -6,7 +6,8 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { v } from "convex/values";
-import sharp from "sharp";
+import { RENDITION_FORMAT } from "./lib/media/renditions";
+import { evidenceImageSource } from "./lib/media/renderEvidence";
 
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
@@ -47,6 +48,7 @@ function b2Client() {
     region: config.region,
     endpoint: config.endpoint,
     forcePathStyle: true,
+    requestChecksumCalculation: "WHEN_REQUIRED",
     credentials: {
       accessKeyId: config.applicationKeyId,
       secretAccessKey: config.applicationKey,
@@ -117,12 +119,15 @@ export const generateFromOriginal = internalAction({
     bucketName: v.string(),
     moveId: v.id("moves"),
     originalStorageKey: v.string(),
+    mimeType: v.optional(v.string()),
   },
   handler: async (
     ctx,
     args,
   ): Promise<{
     derivativeRefs: Partial<Record<PhotoDerivativeVariant, string>>;
+    width?: number;
+    height?: number;
   }> => {
     const client = b2Client();
     const original = await client.send(
@@ -132,10 +137,12 @@ export const generateFromOriginal = internalAction({
       }),
     );
     const originalBytes = await objectBodyToBuffer(original.Body);
+    const mimeType = args.mimeType ?? original.ContentType ?? "image/jpeg";
+    const source = await evidenceImageSource(originalBytes, mimeType);
     const derivativeRefs: Partial<Record<PhotoDerivativeVariant, string>> = {};
 
     for (const spec of serverDerivativeSpecs) {
-      const { data, info } = await sharp(originalBytes, { failOn: "none" })
+      const { data, info } = await source.image.clone()
         .rotate()
         .resize({
           width: spec.width,
@@ -147,7 +154,7 @@ export const generateFromOriginal = internalAction({
         .toBuffer({ resolveWithObject: true });
       const storageKey = uploadObjectKey({
         moveId: args.moveId,
-        mimeType: "image/webp",
+        mimeType: RENDITION_FORMAT,
         prefix: "photo-derivatives",
       });
 
@@ -157,7 +164,7 @@ export const generateFromOriginal = internalAction({
           Bucket: args.bucketName,
           Key: storageKey,
           Body: data,
-          ContentType: "image/webp",
+          ContentType: RENDITION_FORMAT,
           ContentLength: data.byteLength,
           Metadata: {
             variant: spec.variant,
@@ -170,6 +177,15 @@ export const generateFromOriginal = internalAction({
       derivativeRefs[spec.variant] = storageKey;
     }
 
-    return { derivativeRefs };
+    if (args.photoId && source.text !== undefined) {
+      const data = Buffer.from(source.text);
+      const storageKey = `${args.originalStorageKey}.${crypto.randomUUID()}.txt`;
+      await ctx.runMutation(internal.photos.prepareStoredDerivative, { photoId: args.photoId, storageKey, bytes: data.byteLength });
+      await client.send(new PutObjectCommand({
+        Bucket: args.bucketName, Key: storageKey, Body: data, ContentType: "text/plain; charset=utf-8", ContentLength: data.byteLength,
+      }));
+      await ctx.runMutation(internal.photos.recordStoredDerivative, { photoId: args.photoId, storageKey, bytes: data.byteLength });
+    }
+    return { derivativeRefs, width: source.width, height: source.height };
   },
 });
