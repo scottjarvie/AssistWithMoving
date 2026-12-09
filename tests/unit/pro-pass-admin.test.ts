@@ -670,7 +670,9 @@ describe("account deletion", () => {
     });
     await s.t.mutation(internal.clerkUsers.disableFromWebhook, { clerkUserId: "user_friend" });
     // One membership per step (a Convex function may paginate once), so allow plenty of steps.
-    await s.t.finishAllScheduledFunctions(vi.runAllTimers, 1000);
+    // convex-test accepts maxIterations at runtime though its type omits it.
+    const finishAll = s.t.finishAllScheduledFunctions as (advanceTimers: () => void, maxIterations?: number) => Promise<void>;
+    await finishAll(vi.runAllTimers, 1000);
     expect(JSON.stringify(await s.t.run((ctx) => ctx.db.query("clerkOrganizationMemberships").collect()))).not.toContain("user_friend");
     expect(JSON.stringify(await s.t.run((ctx) => ctx.db.query("auditLogs").collect()))).not.toContain("user_friend");
     expect(JSON.stringify(await s.t.run((ctx) => ctx.db.query("proPassErasureJobs").collect()))).not.toContain("user_friend");

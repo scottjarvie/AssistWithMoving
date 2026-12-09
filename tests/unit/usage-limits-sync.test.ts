@@ -17,8 +17,8 @@ const syncedModules = [
   ["pro-pass-convex", "proPassConvex", PRO_PASS_CONVEX_VERSION],
 ] as const;
 
-it.each(syncedModules)("matches the upstream version and checksum for %s", (name, file, version) => {
-  const source = new URL(`../../convex/lib/usageLimits/${file}.ts`, import.meta.url);
+it.each(syncedModules)("matches the upstream version and checksum for %s", (name, fileBase, version) => {
+  const source = new URL(`../../convex/lib/usageLimits/${fileBase}.ts`, import.meta.url);
   const [header, origin, ...body] = readFileSync(source, "utf8").replaceAll("\r\n", "\n").split("\n");
   const hash = createHash("sha256").update(body.join("\n")).digest("hex");
   expect(header).toBe(`// assist-usage-limits-${name} v${version} sha256:${hash}`);

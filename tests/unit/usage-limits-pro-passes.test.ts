@@ -31,7 +31,7 @@ describe("version and defaults", () => {
     expect(source).not.toMatch(/^import /m);
     const gates = readFileSync(new URL("../../convex/lib/usageLimits/proGates.ts", import.meta.url), "utf8");
     expect(gates).not.toMatch(/stripe/i);
-    expect(gates).not.toMatch(/from "\.\/pro-passes"/);
+    expect(gates).not.toMatch(/from "\.\/(?:pro-passes|proPasses)"/);
     // Both modules share the same time bound and use Object.hasOwn, never the mutable prototype method.
     expect(gates).toContain(`MAX_PASS_TIME_MS = 16_725_225_600_000`);
     expect(source).toContain(`MAX_PRO_PASS_TIME_MS = 16_725_225_600_000`);

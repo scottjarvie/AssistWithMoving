@@ -1,3 +1,5 @@
+"use node";
+
 import sharp from "sharp";
 import { matchesNewEvidenceSignature, usesServerEvidenceDimensions } from "../mediaStorage";
 
