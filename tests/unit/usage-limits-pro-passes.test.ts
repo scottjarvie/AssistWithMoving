@@ -4,8 +4,8 @@ import {
   DAY_MS, DEFAULT_PRO_PASS_DAYS, MAX_PRO_PASS_DAYS, MAX_PRO_PASS_TIME_MS, PRO_PASS_DURATION_PRESETS, ProPassError,
   USAGE_LIMITS_PRO_PASSES_VERSION, attachProPassUser, createProPass, extendProPass, findActiveProPass,
   applyProPassGrant, isProPassActive, normalizeProPassEmail, planProPassGrant, proPassStatus, regrantProPass, revokeProPass, type ProPassRecord,
-} from "../../convex/lib/usageLimits/pro-passes";
-import { checkFeature, defineProPlanConfig, existingDataAccess, hasProAccess, planKey, storageLimitInputs } from "../../convex/lib/usageLimits/pro-gates";
+} from "../../convex/lib/usageLimits/proPasses";
+import { checkFeature, defineProPlanConfig, existingDataAccess, hasProAccess, planKey, storageLimitInputs } from "../../convex/lib/usageLimits/proGates";
 
 const now = Date.parse("2026-12-08T15:00:00Z");
 const admin = "user_scott";
@@ -26,12 +26,12 @@ describe("version and defaults", () => {
     expect(Object.isFrozen(PRO_PASS_DURATION_PRESETS)).toBe(true);
   });
   it("contains no payment code and imports nothing", () => {
-    const source = readFileSync(new URL("../../convex/lib/usageLimits/pro-passes.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../../convex/lib/usageLimits/proPasses.ts", import.meta.url), "utf8");
     expect(source).not.toMatch(/stripe|checkout|invoice|subscription|price_/i);
     expect(source).not.toMatch(/^import /m);
-    const gates = readFileSync(new URL("../../convex/lib/usageLimits/pro-gates.ts", import.meta.url), "utf8");
+    const gates = readFileSync(new URL("../../convex/lib/usageLimits/proGates.ts", import.meta.url), "utf8");
     expect(gates).not.toMatch(/stripe/i);
-    expect(gates).not.toMatch(/from "\.\/pro-passes"/);
+    expect(gates).not.toMatch(/from "\.\/(?:pro-passes|proPasses)"/);
     // Both modules share the same time bound and use Object.hasOwn, never the mutable prototype method.
     expect(gates).toContain(`MAX_PASS_TIME_MS = 16_725_225_600_000`);
     expect(source).toContain(`MAX_PRO_PASS_TIME_MS = 16_725_225_600_000`);
@@ -495,7 +495,7 @@ describe("R4 hardening", () => {
   });
   it("type-checks under a site's Convex lib ES2021 setting", async () => {
     const ts = await import("typescript");
-    const files = ["core.ts", "pro-gates.ts", "pro-passes.ts"].map((f) => new URL(`../../convex/lib/usageLimits/${f}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+    const files = ["core.ts", "proGates.ts", "proPasses.ts"].map((f) => new URL(`../../convex/lib/usageLimits/${f}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
     const program = ts.createProgram(files, {
       lib: ["lib.es2021.d.ts", "lib.dom.d.ts"], target: ts.ScriptTarget.ES2021, module: ts.ModuleKind.ESNext,
       moduleResolution: ts.ModuleResolutionKind.Bundler, strict: true, noEmit: true, skipLibCheck: true, isolatedModules: true,

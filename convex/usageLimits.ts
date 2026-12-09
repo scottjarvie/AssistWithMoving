@@ -18,7 +18,7 @@ import { requireHouseholdPermission } from "./lib/permissions";
 import { nullableLimitPatch, enforcementValidator } from "./usageLimitsSchema";
 import { nextHourStart, nextDayStart, batchVerdict, ownerReady, ownerEnforcement, aiStorage, applyStoredRemoval, applyCommit, applyRelease, applyReserve, applyStoredAddition, checkCommit, checkUpload, checkFileSize, effectiveLimits, emptyCounters, rollBuckets, storageSummary, storageLine, usageLimitError, validateLimits, validatePlanStoredBytes, validateFileCaps, type Refusal, type UsageCounters, type LimitSettings, DEFAULT_PLAN_STORED_BYTES } from "./lib/usageLimits/core";
 
-import { defineProPlanConfig, hasProAccess } from "./lib/usageLimits/pro-gates";
+import { defineProPlanConfig, hasProAccess } from "./lib/usageLimits/proGates";
 
 import { siteDefaults } from "./lib/mediaStorage";
 type Ctx = QueryCtx | MutationCtx;

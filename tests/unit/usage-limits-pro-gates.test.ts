@@ -8,7 +8,7 @@ import {
   existingDataAccess, gateWindowKey, hasProAccess, proAccessSource, inspectProPlan, mcpFeatureText, nextMonthStart, planKey,
   resolveProPlanConfig, sanitizeProPlanSettings, storageLimitInputs, validateAdminPlanPatch, validateProPlanConfig,
   type ProPlanConfig,
-} from "../../convex/lib/usageLimits/pro-gates";
+} from "../../convex/lib/usageLimits/proGates";
 
 const now = Date.parse("2026-12-08T15:00:00Z");
 const free = { isPro: false, isAdmin: false };

@@ -1,6 +1,6 @@
 import { matchesNewEvidenceSignature } from "./lib/mediaStorage";
 import { aiMediaUrl, assertAiMediaReply, relayInstructions } from "./lib/aiMediaCapability";
-import { RELAY_CHUNK_BYTES } from "./lib/media/upload-contract";
+import { RELAY_CHUNK_BYTES } from "./lib/media/uploadContract";
 import { ConvexError, v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";

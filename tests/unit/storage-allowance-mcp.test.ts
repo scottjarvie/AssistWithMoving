@@ -133,7 +133,7 @@ it("repeat attachment of the same stored photo changes no bytes", async () => {
 });
 
 it("serves REST upload and display capabilities on the product origin", async () => {
-  const { assertNoProviderAddress } = await import("../../convex/lib/media/upload-contract");
+  const { assertNoProviderAddress } = await import("../../convex/lib/media/uploadContract");
   const f = await fixture();
   const key = await f.key();
   const authorization = `Bearer ${key.raw}`;

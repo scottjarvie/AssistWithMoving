@@ -1,5 +1,5 @@
 import { EncryptJWT, jwtDecrypt, type JWTPayload } from "jose";
-import { assertNoProviderAddress, ownOrigin, planRelayChunks, RELAY_CHUNK_BYTES } from "./media/upload-contract";
+import { assertNoProviderAddress, ownOrigin, planRelayChunks, RELAY_CHUNK_BYTES } from "./media/uploadContract";
 
 type Purpose = "display" | "rest-put" | "relay-chunk";
 

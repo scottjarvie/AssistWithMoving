@@ -86,7 +86,7 @@ async function fixture() {
 }
 
 import { transportLimits } from "../../shared/media-limits.mjs";
-import { assertNoProviderAddress, RELAY_CHUNK_BYTES } from "../../convex/lib/media/upload-contract";
+import { assertNoProviderAddress, RELAY_CHUNK_BYTES } from "../../convex/lib/media/uploadContract";
 import { canonicalRequestBytes, normalizeUploadBound, relayCap, filesCap } from "../../convex/lib/aiUploadCaps";
 async function aiFixture() {
   const f = await fixture();
