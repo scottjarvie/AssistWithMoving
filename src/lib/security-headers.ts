@@ -16,6 +16,8 @@ export const contentSecurityPolicy = [
     "'self'",
     "'unsafe-inline'",
     "'unsafe-eval'",
+    // Clerk loads its production JS and UI bundles from this custom origin.
+    "https://clerk.movingmanifest.com",
     "https://*.clerk.accounts.dev",
     "https://*.clerk.com",
     "https://*.clerk.services",

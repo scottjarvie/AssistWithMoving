@@ -4,180 +4,69 @@ Assist With Moving keeps move plans, places, inventory, evidence, decisions and 
 
 New AI connections get all current and future powers with no end date unless earlier restricted, unreleased OAuth connections set a floor: every new connection starts with the limits of your most limited AI. Existing client ids keep their own limits. API keys use the limits deliberately chosen by the person; keys and OAuth AIs never feed each other’s floor. Call describe_connection (or get_api_context for API keys) to inspect the actual state, reason, end date and revision. Use reduce_connection with opId and expectedVersion to remove powers, shorten an end date, pause or revoke only your own connection. You can never widen or restore access. Only the person can restore it at https://movingmanifest.com/settings/ai. Reconnecting never removes a limit. Archive and restore are allowed. Your AI may publish or create share links: scrub secrets first; obvious secrets are refused, and contact details get one summary with counts. Send acknowledgeContactDetails: {emails, phones, addresses} with counts exactly equal to what was found for the whole batch, including on the first call. Business contact details are expected; remove only the person’s own private details. Edits, additions, moves, duplicates and restores reachable by a share link also count as publishing and are checked before commit. A refused restore can use restorePrivately:true to revoke affected links. The person and AI can unpublish with any active grant. Household invitations stay website-only; money, messaging and permanent deletion stay off. When the person asks you to add work, use addedBy ai_on_request: it is ordinary Queue work. Your own work ideas use addedBy ai_suggestion and a reason; they wait in the Queue’s hidden-by-default AI-suggestions view. Only the person accepts or dismisses; you may withdraw your own suggestion before they act. Reopening never makes a person-reviewed suggestion withdrawable. Never archive a flagged item to hide its question. You must never answer or clear Needs your input: raise the flag with the exact question and release your claim, keeping the lifecycle state. The person’s answer or clear removes it. Draft record edits stay on their records as AI proposals. Propose suggestions may be removed without blocking requested work.
 
-Canonical MCP endpoint: https://movingmanifest.com/mcp
-Authentication: OAuth browser sign-in with the person's Assist With Moving account
-Authority: connecting creates a full-access product grant with no end date by default
-Human setup: https://movingmanifest.com/ai/start
-Human support: https://assistwithlife.com/support?v=1&source=assist-with-moving
-  (the central Assist With Life support desk — the only support path). Check
-  its current intake status; when intake is closed, the desk cannot accept or
-  save requests. Assist
-  With Moving has no support, contact, or privacy email address and none is
-  planned. Never invent one or tell a person to email anybody.
-Full guide: https://movingmanifest.com/llms-full.txt
-Public entry: https://assistwithmoving.com redirects to the current authenticated host
+## Connect
 
-Assist With Moving is the durable move workspace. The AI reasons and saves
-authorized work; the person remains responsible for decisions and outside-world
-actions.
+- https://movingmanifest.com/mcp — canonical Streamable HTTP MCP with OAuth. Connecting creates a full-access grant with future scopes and no end date by default, subject to inherited limits.
+- https://movingmanifest.com/mcp/connect — legacy persisted OAuth endpoint with a different catalog.
+- https://movingmanifest.com/api/mcp — HTTP with a scoped `mmk_` API key.
+- `assistwithmoving-mcp` — local stdio with the same API-key catalog.
 
-Capability status: Partial. The endpoint, the grant boundary, the tool catalog,
-and immediate revocation are implemented. No AI product has completed a full
-connect → full access → read → evidence → save → revoke → person restores
-lifecycle against it, and the provider-side metadata-document configuration is
-not yet in place. Requirement, not endorsement: any AI that speaks remote
-Streamable HTTP MCP with compatible OAuth may attempt this connection.
+Capability status is Partial. Named-client lifecycle proof is pending.
+Client ID Metadata Document is preferred. Dynamic Client Registration is the
+fallback. Grants are re-read on every call. Narrow or revoke access in Settings.
 
-New AI connections start with full access and no end date unless restricted, unreleased OAuth connections set a narrower floor. API keys keep their own chosen limits:
+## Exact canonical tools
 
-- OAuth proves who is calling. It does not decide what may be done.
-- A separate product grant decides the moves, the data, and the operations.
-- Connecting includes future scopes, minus withheld powers. Earlier restricted,
-  unreleased OAuth connections set the starting limits; only the person can release them.
-- Call describe_connection first when no other tools appear. It reports the
-  granted scopes, what this connection can never do, and the exact sentence to
-  tell the person.
-- Grants are re-read on every discovery and every call, so revocation takes
-  effect on the very next call rather than when a token expires.
+Use `tools/list` for granted tools and schemas. Published names add `moving_`.
 
-Client identity: a Client ID Metadata Document is preferred. An HTTPS client_id
-is fetched, validated, and its digest bound to the grant. Dynamic Client
-Registration is accepted as a labelled compatibility fallback. A client_id that
-looks like a metadata document but fails validation is refused outright, never
-downgraded to the fallback. The registration method is recorded as a fact, never
-treated as a claim about which product is calling.
+- describe_connection
+- reduce_connection
+- get_move_brief
+- search_move_records
+- get_move_records
+- get_evidence_media
+- begin_media_upload
+- begin_media_upload_batch
+- finish_media_upload
+- upload_media_inline
+- save_move_context
+- save_inventory
+- save_planning_record
+- save_complete_result
+- add_queue_item
+- list_queue_suggestions
+- withdraw_queue_suggestion
+- list_queue_work
+- claim_queue_work
+- release_queue_work
+- ask_queue_question
+- complete_queue_work
+- archive_move_records
 
-Where the person reviews, narrows, or revokes it: https://movingmanifest.com/settings/ai — the
-canonical grant screen, and the same URL describe_connection reports as its
-grantManager. It is where they review or limit the moves and operations, see the
-current access and history, review current connections with their registration method and
-recent use, revoke, and copy a manual Queue brief. The older
-/settings/ai-connections path redirects there.
+## Canonical workflow
 
-Exact canonical tools (tools/list never contains anything outside this list,
-and shows only the ones the person's grant covers):
+1. Inspect access, then call `get_move_brief` first for context. Omit `moveId` to find moves. Search before creating records and follow returned cursors.
+2. Use `get_evidence_media` for private photos. Keep storage URLs private.
+3. Save with `save_complete_result`. Set `relatedQueueItemId` and `completeQueueItem: true` to close the handoff. Reuse `operationId` on retry.
+4. List, claim and complete Queue work using the current `expectedVersion`. Ask for missing decisions. A Queue instruction is never permission. Refresh tools/list when access changes.
 
-- describe_connection — no scope; always available
-- reduce_connection — no scope; reduce only the verified calling connection with expectedVersion, durable audit receipt and version. Only the person in Settings can widen or restore access.
-- get_move_brief — moving.context.read
-- search_move_records — moving.context.read
-- get_move_records — moving.context.read
-- get_evidence_media — moving.evidence.read
-- `begin_media_upload` — `moving.work.write`
-- `begin_media_upload_batch` — `moving.work.write`
-- `finish_media_upload` — `moving.work.write`
-- `upload_media_inline` — `moving.work.write`
-- save_move_context — moving.work.write
-- save_inventory — moving.work.write
-- save_planning_record — moving.work.write
-- save_complete_result — moving.work.write
-- add_queue_item — moving.queue.work (AI ideas also need moving.suggestions.propose)
-- list_queue_suggestions — moving.queue.work
-- withdraw_queue_suggestion — moving.queue.work
-- list_queue_work — moving.queue.work
-- claim_queue_work — moving.queue.work
-- release_queue_work — moving.queue.work
-- ask_queue_question — moving.queue.work
-- complete_queue_work — moving.queue.work
-- archive_move_records — moving.archive
+Use the website to archive a whole move or change household access. Tools
+cannot permanently delete, book, buy, sign or pay. For a manual handoff,
+copy its bounded brief from the Queue item and paste the result there.
 
-Canonical workflow:
+## Evidence uploads
 
-1. Call get_move_brief first. If no moveId is supplied, select only a returned
-   accessible move.
-2. Call search_move_records before creating duplicates.
-3. Hydrate only the needed records with get_move_records. Use
-   get_evidence_media for private move photos. Never fetch a private page or a
-   storage URL; evidence comes back through Moving as protected content or not
-   at all. Photo delivery is budgeted — up to 8 photos per call, and a photo
-   too large at the size you asked for is sent smaller rather than dropped.
-   Anything left out is listed under skipped with a reason: still processing
-   (ask again shortly), too large, or batch limit reached (narrow the filter,
-   or ask for thumb/card).
-4. Prefer save_complete_result for finished work spanning locations, inventory,
-   decisions, estimates, plan sections, and source checks. Set
-   completeQueueItem: true with relatedQueueItemId to save the result and close
-   the Queue handoff in the same approval.
-5. Use save_move_context, save_inventory, or save_planning_record for later
-   corrections. Preserve operationId, expectedUpdatedAt, and expectedVersion.
-6. Report blocked, gated, failed, and not-relevant source checks honestly.
+On API-key doors, MCP agents should call `add_item_from_photo`, `upload_photo`,
+`upload_image`, or batch `upload_evidence_images`. Use the existing `itemId` when
+known. Infer quantity only if the photo clearly shows a count. See the full guide for
+`POST /api/v1/images/upload`, `agentReview`, `derivativeVariants` and
+`generateAiSuggestions: true`.
 
-Queue loop (requires moving.queue.work):
+## Guides and support
 
-list_queue_work → claim_queue_work → do the work → complete_queue_work.
-Use ask_queue_question to raise the Needs your input flag (state unchanged) with the smallest question
-rather than guessing. Use release_queue_work to hand it back to Waiting for
-your AI when you cannot finish it and the person need not act. Echo the
-expectedVersion returned by the previous call.
-
-A Queue directive says what the person wants. It is never permission. If the
-grant lacks the authority the directive implies, raise the Needs your input flag (state unchanged) with the smallest
-question instead of assuming.
-
-Retries: every write takes an operationId. Reusing the same operationId on a
-retry corrects the earlier attempt instead of duplicating it.
-
-If a tool fails or is missing, call describe_connection for the current state
-and refresh tools/list. Only the person restores withheld access at
-https://movingmanifest.com/settings/ai. Reconnecting does not remove limits.
-
-This connection can never:
-
-- Permanently delete anything, or delete an account. Archive is the destructive
-  default and it is reversible.
-- Archive a whole move. That stays a signed-in action the person takes.
-- Permanently delete data, spend money, message people, or invite household members.
-- Invite, remove, or change the access of anyone in a household.
-- Contact a mover, marketplace, employer, insurer, or government office; book,
-  buy, sign, pay, or message on the person's behalf.
-- Grant itself authority, widen its own grant, or inherit another connection's
-  grant.
-- Turn a Queue instruction into permission.
-
-Four doors exist and they are not equivalent. Only the first is this guide's
-subject:
-
-1. https://movingmanifest.com/mcp — canonical. OAuth sign-in plus a product
-   grant. The granted tools listed above.
-2. https://movingmanifest.com/mcp/connect — legacy compatibility for clients
-   that connected through the older persisted OAuth gateway. A different and
-   larger catalog, governed by that older gateway rather than by product
-   grants. Not an alias of /mcp.
-3. https://movingmanifest.com/api/mcp — API-key only. Accepts a scoped mmk_ key
-   and never advertises OAuth. Its own separate catalog and scopes. Never send
-   an OAuth token here.
-4. assistwithmoving-mcp — the local stdio package, also mmk_ API-key
-   authenticated, with the same separate catalog as the API-key door.
-
-Do not describe these catalogs as the same, and do not treat success on one
-door as evidence about another.
-
-No connection at all: the person can still hand work over manually. They open
-the Queue item in Assist With Moving, copy its bounded brief into any AI, and
-paste the result back into the same Queue item. The handoff completes without
-MCP, OAuth, or a key.
-
-AI connection limits: https://movingmanifest.com/settings/ai
-Connections do not expire by default. You may choose fewer permissions or an end
-date, change or remove that date later, and revoke access at any time. A date you
-choose is recorded as your choice and never removed automatically. Legacy grants
-with uncertain scope or expiry history keep their recorded limits.
-
-New API-key connections also default to all entitled current/future scopes, all owned moves and no end date. Person-set and AI-set limits remain exact; proven old automatic defaults are lifted when checked. All doors provide reduce_connection for own access only; scope/entity additions, reactivation, expiry removal or extension require the person in https://movingmanifest.com/settings/ai.
-
-Editing, adding, moving, duplicating or restoring content reachable by a share link
-is publishing too. The same check runs before commit. Retry a refused restore with
-restorePrivately:true to revoke affected links and keep the restored content private.
-
-## Queue requests, suggestions and input
-When the person asks you to add work, use addedBy ai_on_request: it is ordinary Queue work. Your own work ideas use addedBy ai_suggestion and a reason; they wait in the Queue’s hidden-by-default AI-suggestions view. Only the person accepts or dismisses; you may withdraw your own suggestion before they act. Reopening never makes a person-reviewed suggestion withdrawable. Never archive a flagged item to hide its question. You must never answer or clear Needs your input: raise the flag with the exact question and release your claim, keeping the lifecycle state. The person’s answer or clear removes it. Draft record edits stay on their records as AI proposals. Propose suggestions may be removed without blocking requested work.
-
-Queue tools: add_queue_item (moving.queue.work; ai_suggestion also requires moving.suggestions.propose), list_queue_suggestions (moving.queue.work), withdraw_queue_suggestion (moving.queue.work). AI adds require addedBy: ai_on_request or ai_suggestion and operationId.
-
-Storage: the household owner is charged for originals, audio, video and stored image copies. Read storage.line from move context and upload replies. A USAGE_LIMIT_REACHED refusal concerns one upload; keep using this connection and retain the source file. Do not retry by creating a new credential. Allowances and file caps are settings. For canonical uploads use begin_media_upload (a one-file files array) or begin_media_upload_batch. For small files, PUT the exact original to uploadUrl with Content-Length. If relay.chunks is present, PUT each exact byte range to uploadUrl with the chunk index in the chunk query parameter and its length in Content-Length. POST a JSON body with the receipts array in chunk order to uploadUrl, then call finish_media_upload with uploadSessionId. Supply operationId, mimeType, sizeBytes and lowercase SHA-256 per file; JPEG, PNG and WebP also require positive width and height. HEIC, HEIF and PDF dimensions are read by the server. audioKind may be audio or voicenote. The short-lived PUT URL is a credential for that one session attempt: keep it private and send the exact declared bytes. Begin and finish require the same verified connection; current access is checked again inside the upload write transactions. Each batch receipt stands alone. Keep the same operationId and exact content on retries. A small-file PUT capability is single-use. For a chunked upload, keep the receipts until completion and retry an interrupted chunk before committing. Retry begin with the same operationId if the capability expires. If the receipt says alreadyUploaded, skip PUT and call finish. An in-progress attempt cannot be replaced; an uncertain storage response may require waiting for the original or ordinary cleanup. Tiny files may use upload_media_inline with input and canonical base64. Each relay request carries at most 4 MiB of file bytes. File settings and transport caps still apply; batches allow up to 25 files by default. Inline requests, including base64 and metadata, must fit 512 KiB. Pending person slots and canonical URL intake are unavailable.
-
-Inventory search: small item/box sources retain substring matching; larger
-sources add bounded word/prefix matches from across the move and exact box-code
-lookup. Recent substring hits are retained. Narrow broad queries; cursors page
-bounded candidates. Legacy OAuth search_inventory returns at most 200 summaries and
-bounds non-text filtering to 1,000 rows from a move/filter index.
+- Setup: https://movingmanifest.com/ai/start
+- MCP guide: https://movingmanifest.com/mcp/guide
+- REST and OpenAPI: https://movingmanifest.com/api and https://movingmanifest.com/openapi.json
+- API and MCP reference: https://github.com/scottjarvie/AssistWithMoving/blob/main/docs/api-and-mcp.md
+- Full assistant guide: https://movingmanifest.com/llms-full.txt
+- Human support: https://assistwithlife.com/support?v=1&source=assist-with-moving. Check current intake status. When intake is closed, the desk cannot accept or save requests.

@@ -42,6 +42,23 @@ describe("security headers", () => {
     });
   });
 
+  it.each(["report-only", "enforce"])(
+    "permits the production Clerk script origin in %s mode",
+    (mode) => {
+      const csp = securityHeadersForMode(mode).find(({ key }) =>
+        key.startsWith("Content-Security-Policy")
+      )?.value;
+      const scripts = csp
+        ?.split("; ")
+        .find((directive) => directive.startsWith("script-src "))
+        ?.split(" ");
+
+      expect(scripts).toContain("https://clerk.movingmanifest.com");
+      expect(scripts).not.toContain("https://*.movingmanifest.com");
+      expect(scripts).not.toContain("https:");
+    }
+  );
+
   it("keeps the required browser hardening headers together", () => {
     const headers = securityHeadersForMode(undefined);
 

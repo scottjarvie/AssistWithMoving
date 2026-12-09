@@ -748,7 +748,7 @@ const BRING_YOUR_AI_SURFACES = [
 /** Surfaces that publish the catalog itself, and how to read it back out. */
 const CATALOG_SURFACES = [
   { path: "public/ai.txt", after: "Exact canonical tools" },
-  { path: "public/llms.txt", after: "exposes exactly these tools" },
+  { path: "public/llms.txt", after: "Exact canonical tools" },
   { path: "public/llms-full.txt", after: "Canonical tools and the scope" },
   { path: "src/app/(marketing)/ai/page.tsx", marker: true },
   { path: "src/app/(marketing)/mcp/guide/page.tsx", marker: true },
@@ -787,6 +787,15 @@ function documentedMarkerCatalog(text: string) {
 }
 
 describe("Bring Your AI documentation truth", () => {
+  it("publishes a single compact entry guide at both discovery URLs", () => {
+    const entryGuide = surfaceText("public/ai.txt");
+
+    expect(surfaceText("public/llms.txt")).toBe(entryGuide);
+    expect(Buffer.byteLength(entryGuide)).toBeLessThanOrEqual(6_000);
+    expect(entryGuide).toContain("https://movingmanifest.com/llms-full.txt");
+    expect(entryGuide).toContain("/blob/main/docs/api-and-mcp.md");
+  });
+
   it("publishes exactly the shipped canonical tool catalog on every surface that lists it", () => {
     const expected = canonicalToolNames();
 
