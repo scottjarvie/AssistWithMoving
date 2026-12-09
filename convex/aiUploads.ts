@@ -84,11 +84,12 @@ export const resolve = internalQuery({
 });
 /** Consume the URL credential in the same transaction that grants one attempt. */
 export const claimPut = internalMutation({
-  args: { uploadSessionId: v.id("photoUploadSessions"), token: v.string(), principal: v.optional(mcpPrincipalValidator) },
+  args: { uploadSessionId: v.id("photoUploadSessions"), token: v.string(), principal: v.optional(mcpPrincipalValidator), singlePut: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<Doc<"photoUploadSessions">> => {
     const access = await requireAiUploadSession(ctx, args);
     const session = access?.session;
     if (!session?.aiUpload || session.completedPhotoId || session.aiUpload.transferred || (session.aiUpload.putState ?? "awaiting") !== "awaiting") return invalid("This PUT capability has already been consumed. Retry begin with the same operationId and content.");
+    if (args.singlePut && session.expectedSizeBytes > RELAY_CHUNK_BYTES) return invalid("Upload this file in chunks using the returned plan.");
     const binding = { ...session.aiUpload, putState: "in_progress" as const };
     await ctx.db.patch(session._id, { aiUpload: binding });
     return { ...session, aiUpload: binding };
@@ -130,9 +131,7 @@ export async function handlePut(ctx: ActionCtx, request: Request): Promise<Respo
   try {
     const url = new URL(request.url), token = url.searchParams.get("token") ?? "";
     const uploadSessionId = url.searchParams.get("session") as Id<"photoUploadSessions">;
-    const pending = await ctx.runQuery(internal.aiUploads.resolve, { uploadSessionId, token });
-    if (pending.expectedSizeBytes > RELAY_CHUNK_BYTES) return invalid("Upload this file in chunks using the returned plan.");
-    const session = await ctx.runMutation(internal.aiUploads.claimPut, { uploadSessionId, token });
+    const session = await ctx.runMutation(internal.aiUploads.claimPut, { uploadSessionId, token, singlePut: true });
     claimed = session; attempt.uncertain = session.aiUpload!.putUncertain === true;
     const upload = session.aiUpload!;
     if (Number(request.headers.get("content-length")) !== session.expectedSizeBytes) invalid("Send the declared Content-Length.");

@@ -40,14 +40,25 @@ it("accepts and decodes HEIC originals, including HEIF declarations", async () =
   expect(matchesNewEvidenceSignature(bytes, "application/pdf")).toBe(false);
 });
 
-it("renders a PDF cover and extracts its text without altering the original", async () => {
-  const bytes = invoicePdf();
-  const before = Buffer.from(bytes);
-  const rendered = await evidenceImageSource(bytes, "application/pdf");
-  expect(rendered.width).toBe(480);
-  expect(rendered.height).toBe(660);
-  expect(rendered.text).toBe("Moving quote");
-  expect((await rendered.image.webp().toBuffer()).toString("ascii", 8, 12)).toBe("WEBP");
-  expect(bytes.equals(before)).toBe(true);
-  await expect(evidenceImageSource(Buffer.from("invalid"), "application/pdf")).rejects.toThrow("declared type");
+it.each(["runtime defaults", "without Promise.withResolvers"])("renders a PDF cover and text (%s)", async (runtime) => {
+  const nativeResolvers = Object.getOwnPropertyDescriptor(Promise, "withResolvers");
+  const removeResolvers = runtime === "without Promise.withResolvers";
+  if (removeResolvers) Reflect.deleteProperty(Promise, "withResolvers");
+  try {
+    const bytes = invoicePdf();
+    const before = Buffer.from(bytes);
+    const rendered = await evidenceImageSource(bytes, "application/pdf");
+    expect(rendered.width).toBe(480);
+    expect(rendered.height).toBe(660);
+    expect(rendered.text).toBe("Moving quote");
+    expect((await rendered.image.webp().toBuffer()).toString("ascii", 8, 12)).toBe("WEBP");
+    expect(bytes.equals(before)).toBe(true);
+    if (!removeResolvers && nativeResolvers) {
+      expect(Object.getOwnPropertyDescriptor(Promise, "withResolvers")).toEqual(nativeResolvers);
+    }
+    await expect(evidenceImageSource(Buffer.from("invalid"), "application/pdf")).rejects.toThrow("declared type");
+  } finally {
+    if (nativeResolvers) Object.defineProperty(Promise, "withResolvers", nativeResolvers);
+    else Reflect.deleteProperty(Promise, "withResolvers");
+  }
 });

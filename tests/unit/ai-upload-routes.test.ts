@@ -544,6 +544,13 @@ it("assembles an original through 4 MiB requests and B2 multipart without exposi
   expect(() => assertNoProviderAddress(JSON.stringify(receipt), ["storage.invalid"])).not.toThrow();
   expect(receipt.relay!.chunks.map(chunk => chunk.sizeBytes)).toEqual([RELAY_CHUNK_BYTES, RELAY_CHUNK_BYTES, 123]);
   const url = new URL(receipt.uploadUrl!);
+  const unchunked = await f.t.fetch(`/ai-upload${url.search}`, {
+    method: "PUT", headers: { "Content-Length": String(bytes.length) },
+  });
+  expect(unchunked.status).toBe(400);
+  expect(await unchunked.json()).toMatchObject({
+    error: { code: "INVALID_UPLOAD", message: "Upload this file in chunks using the returned plan." },
+  });
   const chunkReceipts = [];
   for (const chunk of receipt.relay!.chunks) {
     url.searchParams.set("chunk", String(chunk.index));

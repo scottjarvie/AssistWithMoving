@@ -31,6 +31,23 @@ export async function evidenceImageSource(original: Buffer, mimeType: string) {
 }
 
 async function renderPdf(original: Buffer) {
+  // PDF.js also uses this in its fake worker on Node 20. Install it before
+  // loading PDF.js and keep any native implementation supplied by the runtime.
+  if (typeof Reflect.get(Promise, "withResolvers") !== "function") {
+    Object.defineProperty(Promise, "withResolvers", {
+      configurable: true,
+      writable: true,
+      value: function withResolvers<T>(this: PromiseConstructor) {
+        let resolve!: (value: T | PromiseLike<T>) => void;
+        let reject!: (reason?: unknown) => void;
+        const promise = new this<T>((onResolve, onReject) => {
+          resolve = onResolve;
+          reject = onReject;
+        });
+        return { promise, resolve, reject };
+      },
+    });
+  }
   const [{ getDocument }, { createCanvas }] = await Promise.all([
     import("pdfjs-dist/legacy/build/pdf.mjs"),
     import("@napi-rs/canvas"),
