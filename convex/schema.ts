@@ -922,7 +922,9 @@ export default defineSchema({
     .index("by_clerk_membership_id", ["clerkOrganizationMembershipId"])
     .index("by_clerk_org_user", ["clerkOrganizationId", "clerkUserId"])
     .index("by_org_status", ["clerkOrganizationId", "status"])
-    .index("by_user_status", ["userId", "status"]),
+    .index("by_user_status", ["userId", "status"])
+    // Additive: lets a Clerk user.deleted find and scrub this person's membership rows.
+    .index("by_clerk_user", ["clerkUserId"]),
 
   accountExportJobs: defineTable({
     userId: v.id("users"),

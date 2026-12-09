@@ -1,4 +1,4 @@
-import { sameImageFamily, sniffImageType } from "./media/upload-contract";
+import { sameImageFamily, sniffImageType } from "./media/uploadContract";
 import { AUDIO_TYPES, normalizeAudioMime } from "./media/audio";
 import { checkFileSize, formatBytes } from "./usageLimits/core";
 export const mediaKinds = ["image", "audio", "video"] as const;

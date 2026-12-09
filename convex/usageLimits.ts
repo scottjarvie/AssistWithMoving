@@ -18,8 +18,8 @@ import { requireHouseholdPermission } from "./lib/permissions";
 import { nullableLimitPatch, enforcementValidator } from "./usageLimitsSchema";
 import { nextHourStart, nextDayStart, batchVerdict, ownerReady, ownerEnforcement, aiStorage, applyStoredRemoval, applyCommit, applyRelease, applyReserve, applyStoredAddition, checkCommit, checkUpload, checkFileSize, effectiveLimits, emptyCounters, rollBuckets, storageSummary, storageLine, usageLimitError, validateLimits, validatePlanStoredBytes, validateFileCaps, type Refusal, type UsageCounters, type LimitSettings, DEFAULT_PLAN_STORED_BYTES } from "./lib/usageLimits/core";
 
-import { defineProPlanConfig, hasProAccess } from "./lib/usageLimits/pro-gates";
-import type { ProPassRecord } from "./lib/usageLimits/pro-passes";
+import { defineProPlanConfig, hasProAccess } from "./lib/usageLimits/proGates";
+import type { ProPassRecord } from "./lib/usageLimits/proPasses";
 import { activeProPassForAccount } from "./lib/proPassAccess";
 
 import { siteDefaults } from "./lib/mediaStorage";
@@ -46,27 +46,16 @@ export async function ownerFor(ctx: Ctx, householdId: Id<"households">) {
   if (!household) throw new ConvexError("Household not found.");
   return household.ownerUserId;
 }
-/** Households read per owner when deciding the plan; the first non-free tier answers early. */
-export const OWNER_HOUSEHOLD_PLAN_SCAN_LIMIT = 200;
-async function ownerHasNonFreeTier(ctx: Ctx, ownerId: Id<"users">) {
-  let read = 0;
-  for await (const household of ctx.db.query("households").withIndex("by_owner", q => q.eq("ownerUserId", ownerId))) {
-    const profile = await billingProfileForHousehold(ctx, household._id);
-    if (profile && profile.tier !== "free") return true;
-    read += 1;
-    if (read >= OWNER_HOUSEHOLD_PLAN_SCAN_LIMIT) return false;
-  }
-  return false;
-}
 export async function limitsFor(ctx: Ctx, householdId: Id<"households">) {
   const ownerId = await ownerFor(ctx, householdId);
   const user = await ctx.db.get(ownerId);
   const site = await ctx.db.query("usageLimitSettings").withIndex("by_key", q => q.eq("key", "site")).unique();
   const override = await ctx.db.query("usageLimitOverrides").withIndex("by_owner", q => q.eq("ownerId", ownerId)).unique();
-  const paidTier = await ownerHasNonFreeTier(ctx, ownerId);
+  const households = await ctx.db.query("households").withIndex("by_owner", q => q.eq("ownerUserId", ownerId)).collect();
+  const profiles = await Promise.all(households.map(h => billingProfileForHousehold(ctx, h._id)));
   const now = Date.now();
   const proPass = await activeProPassForAccount(ctx, user, now);
-  const plan = storagePlan(paidTier ? "pro" : "free", appRoleForEmail(user?.email, user?.appRole) === "admin", proPass, now);
+  const plan = storagePlan(profiles.some(profile => profile && profile.tier !== "free") ? "pro" : "free", appRoleForEmail(user?.email, user?.appRole) === "admin", proPass, now);
   return { ownerId, site, override, effective: effectiveLimits(siteStorageDefaults(site), override, plan) };
 }
 async function rowFor(ctx: Ctx, ownerId: string) { return ctx.db.query("usageCounters").withIndex("by_owner", q => q.eq("ownerId", ownerId)).unique(); }

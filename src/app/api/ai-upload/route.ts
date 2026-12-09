@@ -1,4 +1,4 @@
-import { RELAY_CHUNK_BYTES } from "../../../../convex/lib/media/upload-contract";
+import { RELAY_CHUNK_BYTES } from "../../../../convex/lib/media/uploadContract";
 import { localPublicAuthEnabled } from "@/lib/localLiveAuth";
 
 async function forward(request: Request) {

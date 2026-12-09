@@ -3,7 +3,15 @@ import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { appRoleForEmail } from "./lib/admin";
 import { recordAuditEvent } from "./lib/audit";
-import { clerkSubjectDigest, isClerkSubjectDeleted, recordVerifiedEmails, startProPassErasure } from "./lib/proPassAccess";
+import {
+  clerkSubjectDigest,
+  forgetClerkSubject,
+  isAccountDeleted,
+  isClerkSubjectDeleted,
+  recordVerifiedEmails,
+  startProPassErasure,
+} from "./lib/proPassAccess";
+import { normalizeProPassEmail } from "./lib/usageLimits/proPasses";
 import { claimPendingHouseholdInvitationsForUser } from "./lib/householdInvitations";
 import { claimPendingMoveParticipantsForUser } from "./lib/moveParticipantClaim";
 
@@ -27,12 +35,21 @@ export const upsertFromWebhook = internalMutation({
       .withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", args.clerkUserId))
       .unique();
 
+    // Admin by configured email needs Clerk's positive verification of that address in this
+    // snapshot; an existing admin role is kept either way.
+    const primary = normalizeProPassEmail(args.email);
+    const primaryVerified = primary !== null
+      && (args.verifiedEmails ?? []).some((email) => normalizeProPassEmail(email) === primary);
+    const roleEmail = primaryVerified ? args.email : undefined;
+
     if (existing) {
+      // A Moving-deleted account stays deleted: a Clerk update never reactivates or refills it.
+      if (existing.status === "disabled" && (await isAccountDeleted(ctx, existing._id))) return null;
       await ctx.db.patch(existing._id, {
         email: args.email,
         name: args.name,
         imageUrl: args.imageUrl,
-        appRole: appRoleForEmail(args.email, existing.appRole),
+        appRole: appRoleForEmail(roleEmail, existing.appRole),
         status: "active",
         updatedAt: args.sourceUpdatedAt ?? now,
       });
@@ -44,7 +61,9 @@ export const upsertFromWebhook = internalMutation({
         objectTable: "users",
         objectId: existing._id,
       });
-      if (args.verifiedEmails) await recordVerifiedEmails(ctx, existing._id, args.verifiedEmails, "clerk_webhook", true);
+      if (args.verifiedEmails) {
+        await recordVerifiedEmails(ctx, existing._id, args.verifiedEmails, "clerk_webhook", { replace: true, sourceUpdatedAt: args.sourceUpdatedAt });
+      }
 
       await claimPendingHouseholdInvitationsForUser(ctx, {
         userId: existing._id,
@@ -65,7 +84,7 @@ export const upsertFromWebhook = internalMutation({
       email: args.email,
       name: args.name,
       imageUrl: args.imageUrl,
-      appRole: appRoleForEmail(args.email),
+      appRole: appRoleForEmail(roleEmail),
       status: "active",
       createdAt: now,
       updatedAt: args.sourceUpdatedAt ?? now,
@@ -79,7 +98,9 @@ export const upsertFromWebhook = internalMutation({
       objectTable: "users",
       objectId: userId,
     });
-    if (args.verifiedEmails) await recordVerifiedEmails(ctx, userId, args.verifiedEmails, "clerk_webhook", true);
+    if (args.verifiedEmails) {
+      await recordVerifiedEmails(ctx, userId, args.verifiedEmails, "clerk_webhook", { replace: true, sourceUpdatedAt: args.sourceUpdatedAt });
+    }
 
     await claimPendingHouseholdInvitationsForUser(ctx, {
       userId,
@@ -124,6 +145,7 @@ export const disableFromWebhook = internalMutation({
     // receipt links and every verified address) that runs afterwards in small steps.
     if (!alreadyDeleted) await startProPassErasure(ctx, existing, { source: "clerk", clerkUserId: args.clerkUserId });
 
+    await forgetClerkSubject(ctx, existing._id, args.clerkUserId);
     await ctx.db.patch(existing._id, {
       email: undefined,
       name: "Deleted user",
@@ -276,6 +298,8 @@ export const upsertOrganizationMembershipFromWebhook = internalMutation({
     sourceUpdatedAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    // A deleted Clerk user's id is never written again, even by a late membership event.
+    if (await isClerkSubjectDeleted(ctx, args.clerkUserId)) return null;
     const now = Date.now();
     const user = await ctx.db
       .query("users")

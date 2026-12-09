@@ -1,4 +1,4 @@
-// assist-usage-limits-pro-pass-convex v1.1.0 sha256:7da107b7d9e82d7147c902e80c5b5d26f15f5c46d246d566252784df55d20bfd
+// assist-usage-limits-pro-pass-convex v1.1.0 sha256:f1152146ea90554c0ee848a828dd07ecd62a4c0d28b1cd1ff0280a21d1335246
 // Synced from assistwithlife shared/usage-limits/pro-pass-convex.ts. Do not edit here; change it upstream and re-sync.
 /**
  * Assist family friend and tester Pro passes — the Convex table and admin-only functions.
@@ -48,7 +48,7 @@ import {
   revokeProPass,
   DEFAULT_PRO_PASS_DAYS,
   type ProPassRecord,
-} from "./pro-passes";
+} from "./proPasses";
 import {
   countProPassRows,
   isProPassOperationId,
@@ -59,7 +59,7 @@ import {
   toProPassAdminRow,
   type ProPassAdminRow,
   type ProPassFilter,
-} from "./pro-pass-admin";
+} from "./proPassAdmin";
 
 export const PRO_PASS_CONVEX_VERSION = "1.1.0";
 

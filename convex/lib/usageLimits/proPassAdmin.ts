@@ -1,4 +1,4 @@
-// assist-usage-limits-pro-pass-admin v1.1.0 sha256:0c884120c7509f7aeef02b1b98058ab613048b68e005dd261c2f030cd72986a4
+// assist-usage-limits-pro-pass-admin v1.1.0 sha256:b215fd9284ee1c511426598b3f0a8cc9836906ff747086227b8ca55a9bc82f70
 // Synced from assistwithlife shared/usage-limits/pro-pass-admin.ts. Do not edit here; change it upstream and re-sync.
 /**
  * Assist family "Give Pro to a friend" admin card — the framework-free part.
@@ -20,7 +20,7 @@ import {
   proPassStatus,
   type ProPassRecord,
   type ProPassStatus,
-} from "./pro-passes";
+} from "./proPasses";
 
 export const PRO_PASS_ADMIN_VERSION = "1.1.0";
 

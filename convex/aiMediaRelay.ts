@@ -4,7 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type ActionCtx, type QueryCtx } from "./_generated/server";
 import { readMediaCapability, signMediaCapability } from "./lib/aiMediaCapability";
 import { requireOrdinaryAiUploadCommit } from "./lib/aiUploadSession";
-import { planRelayChunks, sha256Hex } from "./lib/media/upload-contract";
+import { planRelayChunks, sha256Hex } from "./lib/media/uploadContract";
 import { relayCap } from "./lib/aiUploadCaps";
 import { limitsFor } from "./usageLimits";
 import { handlePut } from "./aiUploads";

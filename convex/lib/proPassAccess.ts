@@ -12,8 +12,8 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { recordAuditEvent } from "./audit";
-import { toProPassAdminRow } from "./usageLimits/pro-pass-admin";
-import { rememberProPassOperation, type ProPassMutationResult } from "./usageLimits/pro-pass-convex";
+import { toProPassAdminRow } from "./usageLimits/proPassAdmin";
+import { rememberProPassOperation, type ProPassMutationResult } from "./usageLimits/proPassConvex";
 import {
   findActiveProPass,
   isProPassActive,
@@ -21,7 +21,7 @@ import {
   normalizeProPassEmail,
   revokeProPass,
   type ProPassRecord,
-} from "./usageLimits/pro-passes";
+} from "./usageLimits/proPasses";
 import { ConvexError } from "convex/values";
 
 type Reader = Pick<QueryCtx | MutationCtx, "db">;
@@ -32,8 +32,8 @@ export type MovingProPass = ProPassRecord & { id: string; _id: Id<"proPasses"> }
 const LIVE_PASSES_PER_KEY = 50;
 /** Moving accounts that can share one verified email (in practice one). */
 const ACCOUNTS_PER_EMAIL = 10;
-/** Verified addresses read per account. */
-const EMAILS_PER_ACCOUNT = 50;
+/** Verified addresses read per account when matching or syncing (erasure sweeps them all). */
+const EMAILS_PER_ACCOUNT = 200;
 /** Rows one erasure step may change, so a step can never approach Convex's transaction limits. */
 export const PRO_PASS_ERASE_STEP_ROWS = 100;
 
@@ -88,14 +88,25 @@ export async function activeAccountsWithVerifiedEmail(ctx: Reader, email: string
 
 /**
  * Record addresses Clerk positively verified for an account. With `replace`, the list is Clerk's
- * whole current set: addresses missing from it stop matching passes (the rows stay for erasure).
+ * whole current set as of `sourceUpdatedAt`: addresses missing from it stop matching passes (the
+ * rows stay for erasure), and a snapshot older than the newest one applied is ignored. Without
+ * `replace` (a session token or Clerk API read proving one address) it only adds. A deleted
+ * account records nothing.
  */
 export async function recordVerifiedEmails(
-  ctx: MutationCtx, userId: Id<"users">, emails: readonly string[], source: "clerk_webhook" | "session", replace: boolean,
+  ctx: MutationCtx, userId: Id<"users">, emails: readonly string[],
+  source: "clerk_webhook" | "clerk_api" | "session",
+  options: { replace: false } | { replace: true; sourceUpdatedAt: number | undefined },
 ) {
-  // A deleted account keeps no addresses: its erasure removed them, and nothing may add them back.
   if (await isAccountDeleted(ctx, userId)) return;
   const now = Date.now();
+  if (options.replace) {
+    const at = options.sourceUpdatedAt ?? now;
+    const sync = await ctx.db.query("accountVerifiedEmailSyncs").withIndex("by_user", (q) => q.eq("userId", userId)).first();
+    if (sync && at < sync.sourceUpdatedAt) return;
+    if (sync) await ctx.db.patch(sync._id, { sourceUpdatedAt: at });
+    else await ctx.db.insert("accountVerifiedEmailSyncs", { userId, sourceUpdatedAt: at });
+  }
   const verified = [...new Set(emails.map((email) => normalizeProPassEmail(email)).filter((email): email is string => email !== null))];
   const rows = await ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", userId)).take(EMAILS_PER_ACCOUNT);
   for (const email of verified) {
@@ -103,19 +114,25 @@ export async function recordVerifiedEmails(
     if (!row) await ctx.db.insert("accountVerifiedEmails", { userId, email, current: true, source, verifiedAt: now, updatedAt: now });
     else if (!row.current) await ctx.db.patch(row._id, { current: true, source, verifiedAt: now, updatedAt: now });
   }
-  if (replace) {
+  if (options.replace) {
     for (const row of rows) if (row.current && !verified.includes(row.email)) await ctx.db.patch(row._id, { current: false, updatedAt: now });
   }
+}
+
+/** True when `email` is among the addresses Clerk positively verified (used before granting admin). */
+export async function isVerifiedEmailFor(ctx: Reader, userId: Id<"users">, email: string | undefined): Promise<boolean> {
+  const normalized = normalizeProPassEmail(email);
+  return normalized !== null && (await currentVerifiedEmails(ctx, userId)).includes(normalized);
 }
 
 // ---- Who has Pro -----------------------------------------------------------------
 
 /** The newest-ending unrevoked, unended pass bound to the account, straight from the live index. */
-function liveBound(ctx: Reader, userId: string, now: number) {
+export function liveBound(ctx: Reader, userId: string, now: number) {
   return ctx.db.query("proPasses")
     .withIndex("by_userId_live", (q) => q.eq("userId", userId).eq("revokedAt", null).gt("expiresAt", now));
 }
-function liveForEmail(ctx: Reader, email: string, now: number) {
+export function liveForEmail(ctx: Reader, email: string, now: number) {
   return ctx.db.query("proPasses")
     .withIndex("by_email_live", (q) => q.eq("email", email).eq("userId", null).eq("revokedAt", null).gt("expiresAt", now));
 }
@@ -189,12 +206,15 @@ async function retireSibling(ctx: MutationCtx, doc: PassDoc, input: { actor: str
 }
 
 /**
- * After a grant, +1 year or Give Pro again, keep exactly one live pass for the person: the kept
- * pass takes the latest end among them (never past 2500-01-01) and binds to the person's one
- * account, and every other live pass for them is retired in the same transaction.
+ * After a grant, +1 year or Give Pro again, keep exactly one live pass for the person. `addedMs` is
+ * the time the change gave: it is added on top of the latest live end among the person's other
+ * passes too, so +1 year always means a year past the person's real Pro end, not past the end of
+ * whichever pass was clicked. The kept pass takes that end (never past 2500-01-01) and binds to
+ * the person's one account, and every other live pass for them is retired in the same transaction.
  */
 export async function consolidateProPerson(
-  ctx: MutationCtx, keepId: Id<"proPasses">, input: { actor: string; operationId: string; digest: string; now: number },
+  ctx: MutationCtx, keepId: Id<"proPasses">,
+  input: { actor: string; operationId: string; digest: string; now: number; addedMs: number },
 ): Promise<void> {
   const keep = await ctx.db.get(keepId);
   if (!keep || !isProPassActive(keep, input.now)) return;
@@ -202,7 +222,7 @@ export async function consolidateProPerson(
   const siblings = (await livePassesOf(ctx, person, input.now)).filter((doc) => doc._id !== keep._id);
   const bindTo = keep.userId === null && person.accountIds.size === 1 ? [...person.accountIds][0] : null;
   if (!siblings.length && !bindTo) return;
-  const end = Math.min(MAX_PRO_PASS_TIME_MS, Math.max(keep.expiresAt, ...siblings.map((doc) => doc.expiresAt)));
+  const end = Math.min(MAX_PRO_PASS_TIME_MS, Math.max(keep.expiresAt, ...siblings.map((doc) => Math.max(doc.expiresAt, input.now) + input.addedMs)));
   await ctx.db.patch(keep._id, { expiresAt: end, ...(bindTo ? { userId: bindTo } : {}) });
   for (const doc of siblings) await retireSibling(ctx, doc, { ...input, action: "merge" });
 }
@@ -266,102 +286,177 @@ export async function recordProPassAudit(
 // ---- Erasure after account deletion -----------------------------------------------
 
 /**
- * Account deletion: mark the account deleted (it never gets Pro again, whatever arrives later)
- * and queue the erasure of its passes. Call it before the user row is anonymized, in the deletion
- * transaction; it only reads the account's addresses and inserts two rows, so it can never make
- * the deletion fail. The erasure runs in later steps of at most PRO_PASS_ERASE_STEP_ROWS rows,
- * each scheduled with nothing but the job id.
+ * Account deletion: mark the account deleted (it never gets Pro again, whatever arrives later,
+ * and its Clerk sign-in can never recreate it) and queue the erasure of its passes. Call it before
+ * the user row is anonymized, in the deletion transaction; it inserts three rows and reads none,
+ * so it can never make the deletion fail. The erasure runs in later steps of at most
+ * PRO_PASS_ERASE_STEP_ROWS row writes, each scheduled with nothing but the job id.
  */
 export async function startProPassErasure(
   ctx: MutationCtx, user: Doc<"users">, input: { source: "clerk" | "moving"; clerkUserId?: string },
 ): Promise<Id<"proPassErasureJobs">> {
   const now = Date.now();
+  const subject = input.clerkUserId ?? user.clerkUserId;
   const tombstone = { userId: user._id, source: input.source, deletedAt: now } as const;
-  await ctx.db.insert("accountDeletionTombstones", input.clerkUserId
-    ? { ...tombstone, subjectDigest: await clerkSubjectDigest(input.clerkUserId) }
+  await ctx.db.insert("accountDeletionTombstones", subject && !subject.startsWith(DELETED_SUBJECT_PREFIX)
+    ? { ...tombstone, subjectDigest: await clerkSubjectDigest(subject) }
     : tombstone);
-  const rows = await ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", user._id)).take(EMAILS_PER_ACCOUNT);
-  const emails = new Set(rows.map((row) => row.email));
   const primary = normalizeProPassEmail(user.email);
-  if (primary) emails.add(primary);
   const jobId = await ctx.db.insert("proPassErasureJobs", {
-    userId: user._id, emails: [...emails], status: "pending", deletedPassCount: 0, redactedPassCount: 0,
+    userId: user._id, emails: primary ? [primary] : [], status: "pending", deletedPassCount: 0, redactedPassCount: 0,
     createdAt: now, updatedAt: now, completedAt: null,
   });
   await ctx.scheduler.runAfter(0, internal.proPasses.runProPassErasureStep, { jobId });
   return jobId;
 }
 
-type Budget = { left: number };
+/** What a deleted account's Clerk id is replaced with on its rows: no raw `user_…` id remains. */
+export const DELETED_SUBJECT_PREFIX = "deleted:";
 
-/** Delete one pass with its receipt links and operation links; false when the budget ran out first. */
+/** Membership rows (and receipts each) read per deletion; a person belongs to a handful at most. */
+const MEMBERSHIPS_PER_DELETION = 100;
+const RECEIPTS_PER_MEMBERSHIP = 100;
+
+/**
+ * Forget a deleted account's raw Clerk `user_…` id: the user row and the person's organization
+ * memberships keep only the one-way digest (so a late token or webhook still finds the tombstone),
+ * memberships are turned off and their receipts lose their metadata. Call it after
+ * startProPassErasure, in the deletion transaction.
+ */
+export async function forgetClerkSubject(ctx: MutationCtx, userId: Id<"users">, clerkUserId: string) {
+  if (clerkUserId.startsWith(DELETED_SUBJECT_PREFIX)) return;
+  const deletedSubject = `${DELETED_SUBJECT_PREFIX}${await clerkSubjectDigest(clerkUserId)}`;
+  const now = Date.now();
+  await ctx.db.patch(userId, { clerkUserId: deletedSubject });
+  const memberships = await ctx.db.query("clerkOrganizationMemberships")
+    .withIndex("by_clerk_user", (q) => q.eq("clerkUserId", clerkUserId))
+    .take(MEMBERSHIPS_PER_DELETION);
+  for (const membership of memberships) {
+    await ctx.db.patch(membership._id, { clerkUserId: deletedSubject, status: "disabled", updatedAt: now });
+    const receipts = await ctx.db.query("auditLogs")
+      .withIndex("by_object_time", (q) => q.eq("objectTable", "clerkOrganizationMemberships").eq("objectId", membership._id))
+      .take(RECEIPTS_PER_MEMBERSHIP);
+    for (const receipt of receipts) if (receipt.metadata !== undefined) await ctx.db.patch(receipt._id, { metadata: undefined });
+  }
+}
+
+type Budget = { left: number };
+type Counts = { deleted: number; redacted: number };
+
+/**
+ * Delete one pass. Its admin receipts and operation digests are deleted and written again fresh
+ * (no pass link, no metadata, a new time), so nothing of the original rows lingers. Each receipt or
+ * digest costs two writes. Returns false when the budget ran out first; the next step resumes.
+ */
 async function erasePass(ctx: MutationCtx, doc: PassDoc, budget: Budget, now: number): Promise<boolean> {
   const passId = String(doc._id);
-  while (budget.left > 0) {
+  while (budget.left >= 2) {
     const receipts = await ctx.db.query("auditLogs")
       .withIndex("by_object_time", (q) => q.eq("objectTable", "proPasses").eq("objectId", passId))
-      .take(budget.left);
+      .take(Math.floor(budget.left / 2));
     if (!receipts.length) break;
     for (const receipt of receipts) {
-      await ctx.db.patch(receipt._id, { objectId: undefined, metadata: undefined });
-      budget.left -= 1;
+      await ctx.db.delete(receipt._id);
+      await ctx.db.insert("auditLogs", {
+        actorType: receipt.actorType,
+        ...(receipt.actorUserId ? { actorUserId: receipt.actorUserId } : {}),
+        category: receipt.category,
+        action: receipt.action,
+        objectTable: "proPasses",
+        createdAt: now,
+      });
+      budget.left -= 2;
     }
   }
-  while (budget.left > 0) {
-    const operations = await ctx.db.query("proPassOperations").withIndex("by_passId", (q) => q.eq("passId", doc._id)).take(budget.left);
+  while (budget.left >= 2) {
+    const operations = await ctx.db.query("proPassOperations").withIndex("by_passId", (q) => q.eq("passId", doc._id)).take(Math.floor(budget.left / 2));
     if (!operations.length) break;
     for (const operation of operations) {
-      await ctx.db.patch(operation._id, { passId: null, retiredAt: now });
-      budget.left -= 1;
+      await ctx.db.delete(operation._id);
+      await ctx.db.insert("proPassOperations", { digest: operation.digest, passId: null, retiredAt: now, createdAt: now });
+      budget.left -= 2;
     }
   }
-  if (budget.left <= 0) return false;
+  if (budget.left < 1) return false;
+  const leftover = await ctx.db.query("auditLogs")
+    .withIndex("by_object_time", (q) => q.eq("objectTable", "proPasses").eq("objectId", passId)).first();
+  const leftoverOp = await ctx.db.query("proPassOperations").withIndex("by_passId", (q) => q.eq("passId", doc._id)).first();
+  if (leftover || leftoverOp) return false;
   await ctx.db.delete(doc._id);
   budget.left -= 1;
   return true;
 }
 
 /**
- * One bounded erasure step. Deletes the account's bound passes and every email-only pass for its
- * addresses, removes the address from another account's pass that carries it, scrubs the Clerk
- * receipts about the account and forgets its verified addresses. Returns true when it finished.
+ * Erase every pass for `email` that existed when the account was deleted (`cutoff`): its own and
+ * email-only ones are deleted, another account's pass just loses the address. A pass given after
+ * the deletion is someone's new grant and is left alone. False when the budget ran out.
+ */
+async function eraseEmailPasses(
+  ctx: MutationCtx, email: string, accountId: string | null, cutoff: number, budget: Budget, counts: Counts, now: number,
+): Promise<boolean> {
+  while (budget.left > 0) {
+    const doc = await ctx.db.query("proPasses")
+      .withIndex("by_email", (q) => q.eq("email", email).lt("_creationTime", cutoff)).first();
+    if (!doc) return true;
+    if (doc.userId === null || doc.userId === accountId) {
+      if (!(await erasePass(ctx, doc, budget, now))) return false;
+      counts.deleted += 1;
+    } else {
+      await ctx.db.patch(doc._id, { email: null });
+      budget.left -= 1;
+      counts.redacted += 1;
+    }
+  }
+  return false;
+}
+
+/**
+ * One bounded erasure step. In order: the account's bound passes; every address in its verified
+ * ledger (all of them, page by page: each address's passes, then the ledger row); its primary
+ * address; the Clerk receipts about the account; its ledger sync row. Only passes created before
+ * the deletion are touched. Returns true when it finished.
  */
 export async function runProPassErasureStep(ctx: MutationCtx, jobId: Id<"proPassErasureJobs">): Promise<boolean> {
   const job = await ctx.db.get(jobId);
   if (!job || job.status === "done") return true;
   const now = Date.now();
+  // Creation times are fractional milliseconds: everything created in the deletion's millisecond
+  // or before it counts as existing at deletion.
+  const cutoff = job.createdAt + 1;
   const budget: Budget = { left: PRO_PASS_ERASE_STEP_ROWS };
-  let deleted = 0;
-  let redacted = 0;
+  const counts: Counts = { deleted: 0, redacted: 0 };
+  const accountId = job.userId === null ? null : String(job.userId);
   let finished = false;
   let receiptState: { receiptCursor?: string | null; receiptsScrubbed?: boolean } = {};
 
   work: {
     if (job.userId !== null) {
-      const accountId = String(job.userId);
+      const userId = job.userId;
+      const bound = String(userId);
       while (budget.left > 0) {
-        const doc = await ctx.db.query("proPasses").withIndex("by_userId", (q) => q.eq("userId", accountId)).first();
+        const doc = await ctx.db.query("proPasses")
+          .withIndex("by_userId", (q) => q.eq("userId", bound).lt("_creationTime", cutoff)).first();
         if (!doc) break;
         if (!(await erasePass(ctx, doc, budget, now))) break work;
-        deleted += 1;
+        counts.deleted += 1;
+      }
+      if (budget.left <= 0) break work;
+      // Every address the account ever verified, however many: one ledger row at a time.
+      while (budget.left > 0) {
+        const row = await ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", userId)).first();
+        if (!row) break;
+        if (!(await eraseEmailPasses(ctx, row.email, accountId, cutoff, budget, counts, now))) break work;
+        if (budget.left <= 0) break work;
+        await ctx.db.delete(row._id);
+        budget.left -= 1;
       }
       if (budget.left <= 0) break work;
     }
     for (const email of job.emails) {
-      while (budget.left > 0) {
-        const doc = await ctx.db.query("proPasses").withIndex("by_email", (q) => q.eq("email", email)).first();
-        if (!doc) break;
-        if (doc.userId === null || doc.userId === String(job.userId)) {
-          if (!(await erasePass(ctx, doc, budget, now))) break work;
-          deleted += 1;
-        } else {
-          await ctx.db.patch(doc._id, { email: null });
-          budget.left -= 1;
-          redacted += 1;
-        }
-      }
-      if (budget.left <= 0) break work;
+      if (!(await eraseEmailPasses(ctx, email, accountId, cutoff, budget, counts, now))) break work;
     }
+    if (budget.left <= 0) break work;
     if (job.userId !== null) {
       const userId = job.userId;
       if (!job.receiptsScrubbed) {
@@ -376,22 +471,19 @@ export async function runProPassErasureStep(ctx: MutationCtx, jobId: Id<"proPass
         receiptState = page.isDone ? { receiptsScrubbed: true, receiptCursor: null } : { receiptCursor: page.continueCursor };
         if (!page.isDone) break work;
       }
-      while (budget.left > 0) {
-        const rows = await ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", userId)).take(budget.left);
-        if (!rows.length) break;
-        for (const row of rows) {
-          await ctx.db.delete(row._id);
-          budget.left -= 1;
-        }
-      }
       if (budget.left <= 0) break work;
+      const sync = await ctx.db.query("accountVerifiedEmailSyncs").withIndex("by_user", (q) => q.eq("userId", userId)).first();
+      if (sync) {
+        await ctx.db.delete(sync._id);
+        budget.left -= 1;
+      }
     }
     finished = true;
   }
 
   await ctx.db.patch(job._id, {
-    deletedPassCount: job.deletedPassCount + deleted,
-    redactedPassCount: job.redactedPassCount + redacted,
+    deletedPassCount: job.deletedPassCount + counts.deleted,
+    redactedPassCount: job.redactedPassCount + counts.redacted,
     updatedAt: now,
     ...receiptState,
     ...(finished ? { status: "done" as const, emails: [], completedAt: now } : {}),

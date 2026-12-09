@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx } from "./_generated/server";
@@ -8,7 +8,7 @@ import { getCurrentUser } from "./lib/auth";
 import { claimPendingHouseholdInvitationsForUser } from "./lib/householdInvitations";
 import { normalizeCollaboratorEmail } from "./lib/householdMembers";
 import { claimPendingMoveParticipantsForUser } from "./lib/moveParticipantClaim";
-import { recordVerifiedEmails } from "./lib/proPassAccess";
+import { isAccountDeleted, isClerkSubjectDeleted, recordVerifiedEmails } from "./lib/proPassAccess";
 
 export const current = query({
   args: {},
@@ -137,6 +137,14 @@ export const upsertCurrent = mutation({
       .query("users")
       .withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", identity.subject))
       .unique();
+    // A deleted account stays deleted: a still-valid sign-in token can neither recreate it nor
+    // write its email, name or picture back.
+    if (
+      (existing && existing.status === "disabled" && (await isAccountDeleted(ctx, existing._id)))
+      || (await isClerkSubjectDeleted(ctx, identity.subject))
+    ) {
+      throw new ConvexError({ code: "account_deleted", message: "This account was deleted." });
+    }
 
     // Only an email the identity provider has VERIFIED is trustworthy enough to
     // store (other users' invite-matching keys off it) or to claim invites with.
@@ -172,12 +180,12 @@ export const upsertCurrent = mutation({
         email,
         name,
         imageUrl,
-        appRole: appRoleForEmail(email, existing.appRole),
+        appRole: appRoleForEmail(provenEmail[0], existing.appRole),
         updatedAt: now,
         lastSeenAt: now,
       });
 
-      await recordVerifiedEmails(ctx, existing._id, provenEmail, "session", false);
+      await recordVerifiedEmails(ctx, existing._id, provenEmail, "session", { replace: false });
       await claimPendingHouseholdInvitationsForUser(ctx, {
         userId: existing._id,
         email: claimEmail,
@@ -201,14 +209,14 @@ export const upsertCurrent = mutation({
       email: tokenEmail,
       name,
       imageUrl,
-      appRole: appRoleForEmail(tokenEmail),
+      appRole: appRoleForEmail(provenEmail[0]),
       status: "active",
       createdAt: now,
       updatedAt: now,
       lastSeenAt: now,
     });
 
-    await recordVerifiedEmails(ctx, userId, provenEmail, "session", false);
+    await recordVerifiedEmails(ctx, userId, provenEmail, "session", { replace: false });
     await claimPendingHouseholdInvitationsForUser(ctx, {
       userId,
       email: tokenEmail,

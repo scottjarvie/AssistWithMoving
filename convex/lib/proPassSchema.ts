@@ -1,10 +1,10 @@
 /**
- * Moving's tables around the shared friend and tester Pro pass kit. All additive: four new tables
+ * Moving's tables around the shared friend and tester Pro pass kit. All additive: five new tables
  * and two extra indexes on the kit's new `proPasses` table. None of them holds payment data.
  */
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
-import { proPassesTable } from "./usageLimits/pro-pass-convex";
+import { proPassesTable } from "./usageLimits/proPassConvex";
 
 /**
  * The kit's table plus two live-pass indexes, so the Pro check jumps straight to an unrevoked pass
@@ -52,7 +52,7 @@ export const proPassSupportTables = {
     userId: v.id("users"),
     email: v.string(),
     current: v.boolean(),
-    source: v.union(v.literal("clerk_webhook"), v.literal("session")),
+    source: v.union(v.literal("clerk_webhook"), v.literal("clerk_api"), v.literal("session")),
     verifiedAt: v.number(),
     updatedAt: v.number(),
   })
@@ -60,11 +60,22 @@ export const proPassSupportTables = {
     .index("by_email", ["email", "current"]),
 
   /**
+   * The Clerk `updated_at` of the newest verified-address snapshot applied for an account. A
+   * webhook snapshot older than it is ignored, so a delayed update can never bring back an address
+   * Clerk has since removed. Erased with the account.
+   */
+  accountVerifiedEmailSyncs: defineTable({
+    userId: v.id("users"),
+    sourceUpdatedAt: v.number(),
+  }).index("by_user", ["userId"]),
+
+  /**
    * One erasure of a deleted account's passes, run in small steps after the deletion commits.
    * Scheduled steps carry only this row's id; the addresses live here and are cleared when done.
    */
   proPassErasureJobs: defineTable({
     userId: v.union(v.id("users"), v.null()),
+    /** The account's primary address at deletion; its verified addresses are swept from the ledger. */
     emails: v.array(v.string()),
     status: v.union(v.literal("pending"), v.literal("done")),
     deletedPassCount: v.number(),

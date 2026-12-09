@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import schema from "../../convex/schema";
 import { internal } from "../../convex/_generated/api";
 import { reserveUpload, commitUpload, releaseUpload, storagePlan, summaryFor, addStoredCopy } from "../../convex/usageLimits";
-import { existingDataAccess } from "../../convex/lib/usageLimits/pro-gates";
+import { existingDataAccess } from "../../convex/lib/usageLimits/proGates";
 import { emptyCounters } from "../../convex/lib/usageLimits/core";
 const modules = import.meta.glob("../../convex/**/*.ts");
 async function fixture(mode: "off" | "warn" | "on" = "on", ready = true) {

@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { aiMediaUrl, assertAiMediaReply, relayInstructions, signMediaCapability } from "./lib/aiMediaCapability";
-import { capabilityExpiry } from "./lib/media/upload-contract";
+import { capabilityExpiry } from "./lib/media/uploadContract";
 import { sha256Pattern } from "./lib/aiUploadCaps";
 import {
   GetObjectCommand,

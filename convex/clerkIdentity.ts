@@ -24,6 +24,7 @@ import { recordAuditEvent } from "./lib/audit";
 import { claimPendingHouseholdInvitationsForUser } from "./lib/householdInvitations";
 import { normalizeCollaboratorEmail } from "./lib/householdMembers";
 import { claimPendingMoveParticipantsForUser } from "./lib/moveParticipantClaim";
+import { isAccountDeleted, recordVerifiedEmails } from "./lib/proPassAccess";
 
 type ClerkEmailAddress = {
   id: string;
@@ -114,6 +115,10 @@ export const applyVerifiedEmailAndClaim = internalMutation({
       )
       .unique();
     if (!user) return 0;
+    // A deleted or turned-off account never gets an address written back.
+    if (user.status !== "active" || (await isAccountDeleted(ctx, user._id))) return 0;
+    // Clerk's Backend API just reported this address as verified: it can match a friend Pro pass.
+    await recordVerifiedEmails(ctx, user._id, [normalized], "clerk_api", { replace: false });
 
     if (user.email !== normalized) {
       await ctx.db.patch(user._id, {
