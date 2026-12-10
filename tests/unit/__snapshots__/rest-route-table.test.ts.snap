@@ -133,7 +133,138 @@ exports[`authenticates before dispatch and keeps scope, move access and cursor s
 }
 `;
 
-exports[`pins the internal mutation addresses and argument schemas at the REST door 1`] = `
+exports[`pins every REST dispatch branch and its order 1`] = `
+"{
+    const [resource, moveIdSegment, nested, nestedId] = segments;
+    if (resource === "me" && args.method === "GET" && segments.length === 1) {
+        return await routeMe(ctx, auth);
+    }
+    if (resource === "exports" && args.method === "GET") {
+        return await routeTopLevelExport(ctx, args, auth, moveIdSegment);
+    }
+    if (resource === "items") {
+        return await routeTopLevelItem(ctx, args, auth, moveIdSegment, nested, nestedId);
+    }
+    if (resource === "boxes") {
+        return await routeTopLevelBox(ctx, args, auth, moveIdSegment, nested, nestedId);
+    }
+    if (resource === "photos") {
+        return await routeTopLevelPhoto(ctx, args, auth, moveIdSegment, nested);
+    }
+    if (resource === "plans") {
+        return await routePlans(ctx, args, auth, moveIdSegment, nested);
+    }
+    if (resource === "households") {
+        return await routeHouseholds(ctx, args, auth, moveIdSegment, nested, nestedId);
+    }
+    if (resource !== "moves") {
+        return restError({ status: 404, code: "not_found", message: "Not found." });
+    }
+    if (args.method === "GET" && segments.length === 1) {
+        return await routeListMoves(ctx, args, auth);
+    }
+    if (args.method === "POST" && segments[1] === "setup" && segments.length === 2) {
+        return await routeSetupMove(ctx, args, auth);
+    }
+    if (args.method === "POST" && segments.length === 1) {
+        return await routeCreateMove(ctx, args, auth);
+    }
+    const moveId = moveIdSegment as Id<"moves"> | undefined;
+    if (!moveId) {
+        return restError({
+            status: 404,
+            code: "not_found",
+            message: "Move route not found.",
+        });
+    }
+    const move = await requireApiMove(ctx, auth.householdId, moveId);
+    if (args.method === "GET" && segments.length === 2) {
+        return restOk({ data: safeMove(move) });
+    }
+    if (args.method === "PATCH" && segments.length === 2) {
+        return await routeUpdateMove(ctx, args, auth, moveId);
+    }
+    if (nested === "summary" && args.method === "GET" && segments.length === 3) {
+        return await routeMoveSummary(ctx, auth, move);
+    }
+    if (nested === "questions" && args.method === "GET" && segments.length === 3) {
+        return await routeMoveQuestions(ctx, auth, move);
+    }
+    if (nested === "move-day" && args.method === "GET" && segments.length === 3) {
+        return await routeMoveDayChecklist(ctx, args, auth, move);
+    }
+    if (nested === "capacity-report" &&
+        args.method === "GET" &&
+        segments.length === 3) {
+        return await routeCapacityReport(ctx, auth, move);
+    }
+    if (nested === "agent-context" && args.method === "GET" && segments.length === 3) {
+        return await routeAgentContext(ctx, auth, move);
+    }
+    if (nested === "spaces") {
+        return await routeMoveSpaces(ctx, args, auth, moveId, nestedId);
+    }
+    if (["ai-text-suggestions", "ai-photo-suggestions", "planning-suggestions"].includes(nested ?? "") && args.method === "POST" && ["approve", "reject"].includes(nestedId ?? ""))
+        throw new ConvexError("Only the person can accept, dismiss or edit-accept AI proposals on the website.");
+    if (nested === "queue") {
+        return await routeQueue(ctx, args, auth, moveId, nestedId, segments[4]);
+    }
+    if (nested === "sale-listings") {
+        return await routeSaleListings(ctx, args, auth, moveId, nestedId);
+    }
+    if (nested === "resources") {
+        return await routeTransportResources(ctx, args, auth, moveId, nestedId, segments[4]);
+    }
+    if (nested === "zones") {
+        return await routeTransportZones(ctx, args, auth, moveId, nestedId);
+    }
+    if (nested === "people") {
+        return await routeMovePeople(ctx, args, auth, moveId, nestedId);
+    }
+    if (nested === "items") {
+        return await routeItems(ctx, args, auth, moveId, nestedId);
+    }
+    if (nested === "movable-units") {
+        return await routeMovableUnits(ctx, args, auth, moveId, nestedId);
+    }
+    if (nested === "planned-items") {
+        return await routePlannedItems(ctx, args, auth, moveId, nestedId, segments[4]);
+    }
+    if (nested === "boxes") {
+        return await routeBoxes(ctx, args, auth, moveId, nestedId);
+    }
+    if (nested === "assignments") {
+        return await routeAssignments(ctx, args, auth, moveId, nestedId, segments[4]);
+    }
+    if (nested === "planning-suggestions") {
+        return await routePlanningSuggestions(ctx, args, auth, moveId, nestedId, segments[4]);
+    }
+    if (nested === "ai-jobs") {
+        return await routeAiJobs(ctx, args, auth, moveId, nestedId);
+    }
+    if (nested === "ai-text-suggestions") {
+        return await routeAiTextSuggestions(ctx, args, auth, moveId, nestedId);
+    }
+    if (nested === "ai-photo-suggestions") {
+        return await routeAiPhotoSuggestions(ctx, args, auth, moveId, nestedId);
+    }
+    if (nested === "documentation-profiles") {
+        return await routeDocumentationProfiles(ctx, args, auth, moveId, nestedId, segments[4]);
+    }
+    if (nested === "exports") {
+        return await routeExports(ctx, args, auth, moveId, nestedId, segments[4]);
+    }
+    if (nested === "share-links") {
+        return await routeShareLinks(ctx, args, auth, moveId, nestedId, segments[4]);
+    }
+    if (nested === "photos" && args.method === "GET") {
+        return await routeListPhotos(ctx, args, moveId);
+    }
+    return restError({ status: 404, code: "not_found", message: "Not found." });
+}"
+`;
+
+exports[`pins the internal mutation addresses, visibility and validators at the REST door 1`] = `
 [
   {
     "args": {
@@ -209,6 +340,7 @@ exports[`pins the internal mutation addresses and argument schemas at the REST d
       },
     },
     "name": "restApi:authenticateActionRequest",
+    "returns": null,
   },
   {
     "args": {
@@ -270,6 +402,7 @@ exports[`pins the internal mutation addresses and argument schemas at the REST d
       },
     },
     "name": "restApi:checkIdempotency",
+    "returns": null,
   },
   {
     "args": {
@@ -305,6 +438,7 @@ exports[`pins the internal mutation addresses and argument schemas at the REST d
       },
     },
     "name": "restApi:checkRateLimit",
+    "returns": null,
   },
   {
     "args": {
@@ -325,6 +459,7 @@ exports[`pins the internal mutation addresses and argument schemas at the REST d
       },
     },
     "name": "restApi:commitRequest",
+    "returns": null,
   },
   {
     "args": {
@@ -400,6 +535,7 @@ exports[`pins the internal mutation addresses and argument schemas at the REST d
       },
     },
     "name": "restApi:handle",
+    "returns": null,
   },
   {
     "args": {
@@ -459,6 +595,7 @@ exports[`pins the internal mutation addresses and argument schemas at the REST d
       },
     },
     "name": "restApi:storeIdempotency",
+    "returns": null,
   },
 ]
 `;
