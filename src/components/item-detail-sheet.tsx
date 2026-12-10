@@ -885,7 +885,7 @@ export function ItemDetailSheet({
                 moveId={moveId}
                 itemId={item._id}
               />
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-md border border-border p-3 text-sm">
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-md border border-border p-3 text-sm tabular-nums">
                 <dt className="text-muted-foreground">Status</dt>
                 <dd className="text-right font-medium capitalize">{status}</dd>
                 <dt className="text-muted-foreground">Disposition</dt>
@@ -990,8 +990,8 @@ export function ItemDetailSheet({
             <Tabs defaultValue="details" className="gap-4">
               {/* On a phone six tabs can't share one 32px row — a 3-col grid
                   with real height beats a clipped flex-wrap. Releases the
-                  primitive's h-8 cap with h-auto and gives each tab a 36px target. */}
-              <TabsList className="grid h-auto w-full grid-cols-3 gap-1 [&>*]:min-h-9 sm:flex sm:flex-wrap sm:justify-start">
+                  primitive's h-8 cap with h-auto and gives each tab a 44px target. */}
+              <TabsList className="grid h-auto w-full grid-cols-3 gap-1 [&>*]:min-h-11 sm:flex sm:flex-wrap sm:justify-start">
                 <TabsTrigger value="details">Details</TabsTrigger>
                 <TabsTrigger value="measurements">Measurements</TabsTrigger>
                 <TabsTrigger value="advanced">Advanced</TabsTrigger>
@@ -1012,7 +1012,7 @@ export function ItemDetailSheet({
                   </Field>
                   <Field label="Status">
                     <select
-                      className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                      className="h-9 rounded-md border border-edge bg-background px-2 text-sm pointer-coarse:h-11"
                       value={status}
                       onChange={(event) =>
                         setStatus(
@@ -1029,7 +1029,7 @@ export function ItemDetailSheet({
                   </Field>
                   <Field label="Disposition">
                     <select
-                      className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                      className="h-9 rounded-md border border-edge bg-background px-2 text-sm pointer-coarse:h-11"
                       value={disposition}
                       onChange={(event) =>
                         setDisposition(
@@ -1074,7 +1074,7 @@ export function ItemDetailSheet({
 
                 {disposition === "sell" ? (
                   <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-sm font-medium text-foreground">
                       Sell
                     </p>
                     <div className="flex flex-wrap items-end gap-3">
@@ -1148,7 +1148,7 @@ export function ItemDetailSheet({
                         </Button>
                       </div>
                     ) : null}
-                    <p className="text-[0.68rem] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Marking sold records the amount and archives the item — you
                       no longer own it.
                     </p>
@@ -1156,7 +1156,7 @@ export function ItemDetailSheet({
                 ) : null}
                 {disposition === "dump" ? (
                   <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-sm font-medium text-foreground">
                       Trash
                     </p>
                     <Button
@@ -1168,7 +1168,7 @@ export function ItemDetailSheet({
                     >
                       {lifecycleBusy ? "Saving…" : "Mark trashed — archive"}
                     </Button>
-                    <p className="text-[0.68rem] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Marking trashed archives the item — you no longer own it.
                     </p>
                   </div>
@@ -1179,7 +1179,7 @@ export function ItemDetailSheet({
                   <button
                     type="button"
                     onClick={() => setShowAdvancedDetails((value) => !value)}
-                    className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                    className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                   >
                     {showAdvancedDetails ? "Hide" : "Show"} advanced fields (owner,
                     condition, fragility)
@@ -1188,7 +1188,7 @@ export function ItemDetailSheet({
                     <div className="grid gap-3 md:grid-cols-2">
                       <Field label="Owner / contact">
                         <select
-                          className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                          className="h-9 rounded-md border border-edge bg-background px-2 text-sm pointer-coarse:h-11"
                           value={ownerPersonId}
                           onChange={(event) =>
                             setOwnerPersonId(
@@ -1206,7 +1206,7 @@ export function ItemDetailSheet({
                       </Field>
                       <Field label="Condition">
                         <select
-                          className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                          className="h-9 rounded-md border border-edge bg-background px-2 text-sm pointer-coarse:h-11"
                           value={condition}
                           onChange={(event) =>
                             setCondition(
@@ -1223,7 +1223,7 @@ export function ItemDetailSheet({
                       </Field>
                       <Field label="Fragility">
                         <select
-                          className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                          className="h-9 rounded-md border border-edge bg-background px-2 text-sm pointer-coarse:h-11"
                           value={fragility}
                           onChange={(event) =>
                             setFragility(
@@ -1270,7 +1270,7 @@ export function ItemDetailSheet({
                     <div className="md:col-span-2">
                       <Field label="Transportation Method">
                         <select
-                          className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm sm:h-8"
+                          className="h-9 w-full rounded-md border border-edge bg-background px-2 text-sm pointer-coarse:h-11"
                           value={presentValue}
                           onChange={(event) =>
                             onPresentLocationChange(event.target.value)
@@ -1295,7 +1295,7 @@ export function ItemDetailSheet({
                         </select>
                         {presentResourceId && presentZones.length ? (
                           <select
-                            className="mt-2 h-9 w-full rounded-md border border-border bg-background px-2 text-sm sm:h-8"
+                            className="mt-2 h-9 w-full rounded-md border border-edge bg-background px-2 text-sm pointer-coarse:h-11"
                             value={presentZoneId}
                             onChange={(event) =>
                               setPresentZoneId(event.target.value)

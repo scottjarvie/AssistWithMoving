@@ -858,7 +858,7 @@ export function InventoryTable({
         cell: ({ row }) => (
           <div className="min-w-0">
             {row.original.code ? (
-              <p className="font-mono text-[0.7rem] tracking-wide text-muted-foreground">
+              <p className="font-mono text-xs tabular-nums text-muted-foreground">
                 {row.original.code}
               </p>
             ) : null}
@@ -1162,7 +1162,7 @@ export function InventoryTable({
               <div
                 role="group"
                 aria-label="Disposition filter"
-                className="flex gap-2 overflow-x-auto rounded-md border border-border bg-background p-2"
+                className="flex gap-2 overflow-x-auto rounded-md border border-border bg-background p-2 [scroll-padding-inline:12px]"
               >
                 {dispositionGroupChips.map((chip) => {
                   const active = dispositionGroup === chip.key;
@@ -1170,17 +1170,23 @@ export function InventoryTable({
                     <button
                       key={chip.key}
                       type="button"
-                      className={`flex shrink-0 items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors ${
+                      className={`flex min-h-11 max-w-[min(18rem,calc(100vw-4rem))] shrink-0 items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors focus-visible:-outline-offset-3 ${
                         active
                           ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-background hover:bg-muted"
+                          : "border-edge bg-background hover:bg-muted"
                       }`}
                       aria-pressed={active}
                       onClick={() => setDispositionGroup(chip.key)}
+                      onFocus={(event) =>
+                        event.currentTarget.scrollIntoView?.({
+                          block: "nearest",
+                          inline: "nearest",
+                        })
+                      }
                     >
-                      <span className="font-medium">{chip.label}</span>
+                      <span className="truncate font-medium">{chip.label}</span>
                       <span
-                        className={`rounded px-1.5 text-xs ${
+                        className={`rounded px-1.5 text-xs tabular-nums ${
                           active
                             ? "bg-primary-foreground/20"
                             : "bg-muted text-muted-foreground"
@@ -1243,7 +1249,7 @@ export function InventoryTable({
                     ))}
                   </select>
                   <details className="rounded-md border border-border bg-background px-3 py-2">
-                    <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-sm font-medium">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
                       <Columns3
                         className="size-4 text-primary"
                         aria-hidden="true"
@@ -1298,25 +1304,31 @@ export function InventoryTable({
                 </div>
 
                 <details className="mt-2 rounded-md border border-border bg-background px-3 py-2 md:hidden">
-                  <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-sm font-medium">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
                     Saved views
                     <span className="font-normal text-muted-foreground">
                       {activeSavedFilter?.label ?? "All inventory"}
                     </span>
                   </summary>
-                  <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                  <div className="mt-3 flex gap-2 overflow-x-auto pb-1 [scroll-padding-inline:12px]">
                     {inventorySavedFilters.map((filter) => (
                       <button
                         key={filter.key}
                         type="button"
-                        className={`shrink-0 rounded-md border px-3 py-2 text-left text-xs transition-colors ${
+                        className={`min-h-11 max-w-[min(18rem,calc(100vw-4rem))] shrink-0 truncate rounded-md border px-3 py-2 text-left text-sm transition-colors focus-visible:-outline-offset-3 ${
                           savedFilter === filter.key
                             ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border bg-background hover:bg-muted"
+                            : "border-edge bg-background hover:bg-muted"
                         }`}
                         title={filter.description}
                         aria-pressed={savedFilter === filter.key}
                         onClick={() => setSavedFilter(filter.key)}
+                        onFocus={(event) =>
+                          event.currentTarget.scrollIntoView?.({
+                            block: "nearest",
+                            inline: "nearest",
+                          })
+                        }
                       >
                         {filter.label}
                       </button>
@@ -1329,10 +1341,10 @@ export function InventoryTable({
                     <button
                       key={filter.key}
                       type="button"
-                      className={`shrink-0 rounded-md border px-3 py-2 text-left text-xs transition-colors ${
+                      className={`min-h-11 shrink-0 rounded-md border px-3 py-2 text-left text-sm transition-colors ${
                         savedFilter === filter.key
                           ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-background hover:bg-muted"
+                          : "border-edge bg-background hover:bg-muted"
                       }`}
                       title={filter.description}
                       aria-pressed={savedFilter === filter.key}
@@ -1602,7 +1614,7 @@ export function InventoryTable({
                   disabled={!moveId}
                 />
                 <select
-                  className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                  className="h-9 rounded-md border border-edge bg-background px-2 text-sm pointer-coarse:h-11"
                   value={newItemDisposition}
                   aria-label="New item disposition"
                   disabled={!moveId}

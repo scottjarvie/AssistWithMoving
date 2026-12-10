@@ -26,6 +26,13 @@
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
+  --color-edge: var(--edge);
+  --color-focus: var(--focus);
+  --color-scrim: var(--scrim);
+  --color-status-ok: var(--status-ok);
+  --color-status-info: var(--status-info);
+  --color-status-warn: var(--status-warn);
+  --color-status-critical: var(--status-critical);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -81,6 +88,20 @@
   --sidebar-accent-foreground: oklch(0.22 0.03 82);
   --sidebar-border: oklch(0.86 0.017 94);
   --sidebar-ring: oklch(0.58 0.105 158);
+  /* Design contract: --edge outlines interactive controls (inputs, selects,
+     outline buttons, active tabs) at >= 3:1 against the page and cards;
+     --focus is the opaque 2px focus outline (>= 3:1); --scrim dims the page
+     behind sheets and dialogs. Status inks keep Moving's green/amber/sky
+     hues and read at >= 4.5:1 as text. Pinned by tests/unit/design-tokens-contract.test.ts. */
+  --edge: oklch(0.6 0.022 88);
+  --focus: oklch(0.45 0.1 158);
+  --scrim: oklch(0.17 0.015 85 / 55%);
+  --print-ink: oklch(0.2 0 0);
+  --print-paper: oklch(1 0 0);
+  --status-ok: oklch(0.45 0.1 156);
+  --status-info: oklch(0.47 0.09 235);
+  --status-warn: oklch(0.5 0.11 65);
+  --status-critical: oklch(0.5 0.19 27);
 }
 
 .dark {
@@ -115,6 +136,57 @@
   --sidebar-accent-foreground: oklch(0.955 0.006 95);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.72 0.115 155);
+  --edge: oklch(0.56 0.02 88);
+  --focus: oklch(0.76 0.115 155);
+  --scrim: oklch(0.05 0.01 90 / 70%);
+  --status-ok: oklch(0.8 0.12 156);
+  --status-info: oklch(0.8 0.08 235);
+  --status-warn: oklch(0.83 0.12 75);
+  --status-critical: oklch(0.78 0.13 25);
+}
+
+/* System-dark fallback: match .dark unless the page explicitly asks for light. */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not([data-theme="light"]) {
+    --background: oklch(0.145 0.013 92);
+    --foreground: oklch(0.955 0.006 95);
+    --card: oklch(0.19 0.016 91);
+    --card-foreground: oklch(0.955 0.006 95);
+    --popover: oklch(0.19 0.016 91);
+    --popover-foreground: oklch(0.955 0.006 95);
+    --primary: oklch(0.72 0.115 155);
+    --primary-foreground: oklch(0.135 0.016 92);
+    --secondary: oklch(0.245 0.018 88);
+    --secondary-foreground: oklch(0.955 0.006 95);
+    --muted: oklch(0.245 0.018 88);
+    --muted-foreground: oklch(0.71 0.02 86);
+    --accent: oklch(0.78 0.13 72);
+    --accent-foreground: oklch(0.135 0.016 92);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(0.33 0.021 88);
+    --input: oklch(0.33 0.021 88);
+    --ring: oklch(0.72 0.115 155);
+    --chart-1: oklch(0.72 0.115 155);
+    --chart-2: oklch(0.78 0.13 72);
+    --chart-3: oklch(0.67 0.12 28);
+    --chart-4: oklch(0.67 0.08 235);
+    --chart-5: oklch(0.64 0.08 300);
+    --sidebar: oklch(0.17 0.015 88);
+    --sidebar-foreground: oklch(0.955 0.006 95);
+    --sidebar-primary: oklch(0.72 0.115 155);
+    --sidebar-primary-foreground: oklch(0.135 0.016 92);
+    --sidebar-accent: oklch(0.245 0.018 88);
+    --sidebar-accent-foreground: oklch(0.955 0.006 95);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.72 0.115 155);
+    --edge: oklch(0.56 0.02 88);
+    --focus: oklch(0.76 0.115 155);
+    --scrim: oklch(0.05 0.01 90 / 70%);
+    --status-ok: oklch(0.8 0.12 156);
+    --status-info: oklch(0.8 0.08 235);
+    --status-warn: oklch(0.83 0.12 75);
+    --status-critical: oklch(0.78 0.13 25);
+  }
 }
 
 @layer base {
@@ -138,14 +210,21 @@
   }
 }
 
+/* Opaque 2px focus outline for every interactive element. Unlayered so it
+   beats component `outline-none` utilities; offsets stay with the component
+   (inset rails and rows keep their negative offsets). */
+:where(a, button, input, select, textarea, summary, [role="button"], [role="tab"], [role="link"], [role="option"], [role="menuitem"], [role="checkbox"], [role="switch"], [tabindex]):focus-visible {
+  outline: 2px solid var(--focus);
+}
+
 ::selection {
   background: color-mix(in oklch, var(--primary), transparent 55%);
   color: var(--foreground);
 }
 
 /* AWL-0018/0020 · Moving's ledger, phone sheet and quiet family rail. */
-.family-popover { z-index: 70; width: 312px; max-width: calc(100vw - 16px); max-height: min(calc(100dvh - 16px), var(--radix-popover-content-available-height)); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 12px 32px #0003; padding: 8px; outline: none; }
-.family-scrim { position: fixed; inset: 0; z-index: 70; background: #0006; }
+.family-popover { z-index: 70; width: 312px; max-width: calc(100vw - 16px); max-height: min(calc(100dvh - 16px), var(--radix-popover-content-available-height)); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 12px 32px color-mix(in oklch, var(--scrim), transparent 40%); padding: 8px; outline: none; }
+.family-scrim { position: fixed; inset: 0; z-index: 70; background: var(--scrim); }
 .family-sheet { position: fixed; inset: auto 0 0; z-index: 71; max-height: 88dvh; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 16px 16px 0 0; background: var(--popover); color: var(--popover-foreground); padding-bottom: env(safe-area-inset-bottom); outline: none; }
 .family-sheet-header { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; padding: 8px 12px; border-bottom: 1px solid var(--border); font-weight: 600; }
 .family-sheet-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 12px; }

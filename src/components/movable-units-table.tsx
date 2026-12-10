@@ -1166,7 +1166,7 @@ function UnitThumbnail({
           event.stopPropagation();
           setViewer({ scope, open: true });
         }}
-        className="size-10 shrink-0 overflow-hidden rounded-md border border-border bg-muted disabled:cursor-default"
+        className="size-11 shrink-0 overflow-hidden rounded-md border border-border bg-muted focus-visible:-outline-offset-2 disabled:cursor-default"
       >
         {coverPhotoId && url ? (
           // B2/edge delivery URLs are short-lived and provider-controlled, so
