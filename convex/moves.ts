@@ -35,7 +35,7 @@ import {
 import { insertMissingMovePlanningDefaults } from "./movePlanningDefaults";
 import { insertTransportResourceFromPreset } from "./transportResources";
 import { transportPresetsForMoveType } from "./lib/transportPresets";
-import { verifiedEmailsSyncedAt } from "./lib/proPassAccess";
+import { verifiedEmailsCheckedAt } from "./lib/proPassAccess";
 
 export const listForHousehold = query({
   args: {
@@ -75,10 +75,15 @@ export const workspaceBootstrap = query({
     for (const move of participantMoves) {
       if (move.householdId === householdId) moves.set(move._id, move);
     }
-    // `verifiedEmailsSynced` tells the client to run the one Clerk Backend API read that fills the
-    // verified-address ledger (friend Pro passes match only verified addresses).
-    const verifiedEmailsSynced = (await verifiedEmailsSyncedAt(ctx, user._id)) !== null;
-    return { user: { email: user.email, verifiedEmailsSynced }, households, householdId, moves: [...moves.values()] };
+    // When Clerk's verified addresses were last read (friend Pro passes match only verified
+    // addresses). The client reads them again from the Clerk Backend API when this is missing or
+    // old, so in a deployment without the Clerk webhook an address added or removed in Clerk still
+    // reaches Moving.
+    const checkedAt = await verifiedEmailsCheckedAt(ctx, user._id);
+    return {
+      user: { email: user.email, verifiedEmailsSynced: checkedAt !== null, verifiedEmailsCheckedAt: checkedAt },
+      households, householdId, moves: [...moves.values()],
+    };
   },
 });
 

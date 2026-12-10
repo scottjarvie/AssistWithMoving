@@ -90,9 +90,14 @@ async function sha256Hex(text: string): Promise<string> {
 }
 /** A one-way, domain-separated digest of an admin operation id. The id itself is never stored here. */
 export const proPassOperationDigest = (operationId: string) => sha256Hex(`assistwithmoving:pro-pass-operation:v1:${operationId}`);
-/** A one-way digest of what an operation asked for, so a reused id with another request is refused. */
+/**
+ * A one-way digest of what an operation asked for, so a reused id with another request is refused.
+ * An omitted field and an explicit null are different requests (omitted keeps a note, null clears it).
+ */
 export const proPassRequestFingerprint = (request: Record<string, unknown>) =>
-  sha256Hex(`assistwithmoving:pro-pass-request:v1:${JSON.stringify(Object.keys(request).sort().map((key) => [key, request[key] ?? null]))}`);
+  sha256Hex(`assistwithmoving:pro-pass-request:v2:${JSON.stringify(
+    Object.keys(request).sort().map((key) => (request[key] === undefined ? [key, "omitted"] : [key, "given", request[key]])),
+  )}`);
 /** A one-way, domain-separated digest of a Clerk user id, for deletion tombstones. */
 export const clerkSubjectDigest = (clerkUserId: string) => sha256Hex(`assistwithmoving:clerk-subject:v1:${clerkUserId}`);
 
@@ -181,6 +186,15 @@ export async function verifiedHolders(
   return { accountIds, ambiguous: accountIds.length > 1 };
 }
 
+/**
+ * When Clerk's verified set for the account was last read (webhook or Backend API), whether or not
+ * it changed anything; null before the first read. The client re-reads it when this is old.
+ */
+export async function verifiedEmailsCheckedAt(ctx: Reader, userId: Id<"users">): Promise<number | null> {
+  const sync = await ctx.db.query("accountVerifiedEmailSyncs").withIndex("by_user", (q) => q.eq("userId", userId)).first();
+  return sync ? (sync.checkedAt ?? sync.sourceUpdatedAt) : null;
+}
+
 /** The newest Clerk snapshot time applied to the account's addresses, or null before the first. */
 export async function verifiedEmailsSyncedAt(ctx: Reader, userId: Id<"users">): Promise<number | null> {
   const sync = await ctx.db.query("accountVerifiedEmailSyncs").withIndex("by_user", (q) => q.eq("userId", userId)).first();
@@ -211,9 +225,13 @@ export async function recordVerifiedEmails(
   const sync = await ctx.db.query("accountVerifiedEmailSyncs").withIndex("by_user", (q) => q.eq("userId", userId)).first();
   if (options.replace) {
     const at = options.sourceUpdatedAt ?? now;
-    if (sync && at < sync.sourceUpdatedAt) return false;
-    if (sync) await ctx.db.patch(sync._id, { sourceUpdatedAt: at });
-    else await ctx.db.insert("accountVerifiedEmailSyncs", { userId, sourceUpdatedAt: at });
+    if (sync && at < sync.sourceUpdatedAt) {
+      // Read, but older than what is applied: it changes nothing except when Clerk was last read.
+      await ctx.db.patch(sync._id, { checkedAt: now });
+      return false;
+    }
+    if (sync) await ctx.db.patch(sync._id, { sourceUpdatedAt: at, checkedAt: now });
+    else await ctx.db.insert("accountVerifiedEmailSyncs", { userId, sourceUpdatedAt: at, checkedAt: now });
   } else if (sync && (options.provenAt === undefined || options.provenAt <= sync.sourceUpdatedAt)) {
     return false;
   }
@@ -392,12 +410,12 @@ export async function revokeSiblingProPasses(ctx: MutationCtx, revoked: PassDoc,
 }
 
 /**
- * An account just verified `added` addresses. When that leaves it with more than one live pass
- * (its bound passes, and email-only passes for added addresses only it verifies), they become one
- * pass bound to it, ending at the latest end among them. A lone email pass is left as it is (it
- * matches while the address stays verified), and nothing changes for a shared address. It runs inside a
- * sign-in or Clerk sync, so when there is too much to read it changes nothing and the next admin
- * change on these passes merges them.
+ * An account just verified `added` addresses. When an added address only it verifies has a live
+ * email pass, that is the friend signing in: every live pass that gives the account Pro (its bound
+ * passes and the email passes of *all* its own addresses, so addresses verified one snapshot at a
+ * time still end up together) becomes one pass bound to it, ending at the latest end among them.
+ * Nothing changes for a shared address. It runs inside a sign-in or Clerk sync, so when there is
+ * too much to read it changes nothing and the next admin change on these passes merges them.
  */
 async function reconcileNewlyVerified(ctx: MutationCtx, userId: Id<"users">, added: string[], now: number) {
   const reads = new ProPassReads();
@@ -405,12 +423,15 @@ async function reconcileNewlyVerified(ctx: MutationCtx, userId: Id<"users">, add
   try {
     const account = await activeAccount(ctx, userId, reads);
     if (!account) return;
-    const own: string[] = [];
-    for (const email of added) if (!(await verifiedHolders(ctx, email, reads, String(userId))).ambiguous) own.push(email);
-    if (!own.length) return;
+    const own = await ownAddresses(ctx, account, reads);
     const found = new Map<string, PassDoc>();
-    for (const email of own) for (const doc of await allLive(liveForEmail(ctx, email, now), reads)) found.set(String(doc._id), doc);
+    for (const email of own.filter((email) => added.includes(email))) {
+      for (const doc of await allLive(liveForEmail(ctx, email, now), reads)) found.set(String(doc._id), doc);
+    }
     if (!found.size) return;
+    for (const email of own.filter((email) => !added.includes(email))) {
+      for (const doc of await allLive(liveForEmail(ctx, email, now), reads)) found.set(String(doc._id), doc);
+    }
     for (const doc of await allLive(liveBound(ctx, String(userId), now), reads)) found.set(String(doc._id), doc);
     passes = [];
     for (const doc of found.values()) if (isProPassActive(doc, now) && !(await isPassPendingErasure(ctx, doc, reads))) passes.push(doc);
@@ -418,7 +439,7 @@ async function reconcileNewlyVerified(ctx: MutationCtx, userId: Id<"users">, add
     if (isRefusal(error, TOO_MANY_LINKED.code) || isRefusal(error, ERASURE_BUSY.code)) return;
     throw error;
   }
-  if (passes.length < 2) return;
+  if (!passes.length || (passes.length === 1 && passes[0].userId !== null)) return;
   // Keep the pass that ends last (a bound one on a tie); it binds to the account.
   passes.sort((a, b) => b.expiresAt - a.expiresAt || Number(b.userId !== null) - Number(a.userId !== null));
   const [keep, ...others] = passes;
@@ -555,11 +576,22 @@ export async function isPassPendingErasure(ctx: Reader, pass: PassDoc, reads?: P
 
 /** Ledger rows read per pending erasure when hiding its passes from the admin list. */
 const HIDE_LEDGER_ROWS = 500;
+/**
+ * A pass created this long before a deletion began was committed before it (no Convex mutation
+ * runs this long), so it existed at deletion without reading its epoch.
+ */
+const EPOCH_SAFE_MARGIN_MS = 60 * 1000;
+/** Epoch reads one list or count query may spend deciding passes made right around a deletion. */
+export const HIDE_EPOCH_LOOKUPS = 500;
+export const HIDE_LOOKUPS_SPENT = "hide_lookups_spent";
 
 /**
  * For the admin list and counts: a check that hides every pass a pending erasure will delete, or
  * null when nothing is being erased. Built once per query from the pending erasures and their
- * frozen ledgers, so a row costs one read (its epoch), and only when it matches a deleted account.
+ * frozen ledgers. A matching pass made well before the deletion is hidden and one made after the
+ * erasure window is shown with no read at all; only passes made right around a deletion read their
+ * epoch, at most HIDE_EPOCH_LOOKUPS per query (then it throws a ConvexError with code
+ * HIDE_LOOKUPS_SPENT, so a count stops as capped instead of exceeding Convex's read limits).
  */
 export async function pendingErasureFilter(ctx: Reader): Promise<((doc: PassDoc) => Promise<boolean>) | null> {
   let jobs: Doc<"proPassErasureJobs">[];
@@ -571,27 +603,38 @@ export async function pendingErasureFilter(ctx: Reader): Promise<((doc: PassDoc)
     throw error;
   }
   if (!jobs.length) return null;
-  const byUser = new Map<string, number>();
-  const byEmail = new Map<string, { row: Doc<"accountVerifiedEmails">; epoch: number }[]>();
+  type Deletion = { epoch: number; at: number; row?: Doc<"accountVerifiedEmails"> };
+  const byUser = new Map<string, Deletion[]>();
+  const byEmail = new Map<string, Deletion[]>();
   for (const job of jobs) {
     const userId = job.userId;
     if (userId === null) continue;
-    const epoch = jobEpoch(job);
-    byUser.set(String(userId), Math.max(byUser.get(String(userId)) ?? Number.NEGATIVE_INFINITY, epoch));
+    const deletion = { epoch: jobEpoch(job), at: job.createdAt };
+    byUser.set(String(userId), [...(byUser.get(String(userId)) ?? []), deletion]);
     for (const row of await ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", userId)).take(HIDE_LEDGER_ROWS)) {
-      byEmail.set(row.email, [...(byEmail.get(row.email) ?? []), { row, epoch }]);
+      byEmail.set(row.email, [...(byEmail.get(row.email) ?? []), { ...deletion, row }]);
     }
   }
+  let lookups = 0;
+  let cachedEpoch: { id: Id<"proPasses">; epoch: number } | null = null;
+  const epochFor = async (doc: PassDoc) => {
+    if (cachedEpoch?.id === doc._id) return cachedEpoch.epoch;
+    if (++lookups > HIDE_EPOCH_LOOKUPS) throw new ConvexError({ code: HIDE_LOOKUPS_SPENT, message: "Too many passes to check right now." });
+    cachedEpoch = { id: doc._id, epoch: await epochOf(ctx, doc._id) };
+    return cachedEpoch.epoch;
+  };
+  // Doomed: the pass existed at that deletion (and, by address, the address covers it).
+  const doomedBy = async (doc: PassDoc, deletion: Deletion) => {
+    if (deletion.row && !addressCovers(deletion.row, doc._creationTime)) return false;
+    if (doc._creationTime >= deletion.at + ERASE_WINDOW_MS) return false;
+    if (doc._creationTime < deletion.at - EPOCH_SAFE_MARGIN_MS) return true;
+    return deletion.epoch > (await epochFor(doc));
+  };
   return async (doc) => {
-    if (doc.userId !== null) {
-      const epoch = byUser.get(doc.userId);
-      return epoch !== undefined && epoch > (await epochOf(ctx, doc._id));
-    }
-    const email = normalizeProPassEmail(doc.email);
-    const holders = email ? byEmail.get(email) : undefined;
-    if (!holders) return false;
-    const passEpoch = await epochOf(ctx, doc._id);
-    return holders.some((holder) => holder.epoch > passEpoch && addressCovers(holder.row, doc._creationTime));
+    const email = doc.userId === null ? normalizeProPassEmail(doc.email) : null;
+    const deletions = doc.userId !== null ? byUser.get(doc.userId) : email ? byEmail.get(email) : undefined;
+    for (const deletion of deletions ?? []) if (await doomedBy(doc, deletion)) return true;
+    return false;
   };
 }
 

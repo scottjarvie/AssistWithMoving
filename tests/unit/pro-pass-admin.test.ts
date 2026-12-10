@@ -138,10 +138,21 @@ describe("giving Pro", () => {
       clerkUserId: "user_unverified", email: "friend@example.com", verifiedEmails: ["friend@example.com"],
     });
     expect(await proFor(unverified)).not.toBeNull();
-    await t.mutation(internal.clerkUsers.upsertFromWebhook, {
-      clerkUserId: "user_unverified", email: "friend@example.com", verifiedEmails: [],
-    });
-    expect(await proFor(unverified)).toBeNull();
+    // Verifying the address is the friend signing in: the waiting pass now belongs to the account.
+    expect((await passes())[0].userId).toBe(unverified);
+  });
+
+  it("an email pass still waiting for sign-in stops matching when its address drops off Clerk's list", async () => {
+    const { t, admin, addUser, proFor } = await setup();
+    const friend = await addUser({ clerk: "user_friend", email: "friend@example.com", verified: false });
+    await admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", operationId: opId() });
+    // Verified without going through a snapshot (as an older ledger row would be): the pass stays unbound.
+    await t.run((ctx) => ctx.db.insert("accountVerifiedEmails", {
+      userId: friend, email: "friend@example.com", current: true, source: "clerk_webhook", verifiedAt: NOW, updatedAt: NOW,
+    }));
+    expect(await proFor(friend)).not.toBeNull();
+    await t.mutation(internal.clerkUsers.upsertFromWebhook, { clerkUserId: "user_friend", email: "friend@example.com", verifiedEmails: [] });
+    expect(await proFor(friend)).toBeNull();
   });
 
   it("records a session email only when the token says it is verified", async () => {
@@ -818,5 +829,95 @@ describe("R4: ownership, legacy deletions, one pass per person, limits and retri
       .rejects.toThrow(/already used for a different change/);
     expect(await passes()).toHaveLength(1);
     expect((await passes())[0].expiresAt).toBe(NOW + 365 * DAY_MS);
+  });
+});
+
+describe("R4b: stale revoke, fresh Clerk reads, sequential verification, notes, bounded counts", () => {
+  it("revoking a pass that is being erased never ends the fresh pass given to the same email after the deletion", async () => {
+    const s = await setup();
+    const friend = await s.addUser({ clerk: "user_friend", email: "friend@example.com" });
+    const doomed = await s.t.run((ctx) => ctx.db.insert("proPasses", { ...s.base, email: "friend@example.com", userId: null }));
+    const staleRow = (await s.admin.query(api.proPasses.listProPasses, page)).page.find((p) => p.id === String(doomed))!;
+    await s.t.mutation(internal.clerkUsers.disableFromWebhook, { clerkUserId: "user_friend" });
+    void friend;
+    const fresh = await s.admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", operationId: opId() });
+    expect(fresh.pass.id).not.toBe(String(doomed));
+    await s.admin.mutation(api.proPasses.revokeFriendProPass, { passId: staleRow.id, operationId: opId(), expectedRevision: staleRow.revision });
+    expect((await s.passes()).find((p) => String(p._id) === fresh.pass.id)?.revokedAt).toBeNull();
+  });
+
+  it("records every Clerk read, so the app re-reads Clerk when the last read is old even after a stored email", async () => {
+    const { t, addUser } = await setup();
+    const friend = await addUser({ clerk: "user_friend", email: "friend@example.com", verified: false });
+    const bootstrap = () => t.withIdentity(nativeWebsiteIdentity("user_friend", undefined, "sess_friend")).query(api.moves.workspaceBootstrap, {});
+    expect((await bootstrap())?.user.verifiedEmailsCheckedAt).toBeNull();
+    const apply = (verifiedEmails: string[], sourceUpdatedAt: number) =>
+      t.mutation(internal.clerkIdentity.applyVerifiedEmailAndClaim, { clerkUserId: "user_friend", email: "friend@example.com", verifiedEmails, sourceUpdatedAt });
+    await apply(["friend@example.com"], NOW + 500);
+    expect((await bootstrap())?.user.verifiedEmailsCheckedAt).toBe(NOW);
+    // A later read that changes nothing (same or older Clerk updated_at) still counts as a read.
+    vi.setSystemTime(NOW + 20 * 60 * 1000);
+    await apply(["friend@example.com"], NOW + 100);
+    expect((await bootstrap())?.user.verifiedEmailsCheckedAt).toBe(NOW + 20 * 60 * 1000);
+    // And a newer read removes an address Clerk no longer lists.
+    await apply([], NOW + 900);
+    const rows = await t.run((ctx) => ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", friend)).collect());
+    expect(rows.every((row) => !row.current)).toBe(true);
+  });
+
+  it("addresses verified one snapshot at a time still leave the account one bound pass", async () => {
+    const { t, addUser, base, passes, proFor } = await setup();
+    const friend = await addUser({ clerk: "user_friend", email: "friend@example.com", verified: false });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("proPasses", { ...base, email: "x@example.com", userId: null, expiresAt: NOW + 100 * DAY_MS });
+      await ctx.db.insert("proPasses", { ...base, email: "y@example.com", userId: null, expiresAt: NOW + 200 * DAY_MS });
+    });
+    const snapshot = (verifiedEmails: string[], at: number) =>
+      t.mutation(internal.clerkUsers.upsertFromWebhook, { clerkUserId: "user_friend", email: "friend@example.com", verifiedEmails, sourceUpdatedAt: at });
+    await snapshot(["x@example.com"], NOW + 1);
+    await snapshot(["x@example.com", "y@example.com"], NOW + 2);
+    const live = (await passes()).filter((p) => p.revokedAt === null);
+    expect(live).toHaveLength(1);
+    expect(live[0]).toMatchObject({ userId: String(friend), expiresAt: NOW + 200 * DAY_MS });
+    expect((await proFor(friend))?.id).toBe(String(live[0]._id));
+  });
+
+  it("a blank note on a renewing grant keeps the note, and an omitted note differs from null for retries", async () => {
+    const { admin, passes } = await setup();
+    await admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", note: "Beta tester", operationId: opId() });
+    // The card sends null for a blank note.
+    const renewed = await admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", note: null, operationId: opId() });
+    expect(renewed.action).toBe("extend");
+    expect((await passes())[0].note).toBe("Beta tester");
+    const id = opId();
+    const row = (await admin.query(api.proPasses.listProPasses, page)).page[0];
+    await admin.mutation(api.proPasses.revokeFriendProPass, { passId: row.id, operationId: opId(), expectedRevision: row.revision });
+    const ended = (await admin.query(api.proPasses.listProPasses, page)).page[0];
+    await admin.mutation(api.proPasses.regrantFriendProPass, { passId: ended.id, operationId: id, expectedRevision: ended.revision, durationDays: 365 });
+    await expect(admin.mutation(api.proPasses.regrantFriendProPass, { passId: ended.id, operationId: id, expectedRevision: ended.revision, durationDays: 365, note: null }))
+      .rejects.toThrow(/already used for a different change/);
+    expect((await passes())[0].note).toBe("Beta tester");
+  });
+
+  it("the counts stay within Convex's read limits however many passes were made around a deletion", async () => {
+    const s = await setup();
+    await s.addUser({ clerk: "user_friend", email: "friend@example.com" });
+    // Made well before the deletion: hidden with no epoch read at all.
+    await s.t.run(async (ctx) => {
+      for (let i = 0; i < 100; i += 1) await ctx.db.insert("proPasses", { ...s.base, email: "friend@example.com", userId: null });
+    });
+    vi.setSystemTime(NOW + 5 * 60 * 1000);
+    await s.t.mutation(internal.clerkUsers.disableFromWebhook, { clerkUserId: "user_friend" });
+    let counts = await s.admin.query(api.proPasses.countProPasses, {});
+    expect(counts.exact).toBe(true);
+    expect(counts.counts.all).toBe(0);
+    // Hundreds made right at the deletion each need their epoch: the count stops as capped instead of failing.
+    await s.t.run(async (ctx) => {
+      for (let i = 0; i < 600; i += 1) await ctx.db.insert("proPasses", { ...s.base, email: "friend@example.com", userId: null });
+    });
+    counts = await s.admin.query(api.proPasses.countProPasses, {});
+    expect(counts.exact).toBe(false);
+    expect(counts.cappedBy).toBe("rows");
+    expect((await s.admin.query(api.proPasses.listProPasses, page)).page.length).toBeLessThanOrEqual(50);
   });
 });

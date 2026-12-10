@@ -76,6 +76,8 @@ export const proPassSupportTables = {
   accountVerifiedEmailSyncs: defineTable({
     userId: v.id("users"),
     sourceUpdatedAt: v.number(),
+    /** When Clerk's set was last read, applied or not, so the app knows when to read it again. */
+    checkedAt: v.optional(v.number()),
   }).index("by_user", ["userId"]),
 
   /**

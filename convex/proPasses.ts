@@ -20,7 +20,7 @@
  */
 import { paginationOptsValidator, type GenericDataModel, type GenericQueryCtx } from "convex/server";
 import { ConvexError, v } from "convex/values";
-import type { DataModel, Id } from "./_generated/dataModel";
+import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { requireAppAdmin } from "./lib/admin";
 import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
@@ -32,6 +32,7 @@ import {
   isPassPendingErasure,
   liveBound,
   liveForEmail,
+  HIDE_LOOKUPS_SPENT,
   pendingErasureFilter,
   ProPassReads,
   proPassOperationDigest,
@@ -131,7 +132,7 @@ export const listProPasses = query({
     for (const row of result.page) {
       const id = ctx.db.normalizeId("proPasses", row.id);
       const doc = id ? await ctx.db.get(id) : null;
-      if (doc && !(await hidden(doc))) page.push(row);
+      if (doc && !(await hiddenOrShown(hidden, doc))) page.push(row);
     }
     return { ...result, page };
   },
@@ -160,7 +161,16 @@ export const countProPasses = query({
       scanned += 1;
       bytes += estimateProPassDocBytes(doc as unknown as Record<string, unknown>);
       if (bytes > PRO_PASS_COUNT_BYTE_BUDGET) { cappedBy = "bytes"; break; }
-      if (hidden && (await hidden(doc))) continue;
+      if (hidden) {
+        try {
+          if (await hidden(doc)) continue;
+        } catch (error) {
+          // Too many passes made right around a deletion to check in one query: stop as capped.
+          if (!isHideLimit(error)) throw error;
+          cappedBy = "rows";
+          break;
+        }
+      }
       const row = toProPassAdminRow(toMovingProPass(doc), now);
       if (doc.revokedAt === null) {
         for (const at of [doc.expiresAt - PRO_PASS_EXPIRING_SOON_DAYS * DAY_MS, doc.expiresAt]) {
@@ -181,6 +191,19 @@ export const countProPasses = query({
     };
   },
 });
+
+const isHideLimit = (error: unknown) =>
+  error instanceof ConvexError && (error.data as { code?: unknown } | undefined)?.code === HIDE_LOOKUPS_SPENT;
+
+/** For one list page (at most 200 rows, under the lookup limit): a row it cannot check is shown. */
+async function hiddenOrShown(hidden: (doc: Doc<"proPasses">) => Promise<boolean>, doc: Doc<"proPasses">) {
+  try {
+    return await hidden(doc);
+  } catch (error) {
+    if (isHideLimit(error)) return false;
+    throw error;
+  }
+}
 
 /** The pass a row action names, when it exists. The kit refuses a missing one itself. */
 async function passFor(ctx: MutationCtx, passId: string) {
@@ -352,7 +375,9 @@ export const grantFriendProPass = mutation({
       // so an email-only pass is never renewed for the account (it gets its own bound pass).
       const candidates = await grantCandidates(ctx, userId, userId && !userEmailVerified ? null : email, now, reads);
       const result = plainRefusal(() => applyProPassGrant(candidates, {
-        email, userId, durationDays: args.durationDays, ...(args.note !== undefined ? { note: args.note } : {}),
+        // The card sends null for a blank note, so a grant only ever sets a note: a blank or null
+        // note keeps the one a renewed pass already has, never clears it.
+        email, userId, durationDays: args.durationDays, ...(typeof args.note === "string" && args.note.trim() ? { note: args.note } : {}),
         grantedBy: actor, now, userEmailVerified,
       }));
       const previous = result.previous as (ProPassRecord & { _id: Id<"proPasses">; appliedOperationIds?: string[] }) | null;
@@ -404,7 +429,11 @@ export const revokeFriendProPass = mutation({
     const request = { kind: "revoke", passId: args.passId, expectedRevision: args.expectedRevision, reason: args.reason };
     return exactlyOnce(ctx, actor, args.operationId, request, () => handlers.revoke(ctx, args), async (passId, input) => {
       const pass = await ctx.db.get(passId);
-      if (pass) await revokeSiblingProPasses(ctx, pass, { ...input, now: pass.revokedAt ?? input.now });
+      // A pass being erased belongs to a deleted account: revoking it ends only that pass, never a
+      // fresh pass someone was given after the deletion (it would otherwise share the address).
+      if (pass && !(await isPassPendingErasure(ctx, pass, new ProPassReads()))) {
+        await revokeSiblingProPasses(ctx, pass, { ...input, now: pass.revokedAt ?? input.now });
+      }
     });
   },
 });

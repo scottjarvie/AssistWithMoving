@@ -11,8 +11,9 @@
 // This action closes that gap WITHOUT trusting the client: it reads the caller's
 // own Clerk user id from the authenticated identity, fetches the server-attested
 // verified primary email straight from the Clerk Backend API, and runs the same
-// email-keyed claim the webhook would. The client calls it once after
-// users.upsertCurrent. It is a graceful no-op when CLERK_SECRET_KEY is unset
+// email-keyed claim the webhook would. The client calls it after
+// users.upsertCurrent when Moving has no email yet or Clerk's verified addresses
+// were last read more than 15 minutes ago, at most once per page load. It is a graceful no-op when CLERK_SECRET_KEY is unset
 // (dev without the secret keeps relying on the JWT email if present — nothing
 // breaks), so it's safe to ship and wire before the secret is provisioned.
 import { v } from "convex/values";
