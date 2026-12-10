@@ -48,7 +48,7 @@ describe("checkUpload", () => {
     expect(checkUpload(applyRelease(c, 10, true), limits, 10, now)).toBeNull();
   });
   it("counts reserved bytes against storage", () => {
-    const c = { ...emptyCounters(now), storedBytes: 9_999_000_000, reservedBytes: 900_000 };
+    const c = { ...emptyCounters(now), storedBytes: 49_999_000_000, reservedBytes: 900_000 };
     expect(checkUpload(c, DEFAULT_LIMITS, 200_000, now)).toMatchObject({ limit: "storedBytesPerUser", resetsAt: null });
   });
   it("gives the next UTC midnight for daily limits", () => {
@@ -252,7 +252,7 @@ describe("storage summary", () => {
     expect(storageLine(s)).toBe("412 MB of 1 GB used; 588 MB left.");
   });
   it("floors remaining room and uses a null plan for legacy calls", () => {
-    const s = storageSummary({ storedBytes: 11_000_000_000, reservedBytes: 1 }, effectiveLimits());
+    const s = storageSummary({ storedBytes: 51_000_000_000, reservedBytes: 1 }, effectiveLimits());
     expect(s.remainingBytes).toBe(0);
     expect(s.plan).toBeNull();
   });

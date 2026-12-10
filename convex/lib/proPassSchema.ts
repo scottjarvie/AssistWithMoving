@@ -1,18 +1,8 @@
 /**
- * Moving's tables around the shared friend and tester Pro pass kit. All additive: seven new tables
- * and two extra indexes on the kit's new `proPasses` table. None of them holds payment data.
+ * Moving's identity, retry and erasure tables around the shared friend and tester Pro pass kit.
  */
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
-import { proPassesTable } from "./usageLimits/proPassConvex";
-
-/**
- * The kit's table plus two live-pass indexes, so the Pro check jumps straight to an unrevoked pass
- * that has not ended (`revokedAt: null`, `expiresAt > now`) however many ended passes a person has.
- */
-export const movingProPassesTable = proPassesTable
-  .index("by_userId_live", ["userId", "revokedAt", "expiresAt"])
-  .index("by_email_live", ["email", "userId", "revokedAt", "expiresAt"]);
 
 export const proPassSupportTables = {
   /**

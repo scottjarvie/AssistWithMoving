@@ -27,8 +27,8 @@ const site: ProPlanConfig = defineProPlanConfig({
 });
 
 describe("versions", () => {
-  it("ships core v2.0.1 and gates v2.1.0", () => {
-    expect(USAGE_LIMITS_CORE_VERSION).toBe("2.0.1");
+  it("ships core v2.1.0 and gates v2.1.0", () => {
+    expect(USAGE_LIMITS_CORE_VERSION).toBe("2.1.0");
     expect(USAGE_LIMITS_PRO_GATES_VERSION).toBe("2.1.0");
   });
 });
@@ -323,9 +323,9 @@ describe("storageLimitInputs and v1.5 compatibility", () => {
     expect(effectiveLimits(row, { storedBytesPerUser: 7 }, plan).limits.storedBytesPerUser).toBe(7);
     expect(effectiveLimits(row, { planStoredBytes: { pro: 8 } }, plan).limits.storedBytesPerUser).toBe(8);
   });
-  it("leaves every v1.5 default untouched for sites that never adopt v2", () => {
-    expect(DEFAULT_PLAN_STORED_BYTES).toEqual({ free: 1_000_000_000, pro: 10_000_000_000 });
-    expect(effectiveLimits(null, null, "pro").limits.storedBytesPerUser).toBe(10_000_000_000);
+  it("uses the standard storage allowances without a site override", () => {
+    expect(DEFAULT_PLAN_STORED_BYTES).toEqual({ free: 1_000_000_000, pro: 50_000_000_000 });
+    expect(effectiveLimits(null, null, "pro").limits.storedBytesPerUser).toBe(50_000_000_000);
     expect(effectiveLimits().enforcement).toBe("off");
   });
 });

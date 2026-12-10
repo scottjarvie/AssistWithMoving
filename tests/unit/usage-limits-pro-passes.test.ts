@@ -20,7 +20,7 @@ const code = (fn: () => unknown) => {
 
 describe("version and defaults", () => {
   it("ships v1.0.0 with a one-year default", () => {
-    expect(USAGE_LIMITS_PRO_PASSES_VERSION).toBe("1.0.0");
+    expect(USAGE_LIMITS_PRO_PASSES_VERSION).toBe("1.1.0");
     expect(DEFAULT_PRO_PASS_DAYS).toBe(365);
     expect(PRO_PASS_DURATION_PRESETS).toEqual([30, 90, 365]);
     expect(Object.isFrozen(PRO_PASS_DURATION_PRESETS)).toBe(true);
@@ -284,28 +284,28 @@ describe("planProPassGrant", () => {
     expect(planProPassGrant(null, { userId: "user_new" }, now)).toEqual({ action: "create" });
   });
   it("extends an active match and re-grants an ended or revoked one", () => {
-    expect(planProPassGrant([unbound], { email: " FRIEND@example.com" }, now)).toEqual({ action: "extend", pass: unbound, bindUserId: null });
-    expect(planProPassGrant([bound], { userId: "user_b" }, now)).toEqual({ action: "extend", pass: bound, bindUserId: null });
-    expect(planProPassGrant([bound], { userId: "user_b", email: "bound@example.com" }, now)).toEqual({ action: "extend", pass: bound, bindUserId: null });
+    expect(planProPassGrant([unbound], { email: " FRIEND@example.com" }, now)).toEqual({ action: "extend", pass: unbound, bindUserId: null, supersede: [] });
+    expect(planProPassGrant([bound], { userId: "user_b" }, now)).toEqual({ action: "extend", pass: bound, bindUserId: null, supersede: [] });
+    expect(planProPassGrant([bound], { userId: "user_b", email: "bound@example.com" }, now)).toEqual({ action: "extend", pass: bound, bindUserId: null, supersede: [] });
     const revoked = revokeProPass(unbound, now);
-    expect(planProPassGrant([revoked], { email: "friend@example.com" }, now)).toEqual({ action: "regrant", pass: revoked, bindUserId: null });
-    expect(planProPassGrant([unbound], { email: "friend@example.com" }, unbound.expiresAt)).toEqual({ action: "regrant", pass: unbound, bindUserId: null });
+    expect(planProPassGrant([revoked], { email: "friend@example.com" }, now)).toEqual({ action: "regrant", pass: revoked, bindUserId: null, supersede: [] });
+    expect(planProPassGrant([unbound], { email: "friend@example.com" }, unbound.expiresAt)).toEqual({ action: "regrant", pass: unbound, bindUserId: null, supersede: [] });
   });
   it("prefers the named account's own pass, even an ended one, over an active unbound email pass", () => {
     const endedBound = createProPass({ id: "endedBound", email: null, userId: "user_f", grantedBy: admin, now, durationDays: 1 });
     const at = now + 2 * DAY_MS;
     expect(planProPassGrant([unbound, endedBound], { userId: "user_f", email: "friend@example.com" }, at))
-      .toEqual({ action: "regrant", pass: endedBound, bindUserId: null });
+      .toEqual({ action: "regrant", pass: endedBound, bindUserId: null, supersede: [] });
   });
   it("binds an unbound email pass to the named account only with proof it owns the email", () => {
     expect(planProPassGrant([unbound], { userId: "user_f", email: "friend@example.com", userEmailVerified: true }, now))
-      .toEqual({ action: "extend", pass: unbound, bindUserId: "user_f" });
+      .toEqual({ action: "extend", pass: unbound, bindUserId: "user_f", supersede: [] });
     for (const proof of [undefined, false, "true" as unknown as boolean]) {
       expect(planProPassGrant([unbound], { userId: "user_f", email: "friend@example.com", userEmailVerified: proof }, now))
-        .toEqual({ action: "extend", pass: unbound, bindUserId: null });
+        .toEqual({ action: "extend", pass: unbound, bindUserId: null, supersede: [] });
     }
     const inherited = Object.assign(Object.create({ userEmailVerified: true }), { userId: "user_f", email: "friend@example.com" });
-    expect(planProPassGrant([unbound], inherited, now)).toEqual({ action: "extend", pass: unbound, bindUserId: null });
+    expect(planProPassGrant([unbound], inherited, now)).toEqual({ action: "extend", pass: unbound, bindUserId: null, supersede: [] });
   });
   it("refuses records with a missing or invalid user id field", () => {
     const missing = { ...unbound } as Partial<ProPassRecord>;
@@ -322,8 +322,8 @@ describe("planProPassGrant", () => {
     expect(planProPassGrant([missing as ProPassRecord], { email: "new@example.com" }, now)).toEqual({ action: "create" });
   });
   it("never renews another account's pass by email", () => {
-    expect(code(() => planProPassGrant([bound], { email: "bound@example.com" }, now))).toBe("identity_conflict");
-    expect(code(() => planProPassGrant([bound], { email: "bound@example.com", userId: "user_other" }, now))).toBe("identity_conflict");
+    expect(code(() => planProPassGrant([bound], { email: "bound@example.com" }, now))).toBe("email_linked");
+    expect(planProPassGrant([bound], { email: "bound@example.com", userId: "user_other" }, now)).toEqual({ action: "create" });
     // A user id never picks up an unbound pass for a different email.
     expect(planProPassGrant([unbound], { userId: "user_b", email: "other@example.com" }, now)).toEqual({ action: "create" });
   });
@@ -357,7 +357,7 @@ describe("applyProPassGrant", () => {
   });
   it("refuses a conflict and bad input before writing anything", () => {
     const bound = createProPass({ email: "b@example.com", userId: "user_b", grantedBy: admin, now });
-    expect(code(() => applyProPassGrant([bound], { email: "b@example.com", grantedBy: admin, now }))).toBe("identity_conflict");
+    expect(code(() => applyProPassGrant([bound], { email: "b@example.com", grantedBy: admin, now }))).toBe("email_linked");
     expect(code(() => applyProPassGrant([], { email: "a@b.io", grantedBy: admin, now: NaN }))).toBe("invalid_time");
     expect(code(() => applyProPassGrant([], { email: "a@b.io", grantedBy: "", now }))).toBe("invalid_granted_by");
   });
