@@ -105,6 +105,7 @@ const LIVE_CLAIM_DOCS = [
   "README.md",
   "AGENTS.md",
   "docs/api-and-mcp.md",
+  "docs/planning/assist-with-moving-site-guide.md",
   "docs/planning/assist-with-moving-project-philosophy.md",
   "docs/planning/moving-stateless-mcp-foundation.md",
   "docs/planning/moving-bring-your-ai-mcp-oauth-alignment.md",
