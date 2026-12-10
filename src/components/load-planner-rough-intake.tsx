@@ -63,8 +63,18 @@ export function RoughMovableUnitIntake({
 }: RoughMovableUnitIntakeProps) {
   const pasteTextareaRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (focusOnMount) {
-      pasteTextareaRef.current?.focus();
+    const textarea = pasteTextareaRef.current;
+    if (!focusOnMount || !textarea) return;
+    // Only take focus if nobody moved it while the chunk loaded: focus is
+    // still on the loading anchor around the intake, or on nothing.
+    const active = document.activeElement;
+    const focusIsUnclaimed =
+      !active ||
+      active === document.body ||
+      (active instanceof HTMLElement &&
+        active.dataset.roughIntakeAnchor !== undefined);
+    if (focusIsUnclaimed) {
+      textarea.focus();
     }
   }, [focusOnMount]);
   const [pasteText, setPasteText] = useState("");

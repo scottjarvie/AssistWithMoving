@@ -217,6 +217,7 @@ vi.mock("convex/react", () => ({
 }));
 
 import { LoadPlannerBoard } from "@/components/load-planner-board";
+import { RoughMovableUnitIntake } from "@/components/load-planner-rough-intake";
 import {
   buildMovableUnitFollowUpAssistantPrompt,
   buildMovableUnitRoomFollowUpAssistantPrompt,
@@ -1761,6 +1762,77 @@ describe("LoadPlannerBoard task tabs", () => {
 
     const roughList = await openRoughIntake(user);
     await waitFor(() => expect(roughList).toHaveFocus());
+  });
+
+  it("resets an open rough-intake draft when the move changes", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <LoadPlannerBoard
+        householdId={"household_123" as Id<"households">}
+        moveId={"move_123" as Id<"moves">}
+      />,
+    );
+
+    await user.type(
+      await openRoughIntake(user),
+      "Garage: B-020 shop tools 42 lb",
+    );
+    await user.click(screen.getByRole("button", { name: "Parse list" }));
+    expect(screen.getByText("Review parsed units")).toBeInTheDocument();
+
+    rerender(
+      <LoadPlannerBoard
+        householdId={"household_123" as Id<"households">}
+        moveId={"move_456" as Id<"moves">}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Paste a rough list" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Rough movable unit list"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Review parsed units")).not.toBeInTheDocument();
+    expect(loadPlannerData.mutations.boxCreate).not.toHaveBeenCalled();
+  });
+
+  it("takes focus on mount only while the loading anchor still holds it", () => {
+    const intakeProps = {
+      existingBoxes: [],
+      existingLooseUnits: [],
+      householdId: "household_123" as Id<"households">,
+      moveId: "move_123" as Id<"moves">,
+      onCreated: vi.fn(),
+      resourcesWithZones: [],
+      focusOnMount: true,
+    };
+
+    // The person moved focus to another control while the chunk loaded.
+    const { unmount } = render(
+      <>
+        <button type="button">Elsewhere</button>
+        <div id="anchor-slot" />
+      </>,
+    );
+    screen.getByRole("button", { name: "Elsewhere" }).focus();
+    render(<RoughMovableUnitIntake {...intakeProps} />, {
+      container: document.getElementById("anchor-slot")!,
+    });
+    expect(screen.getByRole("button", { name: "Elsewhere" })).toHaveFocus();
+    expect(screen.getByLabelText("Rough movable unit list")).not.toHaveFocus();
+    unmount();
+
+    // Focus is still on the loading anchor, so the paste box takes it.
+    render(
+      <div tabIndex={-1} data-rough-intake-anchor="" data-testid="anchor" />,
+    );
+    const anchorElement = screen.getByTestId("anchor");
+    anchorElement.focus();
+    render(<RoughMovableUnitIntake {...intakeProps} />, {
+      container: anchorElement,
+    });
+    expect(screen.getByLabelText("Rough movable unit list")).toHaveFocus();
   });
 
   it("keeps an open rough-intake draft and its retry rows across tab switches", async () => {

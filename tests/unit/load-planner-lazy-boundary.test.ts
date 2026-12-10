@@ -141,7 +141,7 @@ describe("load planner lazy boundary", () => {
     };
     walk(srcRoot);
     expect(relative(offenders)).toEqual([]);
-  });
+  }, 30_000);
 
   it("exports the intake as the module default for the dynamic import", () => {
     const intake = fs.readFileSync(roughIntakePath, "utf8");

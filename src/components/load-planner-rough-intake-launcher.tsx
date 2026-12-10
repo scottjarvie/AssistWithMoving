@@ -56,6 +56,7 @@ export function RoughMovableUnitIntakeLauncher({
       <div
         ref={anchorRef}
         tabIndex={-1}
+        data-rough-intake-anchor=""
         role="region"
         aria-label="Rough unit intake"
         className="outline-none"

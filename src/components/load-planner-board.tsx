@@ -94,13 +94,28 @@ function formatLoadPlannerTaskCount(task: LoadPlannerTask, count: number) {
   return `${count} ${count === 1 ? "box" : "boxes"}`;
 }
 
-export function LoadPlannerBoard({
-  householdId,
-  moveId,
-}: {
+type LoadPlannerBoardProps = {
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
-}) {
+};
+
+// Keyed by household and move so switching either one resets every piece of
+// board state, including an open rough-unit draft and its retry rows, instead
+// of carrying it over to (and saving it under) the next move.
+export function LoadPlannerBoard({ householdId, moveId }: LoadPlannerBoardProps) {
+  return (
+    <LoadPlannerBoardForMove
+      key={`${householdId ?? ""}:${moveId ?? ""}`}
+      householdId={householdId}
+      moveId={moveId}
+    />
+  );
+}
+
+function LoadPlannerBoardForMove({
+  householdId,
+  moveId,
+}: LoadPlannerBoardProps) {
   const boxes = useQuery(
     api.boxes.listForMove,
     householdId && moveId ? { householdId, moveId } : "skip",
