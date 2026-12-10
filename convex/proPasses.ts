@@ -28,6 +28,7 @@ import {
   activeAccount,
   consolidateProPerson,
   currentVerifiedEmails,
+  freshlyConfirmed,
   isDeletedUser,
   isPassPendingErasure,
   liveBound,
@@ -248,10 +249,13 @@ async function exactlyOnce(
     if (repeat) return repeat;
   }
   const result = await run();
-  if (result.action === "unchanged" || !digest) return result;
+  if (!digest) return result;
   const passId = ctx.db.normalizeId("proPasses", result.pass.id);
   if (!passId) return result;
+  // Every success uses the id up, a no-op too (revoking an ended pass): a later different request
+  // with the same id is refused instead of applying.
   await recordProPassOperation(ctx, digest, passId, { fingerprint, action: result.action });
+  if (result.action === "unchanged") return result;
   await after(passId, { actor, operationId, digest, fingerprint, now });
   const saved = await ctx.db.get(passId);
   return saved ? { action: result.action, pass: toProPassAdminRow(toMovingProPass(saved), now) } : result;
@@ -357,13 +361,17 @@ export const grantFriendProPass = mutation({
           const primary = normalizeProPassEmail(account.email);
           email = primary && verified.includes(primary) ? primary : verified.length === 1 ? verified[0] : null;
         }
-        userEmailVerified = email !== null && verified.includes(email);
+        // The address joins the account's pass only while Clerk's confirmation is fresh.
+        userEmailVerified = email !== null && verified.includes(email) && (await freshlyConfirmed(ctx, userId, email, now, reads));
       } else if (email) {
         const holders = await verifiedHolders(ctx, email, reads);
         if (holders.ambiguous) {
           throw refuse("ambiguous_email", "That email is verified on more than one Moving account. Give Pro by account id instead.");
         }
-        if (holders.accountIds.length === 1) {
+        // Bind to the one holder only when Clerk confirmed the address recently. An older entry may
+        // be a previous holder (Clerk moved the address since): the pass waits by email, still
+        // matching that entry, and binds when a fresh Clerk read confirms who holds it now.
+        if (holders.accountIds.length === 1 && (await freshlyConfirmed(ctx, holders.accountIds[0], email, now, reads))) {
           userId = holders.accountIds[0];
           userEmailVerified = true;
         }

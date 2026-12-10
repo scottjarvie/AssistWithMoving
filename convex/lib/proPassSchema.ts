@@ -30,8 +30,11 @@ export const proPassSupportTables = {
      * same request; the same id with a different request is refused, never applied or replayed.
      */
     fingerprint: v.optional(v.string()),
-    /** What the first request did, so a retry reports it (a retried grant still says "created"). */
-    action: v.optional(v.union(v.literal("create"), v.literal("extend"), v.literal("regrant"), v.literal("revoke"))),
+    /**
+     * What the first request did, so a retry reports it (a retried grant still says "created").
+     * `unchanged`: it succeeded without changing anything (revoking an ended pass); the id is still used.
+     */
+    action: v.optional(v.union(v.literal("create"), v.literal("extend"), v.literal("regrant"), v.literal("revoke"), v.literal("unchanged"))),
   })
     .index("by_digest", ["digest"])
     .index("by_passId", ["passId"]),

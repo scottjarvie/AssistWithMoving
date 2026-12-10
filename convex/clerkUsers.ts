@@ -5,6 +5,7 @@ import { appRoleForEmail } from "./lib/admin";
 import { recordAuditEvent } from "./lib/audit";
 import {
   clerkSubjectDigest,
+  DELETED_SUBJECT_PREFIX,
   ensureDeletionRecorded,
   forgetClerkSubject,
   isClerkSubjectDeleted,
@@ -52,17 +53,21 @@ export const upsertFromWebhook = internalMutation({
       if (args.verifiedEmails && args.sourceUpdatedAt !== undefined && syncedAt !== null && args.sourceUpdatedAt < syncedAt) {
         return existing._id;
       }
-      const applied = args.verifiedEmails
-        ? await recordVerifiedEmails(ctx, existing._id, args.verifiedEmails, "clerk_webhook", { replace: true, sourceUpdatedAt: args.sourceUpdatedAt })
-        : false;
+      // Activate first, then apply the addresses: confirming them reconciles the account's passes,
+      // which only an active account can hold (a reactivated account merges a pass given while it
+      // was off with the one already bound to it).
       await ctx.db.patch(existing._id, {
         email: args.email,
         name: args.name,
         imageUrl: args.imageUrl,
-        appRole: appRoleForEmail(applied && primaryVerified ? args.email : undefined, existing.appRole),
         status: "active",
         updatedAt: args.sourceUpdatedAt ?? now,
       });
+      const applied = args.verifiedEmails
+        ? await recordVerifiedEmails(ctx, existing._id, args.verifiedEmails, "clerk_webhook", { replace: true, sourceUpdatedAt: args.sourceUpdatedAt })
+        : false;
+      const appRole = appRoleForEmail(applied && primaryVerified ? args.email : undefined, existing.appRole);
+      if (appRole !== existing.appRole) await ctx.db.patch(existing._id, { appRole });
 
       await recordAuditEvent(ctx, {
         actorType: "webhook",
@@ -398,16 +403,22 @@ export const disableOrganizationMembershipFromWebhook = internalMutation({
       updatedAt: Date.now(),
     });
 
+    // A late deletion for an erased (or being erased) person keeps a bare receipt: erasure removed
+    // the identifying metadata from this membership's receipts, and a new one must not bring it back.
+    const erased = existing.clerkUserId.startsWith(DELETED_SUBJECT_PREFIX)
+      || (await isClerkSubjectDeleted(ctx, existing.clerkUserId));
     await recordAuditEvent(ctx, {
       actorType: "webhook",
       category: "auth",
       action: "clerk_organization_membership.disabled",
       objectTable: "clerkOrganizationMemberships",
       objectId: existing._id,
-      metadata: {
-        clerkOrganizationId: existing.clerkOrganizationId,
-        clerkUserId: existing.clerkUserId,
-      },
+      ...(erased ? {} : {
+        metadata: {
+          clerkOrganizationId: existing.clerkOrganizationId,
+          clerkUserId: existing.clerkUserId,
+        },
+      }),
     });
 
     return existing._id;

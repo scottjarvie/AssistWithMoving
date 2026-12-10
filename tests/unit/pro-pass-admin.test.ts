@@ -921,3 +921,116 @@ describe("R4b: stale revoke, fresh Clerk reads, sequential verification, notes, 
     expect((await s.admin.query(api.proPasses.listProPasses, page)).page.length).toBeLessThanOrEqual(50);
   });
 });
+
+describe("R5: fresh ownership, reactivation, no-op operation ids, late membership receipts", () => {
+  it("an email gift never binds to a holder Clerk has not confirmed recently; a fresh read binds it to the real holder", async () => {
+    const { t, admin, addUser, passes, proFor } = await setup();
+    const previous = await addUser({ clerk: "user_previous", email: "friend@example.com" });
+    // Clerk last confirmed the address for this account a day ago; it has since moved in Clerk.
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", previous).eq("email", "friend@example.com")).first())!;
+      await ctx.db.patch(row._id, { verifiedAt: NOW - DAY_MS });
+    });
+    const gift = await admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", operationId: opId() });
+    expect(gift.pass.userId).toBeNull();
+    expect((await passes())[0].userId).toBeNull();
+    // A fresh Clerk read: the address is gone from the previous holder and verified on the new one.
+    await t.mutation(internal.clerkUsers.upsertFromWebhook, {
+      clerkUserId: "user_previous", email: "old@example.com", verifiedEmails: ["old@example.com"], sourceUpdatedAt: NOW + 1,
+    });
+    const current = await addUser({ clerk: "user_current", email: "other@example.com" });
+    await t.mutation(internal.clerkUsers.upsertFromWebhook, {
+      clerkUserId: "user_current", email: "friend@example.com", verifiedEmails: ["friend@example.com"], sourceUpdatedAt: NOW + 2,
+    });
+    expect(await proFor(previous)).toBeNull();
+    const live = (await passes()).filter((p) => p.revokedAt === null);
+    expect(live).toHaveLength(1);
+    expect(live[0].userId).toBe(String(current));
+    expect((await proFor(current))?.id).toBe(String(live[0]._id));
+  });
+
+  it("a recent Clerk read of an older entry still counts as fresh, so the gift binds", async () => {
+    const { t, admin, addUser } = await setup();
+    const friend = await addUser({ clerk: "user_friend", email: "friend@example.com" });
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", friend).eq("email", "friend@example.com")).first())!;
+      await ctx.db.patch(row._id, { verifiedAt: NOW - DAY_MS });
+      await ctx.db.insert("accountVerifiedEmailSyncs", { userId: friend, sourceUpdatedAt: NOW - DAY_MS, checkedAt: NOW - 60_000 });
+    });
+    const gift = await admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", operationId: opId() });
+    expect(gift.pass.userId).toBe(String(friend));
+  });
+
+  it("reactivating an account merges a pass given while it was off with its bound pass", async () => {
+    const { t, admin, addUser, base, passes, proFor } = await setup();
+    const friend = await addUser({ clerk: "user_friend", email: "friend@example.com" });
+    await t.run((ctx) => ctx.db.insert("proPasses", { ...base, email: null, userId: String(friend), expiresAt: NOW + 100 * DAY_MS }));
+    await t.run((ctx) => ctx.db.patch(friend, { status: "disabled" }));
+    const gift = await admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", operationId: opId() });
+    expect(gift.pass.userId).toBeNull();
+    expect((await passes()).filter((p) => p.revokedAt === null)).toHaveLength(2);
+    // Clerk's update reactivates the account; the address was already current.
+    await t.mutation(internal.clerkUsers.upsertFromWebhook, {
+      clerkUserId: "user_friend", email: "friend@example.com", verifiedEmails: ["friend@example.com"], sourceUpdatedAt: NOW + 1,
+    });
+    expect((await userDocStatus(t, friend))).toBe("active");
+    const live = (await passes()).filter((p) => p.revokedAt === null);
+    expect(live).toHaveLength(1);
+    expect(live[0]).toMatchObject({ userId: String(friend), expiresAt: NOW + 365 * DAY_MS });
+    expect((await proFor(friend))?.id).toBe(String(live[0]._id));
+  });
+
+  it("a successful no-op uses its operation id: a different request with that id is refused, the same one replays", async () => {
+    const { admin, passes } = await setup();
+    await admin.mutation(api.proPasses.grantFriendProPass, { email: "friend@example.com", operationId: opId() });
+    const row = (await admin.query(api.proPasses.listProPasses, page)).page[0];
+    await admin.mutation(api.proPasses.revokeFriendProPass, { passId: row.id, operationId: opId(), expectedRevision: row.revision });
+    const ended = (await admin.query(api.proPasses.listProPasses, page)).page[0];
+    const noopId = opId();
+    const noop = await admin.mutation(api.proPasses.revokeFriendProPass, { passId: ended.id, operationId: noopId, expectedRevision: ended.revision });
+    expect(noop.action).toBe("unchanged");
+    await expect(admin.mutation(api.proPasses.regrantFriendProPass, { passId: ended.id, operationId: noopId, expectedRevision: ended.revision, durationDays: 365 }))
+      .rejects.toThrow(/already used for a different change/);
+    const replay = await admin.mutation(api.proPasses.revokeFriendProPass, { passId: ended.id, operationId: noopId, expectedRevision: ended.revision });
+    expect(replay.action).toBe("unchanged");
+    expect((await passes())[0].revokedAt).not.toBeNull();
+  });
+
+  it("a late membership deletion after erasure keeps a bare receipt, never the person's ids", async () => {
+    const s = await setup();
+    const friend = await s.addUser({ clerk: "user_friend", email: "friend@example.com" });
+    const membershipId = await s.t.run((ctx) => ctx.db.insert("clerkOrganizationMemberships", {
+      clerkOrganizationMembershipId: "orgmem_late", clerkOrganizationId: "org_late", clerkUserId: "user_friend", userId: friend,
+      rawRole: "org:member", status: "active", createdAt: NOW, updatedAt: NOW,
+    }));
+    await s.t.mutation(internal.clerkUsers.disableFromWebhook, { clerkUserId: "user_friend" });
+    await drain(s.t);
+    await s.t.mutation(internal.clerkUsers.disableOrganizationMembershipFromWebhook, { clerkOrganizationMembershipId: "orgmem_late" });
+    const receipts = await s.t.run((ctx) => ctx.db.query("auditLogs")
+      .withIndex("by_object_time", (q) => q.eq("objectTable", "clerkOrganizationMemberships").eq("objectId", membershipId)).collect());
+    expect(receipts.some((r) => r.action === "clerk_organization_membership.disabled")).toBe(true);
+    expect(receipts.every((r) => r.metadata === undefined)).toBe(true);
+    const all = JSON.stringify(await s.t.run((ctx) => ctx.db.query("auditLogs").collect()));
+    expect(all).not.toContain("user_friend");
+    expect(all).not.toContain("org_late");
+  });
+
+  it("a membership deletion while erasure is still pending writes no ids either", async () => {
+    const s = await setup();
+    const friend = await s.addUser({ clerk: "user_friend", email: "friend@example.com" });
+    const membershipId = await s.t.run((ctx) => ctx.db.insert("clerkOrganizationMemberships", {
+      clerkOrganizationMembershipId: "orgmem_mid", clerkOrganizationId: "org_mid", clerkUserId: "user_friend", userId: friend,
+      rawRole: "org:member", status: "active", createdAt: NOW, updatedAt: NOW,
+    }));
+    await s.t.mutation(internal.clerkUsers.disableFromWebhook, { clerkUserId: "user_friend" });
+    await s.t.mutation(internal.clerkUsers.disableOrganizationMembershipFromWebhook, { clerkOrganizationMembershipId: "orgmem_mid" });
+    const receipt = (await s.t.run((ctx) => ctx.db.query("auditLogs")
+      .withIndex("by_object_time", (q) => q.eq("objectTable", "clerkOrganizationMemberships").eq("objectId", membershipId)).collect()))
+      .find((r) => r.action === "clerk_organization_membership.disabled")!;
+    expect(receipt.metadata).toBeUndefined();
+  });
+});
+
+async function userDocStatus(t: Awaited<ReturnType<typeof setup>>["t"], id: Id<"users">) {
+  return t.run(async (ctx) => (await ctx.db.get(id))?.status);
+}

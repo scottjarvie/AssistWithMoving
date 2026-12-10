@@ -195,6 +195,25 @@ export async function verifiedEmailsCheckedAt(ctx: Reader, userId: Id<"users">):
   return sync ? (sync.checkedAt ?? sync.sourceUpdatedAt) : null;
 }
 
+/**
+ * How recently Clerk must have confirmed an address for Moving to treat its holder as the owner
+ * when binding or merging passes (the app re-reads Clerk this often). An older confirmation still
+ * matches a waiting email pass, but never hands it to that account for good: the address may have
+ * moved to someone else in Clerk since.
+ */
+export const OWNERSHIP_FRESH_MS = 15 * 60 * 1000;
+
+/** True when Clerk confirmed `email` (current) for the account within OWNERSHIP_FRESH_MS. */
+export async function freshlyConfirmed(ctx: Reader, userId: string, email: string, now: number, reads?: ProPassReads): Promise<boolean> {
+  const id = ctx.db.normalizeId("users", userId);
+  if (!id) return false;
+  reads?.spend(2);
+  const row = await ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", id).eq("email", email)).first();
+  if (!row?.current) return false;
+  const sync = await ctx.db.query("accountVerifiedEmailSyncs").withIndex("by_user", (q) => q.eq("userId", id)).first();
+  return now - Math.max(row.verifiedAt, sync?.checkedAt ?? 0) < OWNERSHIP_FRESH_MS;
+}
+
 /** The newest Clerk snapshot time applied to the account's addresses, or null before the first. */
 export async function verifiedEmailsSyncedAt(ctx: Reader, userId: Id<"users">): Promise<number | null> {
   const sync = await ctx.db.query("accountVerifiedEmailSyncs").withIndex("by_user", (q) => q.eq("userId", userId)).first();
@@ -213,7 +232,7 @@ export async function verifiedEmailsSyncedAt(ctx: Reader, userId: Id<"users">): 
  *   bring back an address a later snapshot removed.
  *
  * No account ever has more than MAX_CURRENT_EMAILS_PER_ACCOUNT current addresses. An address that
- * becomes current reconciles the account's live passes (see reconcileNewlyVerified).
+ * is confirmed reconciles the account's live passes (see reconcileConfirmed).
  */
 export async function recordVerifiedEmails(
   ctx: MutationCtx, userId: Id<"users">, emails: readonly string[],
@@ -248,17 +267,22 @@ export async function recordVerifiedEmails(
       }
     }
   }
-  const added: string[] = [];
+  const confirmed: string[] = [];
   for (const email of verified) {
     const row = await ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", userId).eq("email", email)).first();
-    if (row?.current) continue;
-    if (currentCount >= MAX_CURRENT_EMAILS_PER_ACCOUNT) break;
+    if (row?.current) {
+      // A session proof is a fresh confirmation of this one address (a snapshot's is `checkedAt`).
+      if (!options.replace) await ctx.db.patch(row._id, { verifiedAt: now });
+      confirmed.push(email);
+      continue;
+    }
+    if (currentCount >= MAX_CURRENT_EMAILS_PER_ACCOUNT) continue;
     if (!row) await ctx.db.insert("accountVerifiedEmails", { userId, email, current: true, source, verifiedAt: now, updatedAt: now });
     else await ctx.db.patch(row._id, { current: true, source, verifiedAt: now, updatedAt: now });
     currentCount += 1;
-    added.push(email);
+    confirmed.push(email);
   }
-  if (added.length) await reconcileNewlyVerified(ctx, userId, added, now);
+  if (confirmed.length) await reconcileConfirmed(ctx, userId, confirmed, now);
   return true;
 }
 
@@ -314,10 +338,12 @@ export async function activeProPassForAccount(
 type Person = { accountIds: Set<string>; emails: Set<string> };
 
 /** The account's current addresses that identify it alone (an address shared with another account is nobody's). */
-async function ownAddresses(ctx: Reader, account: Doc<"users">, reads: ProPassReads): Promise<string[]> {
+async function ownAddresses(ctx: Reader, account: Doc<"users">, reads: ProPassReads, freshAt?: number): Promise<string[]> {
   const own: string[] = [];
   for (const email of await currentVerifiedEmails(ctx, account._id, reads)) {
-    if (!(await verifiedHolders(ctx, email, reads, String(account._id))).ambiguous) own.push(email);
+    if ((await verifiedHolders(ctx, email, reads, String(account._id))).ambiguous) continue;
+    if (freshAt !== undefined && !(await freshlyConfirmed(ctx, String(account._id), email, freshAt, reads))) continue;
+    own.push(email);
   }
   return own;
 }
@@ -328,7 +354,9 @@ async function ownAddresses(ctx: Reader, account: Doc<"users">, reads: ProPassRe
  * verified it. An email-only pass for a shared address is only itself: it never reaches, merges
  * or ends another account's pass.
  */
-async function personOf(ctx: Reader, pass: Pick<PassDoc, "userId" | "email">, reads: ProPassReads): Promise<Person> {
+async function personOf(
+  ctx: Reader, pass: Pick<PassDoc, "userId" | "email">, reads: ProPassReads, freshAt?: number,
+): Promise<Person> {
   const accountIds = new Set<string>();
   const emails = new Set<string>();
   let account: Doc<"users"> | null = null;
@@ -340,13 +368,14 @@ async function personOf(ctx: Reader, pass: Pick<PassDoc, "userId" | "email">, re
     if (email) {
       emails.add(email);
       const holders = await verifiedHolders(ctx, email, reads);
-      if (!holders.ambiguous && holders.accountIds.length === 1) {
-        accountIds.add(holders.accountIds[0]);
-        account = await activeAccount(ctx, holders.accountIds[0], reads);
+      const holder = !holders.ambiguous && holders.accountIds.length === 1 ? holders.accountIds[0] : null;
+      if (holder && (freshAt === undefined || (await freshlyConfirmed(ctx, holder, email, freshAt, reads)))) {
+        accountIds.add(holder);
+        account = await activeAccount(ctx, holder, reads);
       }
     }
   }
-  if (account) for (const email of await ownAddresses(ctx, account, reads)) emails.add(email);
+  if (account) for (const email of await ownAddresses(ctx, account, reads, freshAt)) emails.add(email);
   return { accountIds, emails };
 }
 
@@ -388,7 +417,8 @@ export async function consolidateProPerson(
   const keep = await ctx.db.get(keepId);
   if (!keep || !isProPassActive(keep, input.now)) return;
   const reads = new ProPassReads();
-  const person = await personOf(ctx, keep, reads);
+  // Binding and merging need a fresh Clerk confirmation of the owner (revoking does not).
+  const person = await personOf(ctx, keep, reads, input.now);
   const siblings = (await livePassesOf(ctx, person, input.now, reads)).filter((doc) => doc._id !== keep._id);
   const bindTo = keep.userId === null && person.accountIds.size === 1 ? [...person.accountIds][0] : null;
   if (!siblings.length && !bindTo) return;
@@ -410,26 +440,28 @@ export async function revokeSiblingProPasses(ctx: MutationCtx, revoked: PassDoc,
 }
 
 /**
- * An account just verified `added` addresses. When an added address only it verifies has a live
- * email pass, that is the friend signing in: every live pass that gives the account Pro (its bound
- * passes and the email passes of *all* its own addresses, so addresses verified one snapshot at a
- * time still end up together) becomes one pass bound to it, ending at the latest end among them.
- * Nothing changes for a shared address. It runs inside a sign-in or Clerk sync, so when there is
- * too much to read it changes nothing and the next admin change on these passes merges them.
+ * Clerk just confirmed `confirmed` addresses for an (active) account. When one of them, verified
+ * by this account alone, has a live email pass, that is the friend signing in: every live pass
+ * that gives the account Pro (its bound passes and the email passes of its own freshly confirmed
+ * addresses, so addresses verified one snapshot at a time still end up together) becomes one pass
+ * bound to it, ending at the latest end among them. It runs on every applied confirmation, so a
+ * reactivated account or a pass given while it was off is reconciled too. Nothing changes for a
+ * shared address. It runs inside a sign-in or Clerk sync, so when there is too much to read it
+ * changes nothing and the next admin change on these passes merges them.
  */
-async function reconcileNewlyVerified(ctx: MutationCtx, userId: Id<"users">, added: string[], now: number) {
+async function reconcileConfirmed(ctx: MutationCtx, userId: Id<"users">, confirmed: string[], now: number) {
   const reads = new ProPassReads();
   let passes: PassDoc[];
   try {
     const account = await activeAccount(ctx, userId, reads);
     if (!account) return;
-    const own = await ownAddresses(ctx, account, reads);
+    const own = await ownAddresses(ctx, account, reads, now);
     const found = new Map<string, PassDoc>();
-    for (const email of own.filter((email) => added.includes(email))) {
+    for (const email of own.filter((email) => confirmed.includes(email))) {
       for (const doc of await allLive(liveForEmail(ctx, email, now), reads)) found.set(String(doc._id), doc);
     }
     if (!found.size) return;
-    for (const email of own.filter((email) => !added.includes(email))) {
+    for (const email of own.filter((email) => !confirmed.includes(email))) {
       for (const doc of await allLive(liveForEmail(ctx, email, now), reads)) found.set(String(doc._id), doc);
     }
     for (const doc of await allLive(liveBound(ctx, String(userId), now), reads)) found.set(String(doc._id), doc);
@@ -458,7 +490,7 @@ async function reconcileNewlyVerified(ctx: MutationCtx, userId: Id<"users">, add
 
 export async function recordProPassOperation(
   ctx: MutationCtx, digest: string, passId: Id<"proPasses">,
-  meta: { fingerprint: string; action?: Exclude<ProPassMutationResult["action"], "unchanged"> },
+  meta: { fingerprint: string; action?: ProPassMutationResult["action"] },
 ) {
   const rows = await ctx.db.query("proPassOperations").withIndex("by_digest", (q) => q.eq("digest", digest)).take(LIVE_PASSES_PER_KEY);
   if (rows.some((row) => row.passId === passId)) return;

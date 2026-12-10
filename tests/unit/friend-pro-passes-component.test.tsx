@@ -13,8 +13,15 @@ const apiMock = vi.hoisted(() => ({
   },
 }));
 
+type ListValue = { results: unknown[]; status: string; loadMore: (n: number) => void };
+
 const calls = vi.hoisted(() => ({
   list: [] as unknown[],
+  empty: [] as unknown[],
+  noop: (() => {}) as () => void,
+  listOptions: [] as Array<{ initialNumItems: number }>,
+  /** What usePaginatedQuery returns, by the asOf it was asked with (default: an empty list). */
+  listValue: null as null | ((args: { asOf: number }) => ListValue),
   count: [] as unknown[],
   countValue: undefined as unknown,
   mutations: new Map<string, ReturnType<typeof vi.fn>>(),
@@ -22,9 +29,11 @@ const calls = vi.hoisted(() => ({
 
 vi.mock("../../convex/_generated/api", () => ({ api: apiMock }));
 vi.mock("convex/react", () => ({
-  usePaginatedQuery: (_query: string, args: unknown) => {
+  usePaginatedQuery: (_query: string, args: { asOf: number }, options: { initialNumItems: number }) => {
     calls.list.push(args);
-    return { results: [], status: "Exhausted", loadMore: vi.fn() };
+    calls.listOptions.push(options);
+    // Like Convex, the same results keep the same array between renders.
+    return calls.listValue?.(args) ?? { results: calls.empty, status: "Exhausted", loadMore: calls.noop };
   },
   useQuery: (_query: string, args: unknown) => {
     calls.count.push(args);
@@ -41,6 +50,8 @@ import { FriendProPasses } from "@/components/admin/friend-pro-passes";
 describe("FriendProPasses", () => {
   beforeEach(() => {
     calls.list.length = 0;
+    calls.listOptions.length = 0;
+    calls.listValue = null;
     calls.count.length = 0;
     calls.countValue = undefined;
     calls.mutations.clear();
@@ -87,5 +98,64 @@ describe("FriendProPasses", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("a boundary refresh keeps the loaded pages: same rows on screen, the same count asked back", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(1_000_000);
+      const zero = { all: 0, live: 0, active: 0, expiring_soon: 0, expired: 0, revoked: 0 };
+      calls.countValue = { counts: zero, total: 0, exact: true, truncated: false, cappedAt: null, cappedBy: null, nextBoundaryAt: 1_005_000 };
+      const rows = Array.from({ length: 120 }, (_, i) => ({
+        id: `pass_${i}`, email: `friend${i}@example.com`, userId: null, note: null, grantedAt: 0, expiresAt: 10_000_000_000,
+        durationDays: 365, grantedBy: "admin", revokedAt: null, revokedReason: null, status: "active", daysRemaining: 100, revision: `r${i}`,
+      }));
+      const loadMore = vi.fn();
+      // Before the refresh: 120 rows loaded (three pages). After it: the first page is still loading.
+      calls.listValue = (args) => args.asOf === 0
+        ? { results: rows, status: "CanLoadMore", loadMore }
+        : { results: calls.empty, status: "LoadingFirstPage", loadMore };
+      render(<FriendProPasses />);
+      expect(screen.getByText("friend119@example.com")).toBeInTheDocument();
+      expect(calls.listOptions.at(-1)).toEqual({ initialNumItems: 50 });
+      act(() => { vi.advanceTimersByTime(6_100); });
+      expect(calls.list.at(-1)).toMatchObject({ asOf: 1_006_000 });
+      // The refreshed list asks for every row already loaded in its first page.
+      expect(calls.listOptions.at(-1)).toEqual({ initialNumItems: 120 });
+      // The loaded rows stay on screen while it loads, instead of dropping back to page one.
+      expect(screen.getByText("friend119@example.com")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a refresh past the server's page limit loads the rest back", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(1_000_000);
+      const zero = { all: 0, live: 0, active: 0, expiring_soon: 0, expired: 0, revoked: 0 };
+      calls.countValue = { counts: zero, total: 0, exact: true, truncated: false, cappedAt: null, cappedBy: null, nextBoundaryAt: 1_005_000 };
+      const rows = Array.from({ length: 260 }, (_, i) => ({
+        id: `pass_${i}`, email: `friend${i}@example.com`, userId: null, note: null, grantedAt: 0, expiresAt: 10_000_000_000,
+        durationDays: 365, grantedBy: "admin", revokedAt: null, revokedReason: null, status: "active", daysRemaining: 100, revision: `r${i}`,
+      }));
+      const loadMore = vi.fn();
+      const firstPage = rows.slice(0, 200);
+      calls.listValue = (args) => args.asOf === 0
+        ? { results: rows, status: "CanLoadMore", loadMore }
+        : { results: firstPage, status: "CanLoadMore", loadMore };
+      render(<FriendProPasses />);
+      act(() => { vi.advanceTimersByTime(6_100); });
+      expect(calls.listOptions.at(-1)).toEqual({ initialNumItems: 200 });
+      expect(loadMore).toHaveBeenCalledWith(60);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a new filter starts again from one page", async () => {
+    render(<FriendProPasses />);
+    await userEvent.click(screen.getByRole("button", { name: /^Live/ }));
+    expect(calls.listOptions.at(-1)).toEqual({ initialNumItems: 50 });
   });
 });
