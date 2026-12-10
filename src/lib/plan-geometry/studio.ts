@@ -841,6 +841,23 @@ export function nearestWall<TEntity extends StudioPlanEntity>(
   return best?.wall ?? null;
 }
 
+export function featureKindLabel(kind: StudioFeatureKind) {
+  switch (kind) {
+    case "waterHeater":
+      return "Water heater";
+    case "swingSet":
+      return "Swing set";
+    case "picnicTable":
+      return "Picnic table";
+    case "raisedBed":
+      return "Raised bed";
+    case "acUnit":
+      return "AC unit";
+    default:
+      return kind;
+  }
+}
+
 export function defaultFeatureSize(featureKind: StudioFeatureKind) {
   switch (featureKind) {
     case "stairs":
