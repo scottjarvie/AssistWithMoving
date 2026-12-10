@@ -1,4 +1,5 @@
 import { usageLimitTables } from "./usageLimitsSchema";
+import { cpscRecallPayload } from "./lib/cpscRecallPayload";
 import { proPassSupportTables } from "./lib/proPassSchema";
 import { proPassesTable, proPassReceiptsTable } from "./lib/usageLimits/proPassConvex";
 import { defineSchema, defineTable } from "convex/server";
@@ -873,6 +874,13 @@ const aiGrantFields = {
 
 export default defineSchema({
   ...usageLimitTables,
+  // Global public notices. Deliberately independent of account privacy exports.
+  cpscRecallCache: defineTable({
+    slot: v.number(),
+    key: v.string(),
+    payload: cpscRecallPayload,
+    expiresAt: v.number(),
+  }).index("by_slot", ["slot"]),
   // Shared Pro Pass Kit v1.2.0 and Moving's identity, retry and erasure tables.
   proPasses: proPassesTable,
   proPassReceipts: proPassReceiptsTable,

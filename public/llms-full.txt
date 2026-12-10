@@ -337,7 +337,7 @@ are not the same. No repository clone is required for the remote ones.
 ```
 Canonical door:           https://movingmanifest.com/mcp
   Auth: OAuth browser sign-in (Clerk), creating a full-access grant with no end date by default.
-  Catalog: the 16 connection and grant-governed tools listed below, filtered by the grant.
+  Catalog: the connection and grant-governed tools listed below, filtered by the grant.
 Legacy compatibility:     https://movingmanifest.com/mcp/connect
   Persisted OAuth gateway for clients that already connected there. A
   different, larger catalog governed by that older gateway rather than by
@@ -397,6 +397,7 @@ Canonical tools and the scope each one requires:
 - `get_move_brief` — `moving.context.read` (first call)
 - `search_move_records` — `moving.context.read`
 - `get_move_records` — `moving.context.read`
+- `check_cpsc_recalls` — `moving.context.read`
 - `get_evidence_media` — `moving.evidence.read`
 - `begin_media_upload` — `moving.work.write`
 - `begin_media_upload_batch` — `moving.work.write`
@@ -415,6 +416,18 @@ Canonical tools and the scope each one requires:
 - `ask_queue_question` — `moving.queue.work`
 - `complete_queue_work` — `moving.queue.work`
 - `archive_move_records` — `moving.archive`
+
+For an on-demand U.S. CPSC recall check, call `moving_check_cpsc_recalls` with
+`{"keyword":"space heater"}` using an active OAuth grant with
+`moving.context.read`. Send only a household product keyword. Leave out private
+move or inventory data, links, contact details, and serial numbers. The tool is
+read-only and marked `openWorldHint: true`. It searches CPSC notices from the
+past ten years, or the past three years if the first response exceeds 512 KiB.
+Results include the UTC start date in `sinceDate`, the total match count for that
+window, and up to eight notices, newest first. A failed lookup returns
+`status: "unavailable"`. Try a more specific keyword for broad searches.
+Verify the exact model and serial numbers on cpsc.gov before packing, selling,
+or donating.
 
 The five scopes and their boundaries:
 

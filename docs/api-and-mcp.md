@@ -1881,6 +1881,7 @@ canonical media upload request shapes, caps and retries.
 | `get_move_brief` | `moving.context.read` | First call. List bounded accessible moves or return one move's route, spaces, counts, review attention, saved planning records, and Queue summaries. |
 | `search_move_records` | `moving.context.read` | Search bounded items, boxes, spaces, decisions, estimates, plan results, source checks, and the person's Queue summaries. |
 | `get_move_records` | `moving.context.read` | Hydrate up to 25 selected records with role-filtered detail. |
+| `check_cpsc_recalls` | `moving.context.read` | Look up public U.S. CPSC recalls for one household product keyword. |
 | `get_evidence_media` | `moving.evidence.read` | Return selected private move photos as native MCP image content. |
 | `begin_media_upload` | `moving.work.write` | Start an upload session for one private original. |
 | `begin_media_upload_batch` | `moving.work.write` | Start upload sessions for a batch of private originals. |
@@ -1916,6 +1917,24 @@ list → claim → (ask the smallest question, raising the Needs your input flag
 under one approval (`convex/mcpQueueWork.ts`). The three lifecycle states are
 **Waiting on AI / AI working / Answered**. **Needs your input** is a flag; raising
 or clearing it leaves the state unchanged.
+
+**U.S. CPSC recall checks.** Use `moving_check_cpsc_recalls` on demand with
+`{"keyword":"space heater"}`. Send only a 2–80 character household product
+keyword. Leave out contact details, addresses, links, private move or inventory
+data, and serial numbers. The tool checks the current read grant, including
+connections limited to selected moves, because the lookup uses public data.
+It is read-only and marked `openWorldHint: true` because the normalized keyword
+goes to the U.S. CPSC SaferProducts API with a ten-year rolling UTC start date.
+If the response exceeds 512 KiB, the tool retries once with a three-year start
+date. Both attempts share one eight-second deadline. A successful response
+includes the effective `sinceDate` (YYYY-MM-DD), `totalCount` for that window,
+and up to eight compact recall notices, newest first. A failed lookup returns
+`status: "unavailable"`. Use a more specific product keyword if a broad search
+is unavailable. The global cache keys public results by a SHA-256 digest of
+the keyword and UTC window dates, with up to 24 hours of reuse. Account exports
+exclude the cache.
+Verify the exact model and serial numbers on the official notice before packing,
+selling, or donating.
 
 When a grant stops at `moving.work.write`, a save that names
 `relatedQueueItemId` or asks to complete a handoff still links the result and an

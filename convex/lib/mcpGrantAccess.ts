@@ -111,7 +111,7 @@ export async function requireMcpGrant(
   ctx: Ctx,
   principal: McpPrincipal,
   scope: MovingScope,
-  moveId?: Id<"moves">,
+  moveId?: Id<"moves"> | null,
 ) {
   const user = await requireMcpUser(ctx, principal);
   const now = Date.now();
@@ -129,7 +129,7 @@ export async function requireMcpGrant(
       expiresAt: effectiveExpiry(grant),
     })),
     scope,
-    moveId ? String(moveId) : undefined,
+    moveId ? String(moveId) : moveId,
     now,
   );
   if (!permitting) {

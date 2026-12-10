@@ -24,6 +24,7 @@ Use `tools/list` for granted tools and schemas. Published names add `moving_`.
 - get_move_brief
 - search_move_records
 - get_move_records
+- check_cpsc_recalls
 - get_evidence_media
 - begin_media_upload
 - begin_media_upload_batch

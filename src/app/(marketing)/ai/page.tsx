@@ -51,7 +51,7 @@ const canonicalToolCatalog = [
     scope: "moving.context.read",
     label: "Read the move context you choose",
     copy: "Route, dates, rooms and places, belongings and boxes, decisions, estimates, saved results, source checks, and Queue summaries — for the moves you select.",
-    tools: ["get_move_brief", "search_move_records", "get_move_records"],
+    tools: ["get_move_brief", "search_move_records", "get_move_records", "check_cpsc_recalls"],
   },
   {
     scope: "moving.evidence.read",

@@ -70,7 +70,7 @@ const canonicalToolCatalog = [
   },
   {
     scope: "moving.context.read",
-    tools: ["get_move_brief", "search_move_records", "get_move_records"],
+    tools: ["get_move_brief", "search_move_records", "get_move_records", "check_cpsc_recalls"],
   },
   {
     scope: "moving.evidence.read",
