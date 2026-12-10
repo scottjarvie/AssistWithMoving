@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 
+import { useOperationsAccess } from "./operations-access";
 import { api } from "../../../convex/_generated/api";
 import { ProPassAdminPanel } from "@/components/admin/proPasses/ProPassAdminPanel";
 import type { ProPassAdminRow, ProPassFilter } from "@/components/admin/proPasses/pro-pass-admin";
@@ -31,12 +32,19 @@ type Refresh = {
  * old rows stay on screen until the new first page arrives.
  */
 export function FriendProPasses() {
+  const access = useOperationsAccess();
   const [filter, setFilterState] = useState<ProPassFilter>("all");
   const [search, setSearchState] = useState("");
   // Server queries read the clock once per run, so the card re-asks when a pass turns "Expiring
   // soon" or ends. Bumping `asOf` re-runs the list and the counts together.
   const [refresh, setRefresh] = useState<Refresh>({ asOf: 0, restoreTo: 0 });
-  const query = { status: filter, search, asOf: refresh.asOf };
+  const [loadedCount, setLoadedCount] = useState(0);
+  const query = { adminProof: access?.proof, status: filter, search, asOf: refresh.asOf };
+  const [proof, setProof] = useState(access?.proof);
+  if (proof !== access?.proof) {
+    setProof(access?.proof);
+    setRefresh((current) => ({ ...current, restoreTo: loadedCount }));
+  }
   const firstPage = Math.min(MAX_FIRST_PAGE, Math.max(PAGE_SIZE, refresh.restoreTo));
   const { results, status, loadMore } = usePaginatedQuery(api.proPasses.listProPasses, query, { initialNumItems: firstPage });
   const counts = useQuery(api.proPasses.countProPasses, query);
@@ -47,21 +55,18 @@ export function FriendProPasses() {
   const [shown, setShown] = useState<{ key: string; rows: readonly ProPassAdminRow[] } | null>(null);
   if (loaded && (shown?.rows !== loaded || shown.key !== key)) setShown({ key, rows: loaded });
   const passes = loaded ?? (shown?.key === key ? shown.rows : undefined);
-  const loadedCount = useRef(0);
-  useEffect(() => {
-    if (loaded) loadedCount.current = loaded.length;
-  }, [loaded]);
+  if (loaded && loaded.length !== loadedCount) setLoadedCount(loaded.length);
 
   const nextBoundaryAt = counts?.nextBoundaryAt ?? null;
   useEffect(() => {
     if (counts === undefined) return;
     const wait = nextBoundaryAt === null ? MAX_REFRESH_WAIT_MS : nextBoundaryAt - Date.now() + BOUNDARY_GRACE_MS;
     const timer = setTimeout(
-      () => setRefresh({ asOf: Date.now(), restoreTo: loadedCount.current }),
+      () => setRefresh({ asOf: Date.now(), restoreTo: loadedCount }),
       Math.min(MAX_REFRESH_WAIT_MS, Math.max(BOUNDARY_GRACE_MS, wait)),
     );
     return () => clearTimeout(timer);
-  }, [counts, nextBoundaryAt]);
+  }, [counts, nextBoundaryAt, loadedCount]);
 
   // Load the refreshed list back to where it was (beyond the first page's limit).
   const restoring = status === "CanLoadMore" && results.length < refresh.restoreTo;
@@ -96,10 +101,10 @@ export function FriendProPasses() {
       search={search}
       onSearchChange={setSearch}
       counts={counts}
-      onGrant={grant}
-      onExtend={extend}
-      onRevoke={revoke}
-      onRegrant={regrant}
+      onGrant={async (args) => grant({ ...args, adminProof: await access?.getFreshProof() })}
+      onExtend={async (args) => extend({ ...args, adminProof: await access?.getFreshProof() })}
+      onRevoke={async (args) => revoke({ ...args, adminProof: await access?.getFreshProof() })}
+      onRegrant={async (args) => regrant({ ...args, adminProof: await access?.getFreshProof() })}
     />
   );
 }

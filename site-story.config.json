@@ -1,0 +1,332 @@
+{
+  "siteName": "Assist With Moving",
+  "repo": "scottjarvie/AssistWithMoving",
+  "mcpTools": [
+    "moving_add_household_member",
+    "moving_add_images",
+    "moving_add_item_from_photo",
+    "moving_add_items_to_box",
+    "moving_add_queue_item",
+    "moving_apply_assignments",
+    "moving_approve_ai_photo_suggestions",
+    "moving_approve_ai_text_suggestions",
+    "moving_approve_planning_suggestions",
+    "moving_archive_documentation_profile",
+    "moving_archive_item",
+    "moving_archive_move_person",
+    "moving_archive_move_records",
+    "moving_archive_planned_item",
+    "moving_ask_queue_question",
+    "moving_attach_photo",
+    "moving_attach_photos",
+    "moving_batch_upsert_items",
+    "moving_begin_media_upload",
+    "moving_begin_media_upload_batch",
+    "moving_capture_to_queue",
+    "moving_check_cpsc_recalls",
+    "moving_claim_queue",
+    "moving_claim_queue_item",
+    "moving_claim_queue_work",
+    "moving_complete_queue_item",
+    "moving_complete_queue_work",
+    "moving_convert_item_to_box",
+    "moving_convert_planned_item",
+    "moving_create_box",
+    "moving_create_documentation_profile",
+    "moving_create_export",
+    "moving_create_item",
+    "moving_create_item_with_images",
+    "moving_create_move",
+    "moving_create_move_person",
+    "moving_create_move_space",
+    "moving_create_planned_item",
+    "moving_create_share_link",
+    "moving_create_transport_resource",
+    "moving_create_transport_zone",
+    "moving_delete_item",
+    "moving_describe_connection",
+    "moving_download_export",
+    "moving_finalize_photo_upload",
+    "moving_finish_media_upload",
+    "moving_generate_ai_photo_suggestions",
+    "moving_generate_ai_text_suggestions",
+    "moving_generate_planning_suggestions",
+    "moving_get_agent_context",
+    "moving_get_ai_provider_status",
+    "moving_get_api_capabilities",
+    "moving_get_api_context",
+    "moving_get_capacity_report",
+    "moving_get_evidence_media",
+    "moving_get_images",
+    "moving_get_item",
+    "moving_get_move_brief",
+    "moving_get_move_day_checklist",
+    "moving_get_move_overview",
+    "moving_get_move_questions",
+    "moving_get_move_records",
+    "moving_get_move_summary",
+    "moving_get_queue_item",
+    "moving_list_ai_jobs",
+    "moving_list_ai_photo_suggestions",
+    "moving_list_ai_text_suggestions",
+    "moving_list_archived_box_assignments",
+    "moving_list_boxes",
+    "moving_list_documentation_profiles",
+    "moving_list_exports",
+    "moving_list_household_members",
+    "moving_list_items",
+    "moving_list_move_people",
+    "moving_list_move_spaces",
+    "moving_list_moves",
+    "moving_list_planned_items",
+    "moving_list_planning_suggestions",
+    "moving_list_queue",
+    "moving_list_queue_items",
+    "moving_list_queue_suggestions",
+    "moving_list_queue_work",
+    "moving_list_share_link_comments",
+    "moving_list_share_links",
+    "moving_list_transport",
+    "moving_list_transport_resources",
+    "moving_pack_boxes",
+    "moving_place_box",
+    "moving_plan_apply_ops",
+    "moving_plan_get",
+    "moving_plan_propose_ops",
+    "moving_plan_snapshot",
+    "moving_plan_summary",
+    "moving_plans_list",
+    "moving_reduce_connection",
+    "moving_reject_ai_photo_suggestions",
+    "moving_reject_ai_text_suggestions",
+    "moving_reject_planning_suggestions",
+    "moving_release_queue_item",
+    "moving_release_queue_work",
+    "moving_remove_item_from_box",
+    "moving_report_queue_failure",
+    "moving_request_queue_input",
+    "moving_restore_box_assignment",
+    "moving_revoke_share_link",
+    "moving_save_box_intake",
+    "moving_save_complete_result",
+    "moving_save_inventory",
+    "moving_save_move_context",
+    "moving_save_planning_record",
+    "moving_search_inventory",
+    "moving_search_move_records",
+    "moving_setup_move",
+    "moving_start_photo_upload",
+    "moving_submit_queue_result",
+    "moving_suggest_assignments",
+    "moving_update_box",
+    "moving_update_documentation_profile",
+    "moving_update_item",
+    "moving_update_move",
+    "moving_update_move_person",
+    "moving_update_planned_item",
+    "moving_update_transport_resource",
+    "moving_update_transport_zone",
+    "moving_upload_evidence_file",
+    "moving_upload_evidence_image",
+    "moving_upload_evidence_images",
+    "moving_upload_media_inline",
+    "moving_upsert_items",
+    "moving_upsert_sale_listing",
+    "moving_upsert_spaces",
+    "moving_upsert_transport",
+    "moving_withdraw_queue_suggestion"
+  ],
+  "proGates": [
+    {
+      "key": "householdTier",
+      "label": "Household tier (billing gates off by default in production)",
+      "free": "Free tier",
+      "pro": "Launch default · Plus · Pro · Internal unlimited"
+    },
+    {
+      "key": "activeMoves",
+      "label": "Active moves per household",
+      "free": "2",
+      "pro": "Launch 25 · Plus 50 · Pro 200 · Internal unlimited"
+    },
+    {
+      "key": "photoCount",
+      "label": "Photos per household",
+      "free": "250",
+      "pro": "Launch 10,000 · Plus 25,000 · Pro 100,000 · Internal unlimited"
+    },
+    {
+      "key": "aiJobsMonthly",
+      "label": "AI jobs per household per month",
+      "free": "50",
+      "pro": "Launch 2,000 · Plus 5,000 · Pro 25,000 · Internal unlimited"
+    },
+    {
+      "key": "aiEstimatedCentsMonthly",
+      "label": "Estimated AI cost per household per month",
+      "free": "$2.5",
+      "pro": "Launch $100 · Plus $250 · Pro $1,000 · Internal unlimited"
+    },
+    {
+      "key": "exportJobsMonthly",
+      "label": "Exports per household per month",
+      "free": "25",
+      "pro": "Launch 1,000 · Plus 2,500 · Pro 10,000 · Internal unlimited"
+    },
+    {
+      "key": "apiCallsMonthly",
+      "label": "API calls per household per month",
+      "free": "500",
+      "pro": "Launch 25,000 · Plus 100,000 · Pro 1,000,000 · Internal unlimited"
+    },
+    {
+      "key": "activeApiKeys",
+      "label": "Active API keys per household",
+      "free": "2",
+      "pro": "Launch 25 · Plus 50 · Pro 200 · Internal unlimited"
+    },
+    {
+      "key": "activeShareLinks",
+      "label": "Active share links per household",
+      "free": "5",
+      "pro": "Launch 250 · Plus 500 · Pro 2,500 · Internal unlimited"
+    },
+    {
+      "key": "storage",
+      "label": "Account storage (enforcement off by default)",
+      "free": "1 GB",
+      "pro": "50 GB on Launch, Plus, Pro and internal unlimited"
+    },
+    {
+      "key": "uploadsPerHour",
+      "label": "Uploads per hour",
+      "free": "200",
+      "pro": "200"
+    },
+    {
+      "key": "uploadsPerDay",
+      "label": "Uploads per day",
+      "free": "1000",
+      "pro": "1000"
+    },
+    {
+      "key": "uploadBytesPerDay",
+      "label": "Upload volume per day",
+      "free": "2 GB",
+      "pro": "2 GB"
+    },
+    {
+      "key": "downloadBytesPerDay",
+      "label": "Download volume per day (warn only)",
+      "free": "20 GB",
+      "pro": "20 GB"
+    },
+    {
+      "key": "maxUploadsInFlight",
+      "label": "Concurrent uploads",
+      "free": "20",
+      "pro": "20"
+    },
+    {
+      "key": "mcpBatchMaxItems",
+      "label": "MCP upload batch items",
+      "free": "25",
+      "pro": "25"
+    },
+    {
+      "key": "mcpBatchMaxBytes",
+      "label": "MCP upload batch metadata",
+      "free": "48 kB",
+      "pro": "48 kB"
+    },
+    {
+      "key": "image",
+      "label": "Image or PDF file maximum",
+      "free": "25 MiB",
+      "pro": "25 MiB"
+    },
+    {
+      "key": "audio",
+      "label": "Audio file maximum",
+      "free": "100 MiB",
+      "pro": "100 MiB"
+    },
+    {
+      "key": "video",
+      "label": "Video file maximum",
+      "free": "500 MiB",
+      "pro": "500 MiB"
+    },
+    {
+      "key": "voicenote",
+      "label": "Voice note maximum",
+      "free": "10 MB · 10 minutes",
+      "pro": "10 MB · 10 minutes"
+    },
+    {
+      "key": "complimentaryProPass",
+      "label": "Complimentary Pro Pass",
+      "free": "Eligible via admin grant",
+      "pro": "Temporary Pro access (365-day default, configurable)"
+    }
+  ],
+  "importExport": [
+    {
+      "direction": "import",
+      "format": "Photos and PDFs",
+      "detail": "Evidence upload"
+    },
+    {
+      "direction": "import",
+      "format": "Audio and video",
+      "detail": "Move evidence"
+    },
+    {
+      "direction": "export",
+      "format": "CSV and JSON",
+      "detail": "Inventory, boxes and assignments"
+    },
+    {
+      "direction": "export",
+      "format": "JSON",
+      "detail": "Account data export"
+    },
+    {
+      "direction": "export",
+      "format": "Printable packets",
+      "detail": "Published move and documentation views"
+    }
+  ],
+  "extras": [
+    {
+      "key": "canonical",
+      "label": "Canonical OAuth tools",
+      "value": 24
+    },
+    {
+      "key": "legacy",
+      "label": "Compatibility OAuth tools",
+      "value": 33
+    },
+    {
+      "key": "apiKey",
+      "label": "API-key tools",
+      "value": 96
+    },
+    {
+      "key": "tiers",
+      "label": "Household tiers",
+      "value": 5
+    },
+    {
+      "key": "householdLimits",
+      "label": "Household entitlement dimensions",
+      "value": 9
+    },
+    {
+      "key": "mediaCaps",
+      "label": "Evidence upload classes",
+      "value": 4
+    }
+  ]
+}

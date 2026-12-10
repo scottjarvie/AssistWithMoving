@@ -9,6 +9,7 @@ import { ACCOUNT_DELETION_CONFIRMATION } from "../../convex/lib/accountPrivacy";
 import { activeProPassForAccount, PRO_PASS_ERASE_STEP_ROWS, ProPassReads } from "../../convex/lib/proPassAccess";
 import { DAY_MS, MAX_PRO_PASS_TIME_MS } from "../../convex/lib/usageLimits/proPasses";
 import { limitsFor, storagePlan } from "../../convex/usageLimits";
+import { withAdminProof } from "../helpers/admin-proof";
 import { nativeWebsiteIdentity } from "../helpers/website-session";
 
 const modules = import.meta.glob("../../convex/**/*.ts");
@@ -51,7 +52,7 @@ async function setup() {
       return userId;
     });
   const adminId = await addUser({ clerk: "user_admin", email: "admin@example.com", appRole: "admin" });
-  const admin = t.withIdentity(nativeWebsiteIdentity("user_admin"));
+  const admin = withAdminProof(t, "user_admin");
   const passes = () => t.run((ctx) => ctx.db.query("proPasses").collect());
   const userDoc = (id: Id<"users">) => t.run(async (ctx) => (await ctx.db.get(id)) as Doc<"users">);
   const proFor = (id: Id<"users">) =>

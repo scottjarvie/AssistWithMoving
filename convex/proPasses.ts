@@ -1,3 +1,4 @@
+import { adminProofArgs } from "./lib/adminProof";
 /**
  * Friend and tester Pro passes on /admin: complimentary Pro, no payments, no billing changes.
  * The shared kit supplies the pass rules and list. Moving manages mutations through its own
@@ -86,16 +87,16 @@ import {
 const NOT_ADMIN = { code: "not_admin", message: "Only an admin can manage Pro passes" };
 
 /** The admin's Moving account id, or a throw. Used by the kit and by every wrapper below. */
-async function requireProPassAdmin(ctx: QueryCtx | MutationCtx): Promise<string> {
+async function requireProPassAdmin(ctx: QueryCtx | MutationCtx, proof?: string): Promise<string> {
   await requirePersonConnectionManagement(ctx);
-  const admin = await requireAppAdmin(ctx);
+  const admin = await requireAppAdmin(ctx, proof);
   return String(admin._id);
 }
 
 /** Fail closed with the kit's own refusal, before the wrapper reads any argument or row. */
-async function adminOrRefuse(ctx: QueryCtx | MutationCtx): Promise<string> {
+async function adminOrRefuse(ctx: QueryCtx | MutationCtx, proof?: string): Promise<string> {
   try {
-    return await requireProPassAdmin(ctx);
+    return await requireProPassAdmin(ctx, proof);
   } catch {
     throw new ConvexError(NOT_ADMIN);
   }
@@ -104,14 +105,13 @@ async function adminOrRefuse(ctx: QueryCtx | MutationCtx): Promise<string> {
 const refuse = (code: string, message: string) => new ConvexError({ code, message });
 const ACCOUNT_UNAVAILABLE = "That account was deleted or turned off, so it cannot be given Pro.";
 
-const handlers = proPassAdminHandlers<DataModel>({ requireAdmin: requireProPassAdmin });
 
 const filterValidator = v.union(
   v.literal("all"), v.literal("live"), v.literal("active"), v.literal("expiring_soon"), v.literal("expired"), v.literal("revoked"),
 );
-const listArgs = { status: v.optional(filterValidator), search: v.optional(v.string()), asOf: v.optional(v.number()) };
+const listArgs = { ...adminProofArgs, status: v.optional(filterValidator), search: v.optional(v.string()), asOf: v.optional(v.number()) };
 const optionalText = v.optional(v.union(v.string(), v.null()));
-const rowArgs = { passId: v.string(), operationId: v.string(), expectedRevision: v.string() };
+const rowArgs = { ...adminProofArgs, passId: v.string(), operationId: v.string(), expectedRevision: v.string() };
 
 /**
  * Admin list, newest grant first, filtered and searched on the server. `asOf` is a refresh key the
@@ -120,7 +120,8 @@ const rowArgs = { passId: v.string(), operationId: v.string(), expectedRevision:
 export const listProPasses = query({
   args: { paginationOpts: paginationOptsValidator, ...listArgs },
   handler: async (ctx, args) => {
-    await adminOrRefuse(ctx);
+    const actor = await adminOrRefuse(ctx, args.adminProof);
+    const handlers = proPassAdminHandlers<DataModel>({ requireAdmin: async () => actor });
     const result = await handlers.list(ctx as unknown as GenericQueryCtx<GenericDataModel>, { paginationOpts: args.paginationOpts, status: args.status, search: args.search });
     // A deleted account's passes are being erased: they leave the list (and the counts) at once.
     const hidden = await pendingErasureFilter(ctx);
@@ -143,51 +144,56 @@ export const listProPasses = query({
 export const countProPasses = query({
   args: listArgs,
   handler: async (ctx, args) => {
-    await adminOrRefuse(ctx);
-    const now = Date.now();
-    const status: ProPassFilter = (PRO_PASS_FILTERS as readonly string[]).includes(args.status ?? "") ? (args.status as ProPassFilter) : "all";
-    const search = proPassSearchOf(args.search);
-    const rows = [];
-    let bytes = 0;
-    let cappedBy: "rows" | "bytes" | null = null;
-    let nextBoundaryAt: number | null = null;
-    let scanned = 0;
-    const hidden = await pendingErasureFilter(ctx);
-    for await (const doc of ctx.db.query("proPasses")) {
-      if (scanned === PRO_PASS_COUNT_SCAN_LIMIT) { cappedBy = "rows"; break; }
-      scanned += 1;
-      bytes += estimateProPassDocBytes(doc as unknown as Record<string, unknown>);
-      if (bytes > PRO_PASS_COUNT_BYTE_BUDGET) { cappedBy = "bytes"; break; }
-      if (hidden) {
-        try {
-          if (await hidden(doc)) continue;
-        } catch (error) {
-          // Too many passes made right around a deletion to check in one query: stop as capped.
-          if (!isHideLimit(error)) throw error;
-          cappedBy = "rows";
-          break;
-        }
-      }
-      const row = toProPassAdminRow(toMovingProPass(doc), now);
-      if (doc.revokedAt === null) {
-        for (const at of [doc.expiresAt - PRO_PASS_EXPIRING_SOON_DAYS * DAY_MS, doc.expiresAt]) {
-          if (at > now && (nextBoundaryAt === null || at < nextBoundaryAt)) nextBoundaryAt = at;
-        }
-      }
-      if (matchesProPassSearch(row, search)) rows.push(row);
-    }
-    const exact = cappedBy === null;
-    return {
-      counts: countProPassRows(rows),
-      total: rows.filter((row) => matchesProPassFilter(row, status)).length,
-      exact,
-      truncated: !exact,
-      cappedAt: exact ? null : scanned,
-      cappedBy,
-      nextBoundaryAt,
-    };
+    await adminOrRefuse(ctx, args.adminProof);
+    return readProPassCounts(ctx, args);
   },
 });
+
+/** Aggregate counts shared with the read-only Command Center. */
+export async function readProPassCounts(ctx: QueryCtx, args: { status?: string; search?: string }) {
+  const now = Date.now();
+  const status: ProPassFilter = (PRO_PASS_FILTERS as readonly string[]).includes(args.status ?? "") ? (args.status as ProPassFilter) : "all";
+  const search = proPassSearchOf(args.search);
+  const rows = [];
+  let bytes = 0;
+  let cappedBy: "rows" | "bytes" | null = null;
+  let nextBoundaryAt: number | null = null;
+  let scanned = 0;
+  const hidden = await pendingErasureFilter(ctx);
+  for await (const doc of ctx.db.query("proPasses")) {
+    if (scanned === PRO_PASS_COUNT_SCAN_LIMIT) { cappedBy = "rows"; break; }
+    scanned += 1;
+    bytes += estimateProPassDocBytes(doc as unknown as Record<string, unknown>);
+    if (bytes > PRO_PASS_COUNT_BYTE_BUDGET) { cappedBy = "bytes"; break; }
+    if (hidden) {
+      try {
+        if (await hidden(doc)) continue;
+      } catch (error) {
+        // Too many passes made right around a deletion to check in one query: stop as capped.
+        if (!isHideLimit(error)) throw error;
+        cappedBy = "rows";
+        break;
+      }
+    }
+    const row = toProPassAdminRow(toMovingProPass(doc), now);
+    if (doc.revokedAt === null) {
+      for (const at of [doc.expiresAt - PRO_PASS_EXPIRING_SOON_DAYS * DAY_MS, doc.expiresAt]) {
+        if (at > now && (nextBoundaryAt === null || at < nextBoundaryAt)) nextBoundaryAt = at;
+      }
+    }
+    if (matchesProPassSearch(row, search)) rows.push(row);
+  }
+  const exact = cappedBy === null;
+  return {
+    counts: countProPassRows(rows),
+    total: rows.filter((row) => matchesProPassFilter(row, status)).length,
+    exact,
+    truncated: !exact,
+    cappedAt: exact ? null : scanned,
+    cappedBy,
+    nextBoundaryAt,
+  };
+}
 
 const isHideLimit = (error: unknown) =>
   error instanceof ConvexError && (error.data as { code?: unknown } | undefined)?.code === HIDE_LOOKUPS_SPENT;
@@ -350,9 +356,9 @@ async function accountForTypedId(ctx: MutationCtx, typed: string) {
 }
 
 export const grantFriendProPass = mutation({
-  args: { email: optionalText, userId: optionalText, durationDays: v.optional(v.number()), note: optionalText, operationId: v.string() },
+  args: { ...adminProofArgs, email: optionalText, userId: optionalText, durationDays: v.optional(v.number()), note: optionalText, operationId: v.string() },
   handler: async (ctx, args) => {
-    const actor = await adminOrRefuse(ctx);
+    const actor = await adminOrRefuse(ctx, args.adminProof);
     if (!isProPassOperationId(args.operationId)) {
       throw refuse("invalid_operation_id", "operationId must be 8 to 128 lowercase letters, digits or :._- characters");
     }
@@ -430,7 +436,7 @@ export const grantFriendProPass = mutation({
 export const extendFriendProPass = mutation({
   args: { ...rowArgs, extraDays: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const actor = await adminOrRefuse(ctx);
+    const actor = await adminOrRefuse(ctx, args.adminProof);
     const request = { kind: "extend", passId: args.passId, expectedRevision: args.expectedRevision, extraDays: args.extraDays };
     return exactlyOnce(ctx, actor, args.operationId, request, async () => {
       await refuseDeletedAccount(ctx, args.passId);
@@ -442,7 +448,7 @@ export const extendFriendProPass = mutation({
 export const regrantFriendProPass = mutation({
   args: { ...rowArgs, durationDays: v.optional(v.number()), note: optionalText },
   handler: async (ctx, args) => {
-    const actor = await adminOrRefuse(ctx);
+    const actor = await adminOrRefuse(ctx, args.adminProof);
     const request = { kind: "regrant", passId: args.passId, expectedRevision: args.expectedRevision, durationDays: args.durationDays, note: args.note };
     return exactlyOnce(ctx, actor, args.operationId, request, async () => {
       await refuseDeletedAccount(ctx, args.passId);
@@ -460,7 +466,7 @@ export const regrantFriendProPass = mutation({
 export const revokeFriendProPass = mutation({
   args: { ...rowArgs, reason: optionalText },
   handler: async (ctx, args) => {
-    const actor = await adminOrRefuse(ctx);
+    const actor = await adminOrRefuse(ctx, args.adminProof);
     // Only a revoke that applies now ends the linked passes. A repeat returns "unchanged" and must
     // not end a pass someone gave again after the first attempt.
     const request = { kind: "revoke", passId: args.passId, expectedRevision: args.expectedRevision, reason: args.reason };

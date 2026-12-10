@@ -378,6 +378,28 @@ async function sha256(value: unknown) {
     .join("");
 }
 
+async function recordToolTelemetry(
+  ctx: ActionCtx, principal: Pick<VerifiedPrincipal, "registrationMethod">,
+  tool: (typeof STATELESS_MOVING_TOOL_NAMES)[number], started: number,
+  outcome: "ok" | "error" | "refused",
+) {
+  const now = Date.now();
+  try {
+    await ctx.scheduler.runAfter(0, internal.adminDaily.recordMcpCall, {
+      day: new Date(now).toISOString().slice(0, 10),
+      hour: Math.floor(now / 3_600_000),
+      shard: Math.floor(Math.random() * 32),
+      tool,
+      client: principal.registrationMethod === "clientIdMetadataDocument" ? "registered"
+        : principal.registrationMethod === "dynamicClientRegistration" ? "dynamic" : "unknown",
+      outcome,
+      durationMs: now - started,
+    });
+  } catch {
+    // Monitoring is secondary to serving the tool response.
+  }
+}
+
 const GRANT_USE_DEBOUNCE_MS = 60_000;
 
 function toolError(error: unknown) {
@@ -557,7 +579,7 @@ export function createMovingServer(
   principal: VerifiedPrincipal,
   grantedScopes: readonly MovingScope[] = movingScopes,
   connectionState?: { status: string; changedAt?: number | null; expiresAt?: number | null },
-  options: { lastUsedAt?: number | null; textOnly?: boolean } = {},
+  options: { lastUsedAt?: number | null; textOnly?: boolean; telemetry?: boolean } = {},
 ) {
   function toolResult(data: unknown) {
     return {
@@ -611,12 +633,15 @@ export function createMovingServer(
       };
     }
     (server.registerTool as any)(name, config, async (input: any) => {
+      const started = Date.now();
       let outcome: { isError?: boolean };
       try {
         outcome = (await handler(input)) as { isError?: boolean };
       } catch (error) {
+        if (options.telemetry) await recordToolTelemetry(actionCtx, principal, name, started, refusalOf(error) ? "refused" : "error");
         return toolError(error);
       }
+      if (options.telemetry) await recordToolTelemetry(actionCtx, principal, name, started, outcome?.isError ? "error" : "ok");
       if (!outcome?.isError && Date.now() - (options.lastUsedAt ?? 0) > GRANT_USE_DEBOUNCE_MS) {
         try {
           await actionCtx.scheduler.runAfter(0, internal.aiGrants.noteGrantUse, {
@@ -639,6 +664,18 @@ export function createMovingServer(
     });
   }
 
+  function observe<Input, Result extends object>(
+    name: "describe_connection" | "reduce_connection",
+    run: (input: Input) => Promise<Result>,
+  ) {
+    return async (input: Input) => {
+      const started = Date.now();
+      const result = await run(input);
+      if (options.telemetry) await recordToolTelemetry(actionCtx, principal, name, started, "isError" in result && result.isError ? "error" : "ok");
+      return result;
+    };
+  }
+
   /**
    * Always available, and deliberately outside the scope catalog.
    *
@@ -656,7 +693,7 @@ export function createMovingServer(
       inputSchema: z.object({}).strict(),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
-    async () => {
+    observe("describe_connection", async () => {
       try {
         const { email, displayName, siteUserId, note, ...connection } = await actionCtx.runQuery(
           internal.aiGrants.describeConnection,
@@ -688,7 +725,7 @@ export function createMovingServer(
         }
         return toolError(error);
       }
-    },
+    }),
   );
 
   server.registerTool("reduce_connection", {
@@ -696,10 +733,10 @@ export function createMovingServer(
     description: "Reduce only this calling connection. Narrow scopes or moveIds, add/shorten expiresAt, pause, or revoke. Only the person in Settings can increase or restore access.",
     inputSchema: z.object({ opId: z.string(), expectedVersion: z.number().int(), scopes: z.array(z.string()).optional(), moveIds: z.array(z.string()).optional(), expiresAt: z.number().nullable().optional(), action: z.string().optional() }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
-  }, async input => {
+  }, observe("reduce_connection", async (input: { opId: string; expectedVersion: number }) => {
     try { return toolResult(await actionCtx.runMutation((internal as any).aiGrants.reduceConnection, { ...input, subject: principal.subject, clientId: principal.clientId })); }
     catch (error) { return toolError(error); }
-  });
+  }));
 
   registerGranted(
     "get_move_brief",
@@ -1557,7 +1594,7 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
         },
         grantedScopes,
         connectionState,
-        { lastUsedAt, textOnly: normalized?.params?._meta?.["movingmanifest.com/textOnly"] === true },
+        { lastUsedAt, telemetry: true, textOnly: normalized?.params?._meta?.["movingmanifest.com/textOnly"] === true },
       ).server,
     {
       legacy: "stateless",
@@ -1567,6 +1604,7 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
     },
   );
   // The SDK can route both protocol eras without re-reading the consumed body.
+  const started = Date.now();
   const response = await handler.fetch(request, { authInfo: auth, parsedBody: normalized });
   const power = normalized?.method === "tools/call" && typeof normalized.params?.name === "string" ? scopeForTool(normalized.params.name) : null;
   // Filtered tools remain discoverable through describe_connection. A client
@@ -1575,6 +1613,8 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
   if (power && !grantedScopes.includes(power) && response.headers.get("content-type")?.includes("application/json")) {
     const reply = await response.clone().json().catch(() => null);
     if (reply?.error) {
+      const tool = STATELESS_MOVING_TOOL_NAMES.find((name) => name === normalized?.params?.name);
+      if (tool) await recordToolTelemetry(actionCtx, identity, tool, started, "refused");
       reply.error.message = `Missing power ${power}. Only the person can restore it at https://movingmanifest.com/settings/ai.`;
       reply.error.data = { missingPower: power, reason: connectionState?.status ?? "power removed", settings: "https://movingmanifest.com/settings/ai" };
       return new Response(JSON.stringify(reply), { status: response.status, headers: response.headers });

@@ -16,11 +16,11 @@ import {
   ShieldAlert,
   UserPlus,
 } from "lucide-react";
-import { useQuery } from "convex/react";
+import { useAction, useConvexAuth } from "convex/react";
 
 import { api } from "../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FamilySurface } from "@/components/family-surface";
 
 const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
@@ -46,9 +46,8 @@ export function AccountMenu() {
 function EnabledAccountMenu() {
   const { isLoaded, isSignedIn, user } = useUser();
   const { signOut } = useClerk();
-  // Surface the otherwise-unlinked /admin page, but only for app admins.
-  const me = useQuery(api.users.current);
-  const isAdmin = me?.appRole === "admin";
+  const { isAuthenticated } = useConvexAuth();
+  const checkAdmin = useAction(api.adminCommandCenter.viewerIsAdmin);
 
   if (!isLoaded) {
     return (
@@ -86,12 +85,12 @@ function EnabledAccountMenu() {
   const displayName =
     user?.fullName ?? user?.username ?? user?.primaryEmailAddress?.emailAddress;
 
-  return <SignedInAccountSurface avatarUrl={avatarUrl} initial={initial} displayName={displayName} email={user?.primaryEmailAddress?.emailAddress} isAdmin={isAdmin} signOut={() => signOut({ redirectUrl: "/" })} />;
+  return <SignedInAccountSurface avatarUrl={avatarUrl} initial={initial} displayName={displayName} email={user?.primaryEmailAddress?.emailAddress} isAdmin={false} verifyAdmin={isAuthenticated ? checkAdmin : undefined} signOut={() => signOut({ redirectUrl: "/" })} />;
 }
 
-export function SignedInAccountSurface({ avatarUrl, initial, displayName, email, isAdmin, signOut }: {
+export function SignedInAccountSurface({ avatarUrl, initial, displayName, email, isAdmin, verifyAdmin, signOut }: {
   avatarUrl?: string; initial: string; displayName?: string | null; email?: string;
-  isAdmin: boolean; signOut: () => Promise<unknown>;
+  isAdmin: boolean; verifyAdmin?: () => Promise<boolean>; signOut: () => Promise<unknown>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -106,21 +105,36 @@ export function SignedInAccountSurface({ avatarUrl, initial, displayName, email,
     // eslint-disable-next-line @next/next/no-img-element
     <img src={avatarUrl} alt="" className="size-8 rounded-full object-cover" />
   ) : <span className="flex size-8 items-center justify-center rounded-full bg-primary/12 text-sm font-medium text-primary">{initial}</span>}>
-    {close => <>
+    {close => <AccountContents close={close} verifyAdmin={verifyAdmin} isAdmin={isAdmin} displayName={displayName} email={email} error={error} busy={busy} exit={exit} />}
+  </FamilySurface>;
+}
+
+function AccountContents({ close, verifyAdmin, isAdmin, displayName, email, error, busy, exit }: {
+  close: () => void; verifyAdmin?: () => Promise<boolean>; isAdmin: boolean; displayName?: string | null;
+  email?: string; error: boolean; busy: boolean; exit: () => Promise<void>;
+}) {
+  const [verified, setVerified] = useState(false);
+  useEffect(() => {
+    if (!verifyAdmin) return;
+    let current = true;
+    void verifyAdmin().then((allowed) => { if (current) setVerified(allowed); }).catch(() => {});
+    return () => { current = false; };
+  }, [verifyAdmin]);
+  const showAdmin = verifyAdmin ? verified : isAdmin;
+  return <>
       <div className="account-band">
         <p className="text-xs text-muted-foreground">Signed in as</p>
         <p className="account-identity font-medium">{displayName || email || "Account"}</p>
         {email && email !== displayName && <p className="account-identity text-xs text-muted-foreground">{email}</p>}
-        {isAdmin && <span className="account-badge">Admin</span>}
+        {showAdmin && <span className="account-badge">Admin</span>}
         <div className="account-links">
           <Link href="/settings/ai" onClick={close} className="text-primary"><KeyRound aria-hidden="true" />Connect your chosen AI</Link>
           <Link href="/ai" onClick={close}>AI setup guide<ArrowRight aria-hidden="true" /></Link>
         </div>
       </div>
       <div className="account-links account-settings"><Link href="/settings" onClick={close}><Settings aria-hidden="true" />Settings</Link></div>
-      {isAdmin && <div className="account-links account-role"><Link href="/admin" onClick={close}><ShieldAlert aria-hidden="true" />Admin</Link></div>}
+      {showAdmin && <div className="account-links account-role"><Link href="/admin" prefetch={false} onClick={close}><ShieldAlert aria-hidden="true" />Admin</Link></div>}
       {error && <div role="alert" className="account-feedback">Could not sign out. <button type="button" onClick={() => void exit()} disabled={busy}>Retry</button></div>}
       <div className="account-exit"><button type="button" onClick={() => void exit()} disabled={busy}><LogOut aria-hidden="true" />{busy ? "Signing out…" : "Sign out"}</button></div>
-    </>}
-  </FamilySurface>;
+    </>;
 }

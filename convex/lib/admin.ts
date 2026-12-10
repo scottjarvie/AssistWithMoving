@@ -1,6 +1,9 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { AuthorizationError, requireCurrentUser } from "./auth";
+import { verifyAdminProof } from "./adminProof";
+import { requirePersonConnectionManagement } from "./personConnectionManagement";
+import { isAccountDeleted, isClerkSubjectDeleted } from "./proPassAccess";
 import { recordAuditEvent } from "./audit";
 
 export function parseAdminEmails(value?: string) {
@@ -34,13 +37,16 @@ export function appRoleForEmail(
   return "member";
 }
 
-export async function requireAppAdmin(ctx: QueryCtx | MutationCtx) {
-  const user = await requireCurrentUser(ctx);
-
-  if (user.status !== "active" || user.appRole !== "admin") {
-    throw new AuthorizationError("Requires Assist With Moving admin access.");
+export async function requireAppAdmin(ctx: QueryCtx | MutationCtx, proof?: string) {
+  await requirePersonConnectionManagement(ctx);
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity || !await verifyAdminProof(identity.subject, identity.sid, proof)) {
+    throw new AuthorizationError("Not available");
   }
-
+  const user = await requireCurrentUser(ctx);
+  if (user.status !== "active" || await isAccountDeleted(ctx, user._id) || await isClerkSubjectDeleted(ctx, identity.subject)) {
+    throw new AuthorizationError("Not available");
+  }
   return user;
 }
 

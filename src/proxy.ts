@@ -8,7 +8,6 @@ import { getCompatibilityRedirectUrl } from "@/lib/canonical-domain";
 const isProtectedRoute = createRouteMatcher([
   "/app(.*)",
   "/settings(.*)",
-  "/admin(.*)",
 ]);
 
 const hostedProxy = clerkMiddleware(async (auth, request) => {
@@ -16,6 +15,9 @@ const hostedProxy = clerkMiddleware(async (auth, request) => {
   // an explicit OAuth/provider cutover is approved, make the Assist family
   // domain a safe entry door instead of rendering a broken Clerk shell there.
   // A temporary redirect keeps a future canonical-host migration reversible.
+  if (/^\/admin(?:\/|$)/.test(request.nextUrl.pathname)) {
+    return NextResponse.next({ headers: { "Cache-Control": "private, no-store" } });
+  }
   const compatibilityUrl = getCompatibilityRedirectUrl(
     request.url,
     request.headers.get("host"),

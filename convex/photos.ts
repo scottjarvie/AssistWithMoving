@@ -1,3 +1,5 @@
+import { adminProofArgs, signAdminProof } from "./lib/adminProof";
+import { adminForbidden, requireAdmin } from "./lib/liveAdmin";
 import { requireAiUploadSession, requireOrdinaryAiUploadCommit, checkAiUploadFile, uploadAuthorizationValidator, uploadBinding, type UploadAuthorization } from "./lib/aiUploadSession";
 import { effectiveFileCap } from "./lib/aiUploadCaps";
 import { validateAudioContainer, invalidAudioFileError, audioVideoTrackError, voiceNoteTooLongError } from "./lib/media/audio";
@@ -63,7 +65,6 @@ import {
 import {
   defaultPhotoUploadCleanupGraceMs,
   shouldCleanupExpiredUploadSession,
-  unreferencedUploadSessionStorageRefs,
   uploadSessionStorageRefs,
 } from "./lib/photoCleanup";
 import {
@@ -1457,12 +1458,17 @@ export const cleanupExpiredUploadSessions = action({
     skippedReferencedObjectCount: number;
     markedFailedSessionCount: number;
   }> => {
+    const { admin } = await requireAdmin(ctx);
+    if (!admin) throw adminForbidden();
+    const proof = await signAdminProof(admin.subject, admin.sessionId);
+    if (!proof) throw adminForbidden();
     const now = args.now ?? Date.now();
     const dryRun = args.dryRun ?? true;
     const deleteObjects = args.deleteObjects ?? true;
     const plan = await ctx.runQuery(
       internal.photos.planExpiredUploadSessionCleanup,
       {
+        adminProof: proof.proof,
         now,
         graceMs: args.graceMs,
         limit: args.limit,
@@ -1512,6 +1518,7 @@ export const cleanupExpiredUploadSessions = action({
     const finish = await ctx.runMutation(
       internal.photos.finishExpiredUploadSessionCleanup,
       {
+        adminProof: proof.proof,
         now,
         deleteObjects,
         plannedSessionCount: plan.candidates.length,
@@ -1540,13 +1547,13 @@ export const cleanupExpiredUploadSessions = action({
 });
 
 export const planExpiredUploadSessionCleanup = internalQuery({
-  args: {
+  args: { ...adminProofArgs,
     now: v.number(),
     graceMs: v.optional(v.number()),
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireAppAdmin(ctx);
+    await requireAppAdmin(ctx, args.adminProof);
     const graceMs = Math.max(
       args.graceMs ?? defaultPhotoUploadCleanupGraceMs,
       uploadSessionTtlMs,
@@ -1568,12 +1575,19 @@ export const planExpiredUploadSessionCleanup = internalQuery({
         continue;
       }
 
-      const photos = await ctx.db
-        .query("itemPhotos")
-        .withIndex("by_move_created", (q) => q.eq("moveId", session.moveId))
-        .collect();
       const allRefs = uploadSessionStorageRefs(session);
-      const objectRefs = unreferencedUploadSessionStorageRefs(session, photos);
+      const objectRefs = [];
+      for (const ref of allRefs) {
+        const indexes = [
+          ["by_original_key", "originalStorageKey"], ["by_thumb_key", "derivativeRefs.thumb"],
+          ["by_card_key", "derivativeRefs.card"], ["by_detail_key", "derivativeRefs.detail"],
+          ["by_full_key", "derivativeRefs.full"],
+        ] as const;
+        const matches = await Promise.all(indexes.map(([index, field]) =>
+          ctx.db.query("itemPhotos").withIndex(index, (q) => q.eq(field, ref.storageKey))
+            .filter((q) => q.and(q.eq(q.field("moveId"), session.moveId), q.eq(q.field("originalBucket"), ref.bucket))).first()));
+        if (!matches.some(Boolean)) objectRefs.push(ref);
+      }
       skippedReferencedObjectCount += allRefs.length - objectRefs.length;
       candidates.push({
         uploadSessionId: session._id,
@@ -1591,7 +1605,7 @@ export const planExpiredUploadSessionCleanup = internalQuery({
 });
 
 export const finishExpiredUploadSessionCleanup = aiMutation({
-  args: {
+  args: { ...adminProofArgs,
     ...publicationArgs,
     now: v.number(),
     deleteObjects: v.boolean(),
@@ -1600,7 +1614,7 @@ export const finishExpiredUploadSessionCleanup = aiMutation({
     results: v.array(cleanupDeleteResultValidator),
   },
   handler: async (ctx, args) => {
-    const admin = await requireAppAdmin(ctx);
+    const admin = await requireAppAdmin(ctx, args.adminProof);
     let markedFailedSessionCount = 0;
     const deletionEnabled = Boolean((await ctx.db.query("usageLimitSettings").withIndex("by_key", q => q.eq("key", "site")).unique())?.storageDeletionEnabled);
 

@@ -39,4 +39,6 @@ crons.interval("delete expired API rate-limit windows", { hours: 1 }, internal.o
 
 crons.weekly("read-only storage reconciliation", { dayOfWeek: "sunday", hourUTC: 4, minuteUTC: 0 }, internal.usageRecount.start, { dryRun: true });
 
+crons.daily("refresh admin dashboard totals", { hourUTC: 0, minuteUTC: 10 }, internal.adminDaily.snapshot, {});
+
 export default crons;

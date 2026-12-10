@@ -1,4 +1,6 @@
 "use client";
+
+import { useOperationsAccess } from "@/components/admin/operations-access";
 import { Component, useState, type ReactNode, type FormEvent } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
@@ -44,13 +46,14 @@ export function StorageLimitsForm({ personal, onSave, savedLimits }: { personal:
   </form>;
 }
 export function StorageAdmin() {
-  const data = useQuery(api.usageLimits.adminOverview);
+  const access = useOperationsAccess();
+  const data = useQuery(api.usageLimits.adminOverview, { adminProof: access?.proof });
   const save = useMutation(api.usageLimits.adminSetLimits);
   if (!data) return <p>Loading storage settings…</p>;
   return <section className="rounded border p-4 space-y-4"><h3>Uploads and storage</h3><p>Site mode: {data.settings?.enforcement ?? "off"}. Blank fields leave existing settings unchanged.</p>
     <p>Object deletion: {data.settings?.storageDeletionEnabled ? "enabled" : "off"}. Export expiry: {data.settings?.exportExpiryEnabled ? "enabled" : "off"}. Automatic deletion requires operator approval.</p>
     <p>Site allowances: {Object.entries(data.effectiveSite.planStoredBytes).map(([plan, cap]) => `${plan} ${formatBytes(cap)}`).join("; ")}. File limits: {Object.entries(data.effectiveSite.maxFileBytes).map(([kind, cap]) => `${kind} ${formatBytes(cap)}`).join("; ")}. Batch: {data.effectiveSite.mcpBatchMaxItems} files, {formatBytes(data.effectiveSite.mcpBatchMaxBytes)}.</p>
-    <StorageLimitsForm personal={false} savedLimits={data.settings ?? undefined} onSave={save} /><StorageLimitsForm personal onSave={save} />
+    <StorageLimitsForm personal={false} savedLimits={data.settings ?? undefined} onSave={async (args) => save({ ...args, adminProof: await access?.getFreshProof() })} /><StorageLimitsForm personal onSave={async (args) => save({ ...args, adminProof: await access?.getFreshProof() })} />
     {data.people.map(person => <p key={person._id}>Account …{person.ownerId.slice(-8)}: {person.ready ? `${formatBytes(person.storedBytes)} stored; ${formatBytes(person.reservedBytes)} reserved` : "Counting…"}</p>)}
     <details><summary>Recent admission events</summary>{data.events.map(event => { const amount = (value: number) => event.limit.includes("Bytes") ? formatBytes(value) : String(value); return <p key={event._id}>{new Date(event.at).toISOString()} · Account …{event.ownerId.slice(-8)} · {event.mode} · {event.source} · {event.limit}: {amount(event.used)} used; {amount(event.requested)} requested; {amount(event.remaining ?? Math.max(0, event.cap - event.used))} remaining.</p>; })}</details>
     <details><summary>History</summary>{data.audit.map(entry => <p key={entry._id}>{new Date(entry.at).toISOString()} · {entry.field} · {entry.before} → {entry.after} · {entry.reason}</p>)}</details>

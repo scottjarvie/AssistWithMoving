@@ -1,3 +1,4 @@
+import { adminProofArgs } from "./lib/adminProof";
 import { effectiveFileCap } from "./lib/aiUploadCaps";
 import { oauthClientIdFromClaims } from "./lib/mcpClientIdentity";
 import { readConnection, oauthIdentity } from "./lib/carriedAccess";
@@ -325,17 +326,17 @@ export const finishRecountPage = internalMutation({ args: { ownerId: v.id("users
   if (args.done) await touchStorageRevision(ctx);
   return { done: args.done, restarted: false };
 } });
-export const adminOverview = query({ args: {}, handler: async ctx => {
+export const adminOverview = query({ args: { ...adminProofArgs }, handler: async (ctx, args) => {
   await requirePersonConnectionManagement(ctx);
-  await requireAppAdmin(ctx);
+  await requireAppAdmin(ctx, args.adminProof);
   const settings = await ctx.db.query("usageLimitSettings").withIndex("by_key", q => q.eq("key", "site")).unique();
   return { settings, effectiveSite: { ...effectiveLimits(settings).limits, planStoredBytes: siteStorageDefaults(settings).planStoredBytes, maxFileBytes: { ...siteDefaults, ...settings?.maxFileBytes } }, people: await ctx.db.query("usageCounters").take(500), overrides: await ctx.db.query("usageLimitOverrides").take(500), audit: await ctx.db.query("usageLimitAudit").withIndex("by_at").order("desc").take(50), events: await ctx.db.query("usageLimitEvents").withIndex("by_at").order("desc").take(50) };
 } });
 export const adminSetLimits = mutation({
-  args: { ownerId: v.optional(v.id("users")), limits: nullableLimitPatch, enforcement: v.optional(v.union(enforcementValidator, v.null())), reason: v.string() },
+  args: { ...adminProofArgs, ownerId: v.optional(v.id("users")), limits: nullableLimitPatch, enforcement: v.optional(v.union(enforcementValidator, v.null())), reason: v.string() },
   handler: async (ctx, args) => {
     await requirePersonConnectionManagement(ctx);
-    const actor = await requireAppAdmin(ctx);
+    const actor = await requireAppAdmin(ctx, args.adminProof);
     if (!args.reason.trim()) throw new ConvexError("A reason is required.");
     const numeric = Object.fromEntries(Object.entries(args.limits).filter(([key, value]) => key !== "planStoredBytes" && key !== "maxFileBytes" && key !== "voiceNoteMaxSeconds" && value !== null));
     const errors = [...validateLimits(numeric), ...validatePlanStoredBytes(args.limits.planStoredBytes ?? {}), ...validateFileCaps(args.limits.maxFileBytes ?? {})];

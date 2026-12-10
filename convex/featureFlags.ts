@@ -1,3 +1,4 @@
+import { adminProofArgs } from "./lib/adminProof";
 import { v } from "convex/values";
 
 import { mutation, query } from "./_generated/server";
@@ -25,14 +26,14 @@ export const effective = query({
 });
 
 export const setOverride = mutation({
-  args: {
+  args: { ...adminProofArgs,
     key: v.string(),
     enabled: v.boolean(),
     environment: v.optional(v.string()),
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const admin = await requireAppAdmin(ctx);
+    const admin = await requireAppAdmin(ctx, args.adminProof);
     if (!isFeatureFlagKey(args.key)) {
       throw new Error("Unknown feature flag.");
     }
