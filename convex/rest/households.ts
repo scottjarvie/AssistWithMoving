@@ -7,6 +7,8 @@ import { apiKeyScopes } from "../lib/apiKeys";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { authenticateApiKey } from "../lib/apiKeyAuth";
+import { isDeletedUser } from "../lib/proPassAccess";
+import { connectionOwnerIdentity, connectionOwnerUnavailable } from "../lib/mcpIdentity";
 import {
   normalizeCollaboratorEmail,
   parseManagedHouseholdMemberRole,
@@ -187,12 +189,18 @@ export async function routeMe(
   ctx: MutationCtx,
   auth: Awaited<ReturnType<typeof authenticateApiKey>>
 ) {
+  const owner = await ctx.db.get(auth.createdByUserId);
+  if (!owner || await isDeletedUser(ctx, owner)) {
+    return restError({ status: 403, ...connectionOwnerUnavailable });
+  }
+
   const [household, restrictedMove] = await Promise.all([
     auth.scopes.includes("moves/read") && auth.householdVisible ? ctx.db.get(auth.householdId) : Promise.resolve(null),
     auth.moveId && auth.scopes.includes("moves/read") ? ctx.db.get(auth.moveId) : Promise.resolve(null),
   ]);
-  return restOk({
+  const response = restOk({
     data: {
+      ...(auth.status === "active" && owner.status === "active" ? connectionOwnerIdentity(owner) : {}),
       uploadLimits: auth.status === "active" && auth.scopes.includes("photos/write") ? await uploadPolicy(ctx, auth.householdId) : null,
       storage: auth.status === "active" && auth.scopes.includes("photos/write") ? await summaryFor(ctx, auth.householdId) : null,
       household: household
@@ -225,4 +233,5 @@ export async function routeMe(
       generatedAt: Date.now(),
     },
   });
+  return { ...response, headers: { "Cache-Control": "private, no-store" } };
 }

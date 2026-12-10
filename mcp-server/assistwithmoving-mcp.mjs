@@ -882,7 +882,7 @@ export function registerTools(target, apiConfig, options = {}) {
   registerTool(target, "get_api_context", {
     title: "Get API context",
     description:
-      "Inspect the current Assist With Moving API key context, including scopes and any move restriction.",
+      "Inspect the current Assist With Moving API key context, including scopes and any move restriction. Active keys also return the stored key owner's identity.",
     inputSchema: {},
     annotations: { readOnlyHint: true, openWorldHint: false },
     handler: async () => { const context = await getApiContext(apiConfig); const policy = context.data?.uploadLimits; if (policy) for (const entry of uploadDescriptionsByTarget.get(target) ?? []) entry.handle.update({ description: entry.base + " " + uploadPolicyLine(policy, entry.policyOptions) }); return context; },

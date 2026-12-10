@@ -11,6 +11,8 @@ import { LEGACY_GATEWAY_TOOL_SCOPES, UNIDENTIFIED_LEGACY_CLIENT } from "./lib/mc
 import { reductionArgs, SETTINGS_REFUSAL, type Reduction } from "./lib/connectionReduction";
 import { connectionAccess, ensureAccess, readAccess, readConnection, connectOAuth, oauthIdentity, oauthScopes, accessState, narrowConnection, changeByPerson, requireSubject, snapshot, SETTINGS_URL, type Access, type Connection } from "./lib/carriedAccess";
 import { safeConnectionText } from "./lib/connectionHistory";
+import { connectionOwnerIdentity, connectionOwnerUnavailable, getUserBySubject } from "./lib/mcpIdentity";
+import { isAccountDeleted } from "./lib/proPassAccess";
 export { listReceipts, listHouseholdChoices, listRecoveryHouseholds, listMoveChoices } from "./connectionChoices";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -52,8 +54,11 @@ export const grantsForPrincipal = internalQuery({ args: { subject: v.string(), c
   const grants = projected ? [projected] : [];
   return { needsConnectionTouch: !root || !connection?.policy || (connection.pendingFloor === true && root.bootstrapped), lastUsedAt: connection?.lastUsedAt ?? null, scopes: grants.length && access ? oauthScopes(access) : [], grants: grants.map(grant => ({ grantId: grant._id, version: grant.version, label: grant.label, scopes: grant.scopes, scopeChoice: grant.scopeChoice, moveScope: grant.moveScope, moveIds: grant.moveIds ?? [], expiresAt: grant.expiresAt ?? null, boundClientId: grant.clientId ?? null })), connectionState: { status: state, changedAt: access ? snapshot(access, connection).changedAt ?? null : null, expiresAt: access?.endsAt ?? null } };
 } });
-async function describe(ctx: Ctx, subject: string, clientId: string, legacy = false) {
-  const user = await requireSubject(ctx, subject);
+async function describe(ctx: Ctx, subject: string, clientId: string, { legacy = false, includeOwnerIdentity = false } = {}) {
+  const user = await getUserBySubject(ctx, subject);
+  if (user?.status !== "active" || await isAccountDeleted(ctx, user._id)) {
+    throw new ConvexError(connectionOwnerUnavailable);
+  }
   const [root, connection] = await Promise.all([readAccess(ctx, user._id), readConnection(ctx, user._id, oauthIdentity(clientId))]);
   const access = root && connection ? connectionAccess(root, connection) : root;
   const status = accessState(access, connection);
@@ -62,15 +67,22 @@ async function describe(ctx: Ctx, subject: string, clientId: string, legacy = fa
   return { version: access?.revision ?? null, status, scopes, pausedAt: access?.pausedAt ?? null, moveRestricted: access?.moveIds !== undefined, expiresAt: access?.endsAt ?? null, changedAt: access ? snapshot(access, connection).changedAt : null,
     tools: ["describe_connection", "reduce_connection", ...catalogue.filter(([, power]) => scopes.includes(power)).map(([name]) => name)],
     heldBack: catalogue.filter(([, power]) => !scopes.includes(power)).map(([tool, missingPower]) => ({ tool, missingPower, reason: status === "active" ? "Power removed" : status })), settings: SETTINGS_URL,
+    ...(includeOwnerIdentity && status === "active" ? connectionOwnerIdentity(user) : {}),
   };
 }
-export const describeConnection = internalQuery({ args: { subject: v.string(), clientId: v.string() }, handler: (ctx, args) => describe(ctx, args.subject, args.clientId) });
+export const describeConnection = internalQuery({
+  args: { subject: v.string(), clientId: v.string(), includeOwnerIdentity: v.optional(v.boolean()) },
+  handler: (ctx, { subject, clientId, includeOwnerIdentity }) => describe(ctx, subject, clientId, { includeOwnerIdentity }),
+});
 function legacyClient(caller: { claims?: Record<string, unknown> }) {
   const client = oauthClientIdFromClaims(caller.claims);
   if (!client) throw new ConvexError("A verified OAuth client id is required.");
   return client;
 }
-export const describeLegacyConnection = internalQuery({ args: { caller: mcpCallerValidator }, handler: (ctx, { caller }) => describe(ctx, caller.subject, legacyClient(caller), true) });
+export const describeLegacyConnection = internalQuery({
+  args: { caller: mcpCallerValidator },
+  handler: (ctx, { caller }) => describe(ctx, caller.subject, legacyClient(caller), { legacy: true, includeOwnerIdentity: true }),
+});
 export async function reduceOwnConnection(ctx: MutationCtx, subject: string, clientId: string, input: Reduction) {
   const user = await requireSubject(ctx, subject);
   const connection = await readConnection(ctx, user._id, oauthIdentity(clientId));

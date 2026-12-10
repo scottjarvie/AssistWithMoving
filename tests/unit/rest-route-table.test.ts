@@ -152,6 +152,8 @@ it("pins the route families, scopes, responses and refusal shapes with a fixture
     const scopes = requiredScopesForRestRoute({ method, segments: parseRestPath(path) }).join(", ");
     const shape = body.error
       ? JSON.stringify(body.error)
+      : label === "GET /me" && body.data && typeof body.data === "object"
+        ? `object (${Object.keys(body.data).sort().join(", ")})`
       : Array.isArray(body.data) ? `array (${body.data.length})` : typeof body.data;
     outcomes.push(`${label} | ${scopes || "no scopes"} | ${response.status} | ${Object.keys(body).sort().join(", ")} | ${shape}`);
   }

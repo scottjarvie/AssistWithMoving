@@ -22,7 +22,10 @@
         "operationId": "getApiContext",
         "responses": {
           "200": {
-            "description": "API key, household, scopes, and move restriction."
+            "description": "API key, household, scopes and move restriction. Active keys also return the owner's stored email and displayName (string or null), siteUserId (Moving user ID) and note under data."
+          },
+          "403": {
+            "description": "The key owner's account is unavailable."
           }
         }
       }

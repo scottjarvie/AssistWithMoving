@@ -4,7 +4,7 @@
 // mirror convex/lib/permissions.ts but resolve the user from that injected
 // `subject` rather than from `ctx.auth` — so an agent acting as the user gets
 // exactly the same household/move permissions the web app grants that user.
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { AuthorizationError, getActiveHouseholdMembership } from "./auth";
 import type { PermissionAction, HouseholdRole } from "./roles";
@@ -19,6 +19,20 @@ import {
 } from "./moveAccess";
 
 type Ctx = QueryCtx | MutationCtx;
+
+export const connectionOwnerUnavailable = {
+  code: "connection_owner_unavailable",
+  message: "No active Assist With Moving profile is linked to this connection.",
+};
+
+export function connectionOwnerIdentity(user: Doc<"users">) {
+  return {
+    email: user.email ?? null,
+    displayName: user.name ?? null,
+    siteUserId: String(user._id),
+    note: "Each Assist With site uses its own separate login ID.",
+  };
+}
 
 export type McpUserActor = {
   type: "user";
