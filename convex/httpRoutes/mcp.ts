@@ -788,7 +788,7 @@ export function createMovingServer(
     "check_cpsc_recalls",
     {
       title: "Check U.S. CPSC recalls",
-      description: "Look up U.S. CPSC safety recalls before packing, selling, or donating. Send only a household product keyword to CPSC. Leave out personal details, move or inventory records, and serial numbers. Returns up to eight recent notices; verify the exact model on the official notice.",
+      description: "Look up U.S. CPSC safety recalls before packing, selling, or donating. Send only a household product keyword to CPSC. Leave out personal details, move or inventory records, and serial numbers. Returns up to eight notices since the reported date. Searches ten years, or three years if the first response is too large. Verify the exact model on the official notice.",
       inputSchema: z.object({ keyword: z.string() }).strict(),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },

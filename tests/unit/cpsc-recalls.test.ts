@@ -5,11 +5,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
 import { fetchCpscRecalls } from "../../convex/cpscRecalls";
 import { CPSC_CACHE_SLOTS, CPSC_CACHE_TTL_MS } from "../../convex/cpscRecallCache";
-import { CPSC_CACHE_PAYLOAD_BYTES, CPSC_MAX_RECALLS } from "../../convex/lib/cpscRecallPayload";
+import { cpscRecallDates, CPSC_CACHE_PAYLOAD_BYTES, CPSC_MAX_RECALLS } from "../../convex/lib/cpscRecallPayload";
+import { clerkSubjectDigest, forgetClerkSubject } from "../../convex/lib/proPassAccess";
 import schema from "../../convex/schema";
 import { CPSC_ATTRIBUTION, CPSC_DISCLAIMER, normalizeCpscKeyword, officialCpscRecallUrl } from "../../shared/cpsc-recalls";
 
 const modules = import.meta.glob("../../convex/**/*.ts");
+const SEARCH_DAY = Date.UTC(2026, 11, 10);
+const SINCE_DATE = "2016-12-10";
+const RETRY_SINCE_DATE = "2023-12-10";
 const principal = {
   issuer: "https://cpsc-test.clerk.accounts.dev",
   subject: "user_cpsc_test",
@@ -25,6 +29,16 @@ const cpscNotice = (recallId = 1) => ({
   Hazards: [{ Name: "Risk of overheating" }],
   Remedies: [{ Name: "Contact the manufacturer for a refund" }],
 });
+
+function overflowResponse(cancel = vi.fn()) {
+  return new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(512 * 1_024));
+      controller.enqueue(new Uint8Array(1));
+    },
+    cancel,
+  }), { headers: { "Content-Length": "2" } });
+}
 
 async function seedAccount() {
   vi.stubEnv("CLERK_JWT_ISSUER_DOMAIN", principal.issuer);
@@ -83,17 +97,26 @@ describe("CPSC keyword and link validation", () => {
 });
 
 describe("CPSC upstream", () => {
-  it("sends only the keyword to the fixed HTTPS origin and returns compact sorted notices", async () => {
+  it("uses calendar-year UTC windows on leap day", () => {
+    expect(cpscRecallDates(Date.UTC(2028, 1, 29, 23))).toEqual({
+      sinceDate: "2018-02-28", retrySinceDate: "2025-02-28",
+    });
+  });
+
+  it("sends the keyword and ten-year date to the fixed HTTPS origin and returns compact sorted notices", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(SEARCH_DAY);
     const fetch = vi.fn(async () => Response.json([
       ...Array.from({ length: 9 }, (_, index) => cpscNotice(index + 1)),
       { ...cpscNotice(10), URL: "https://example.test/recall" },
+      { ...cpscNotice(11), RecallDate: "2016-12-09T00:00:00" },
     ]));
     vi.stubGlobal("fetch", fetch);
 
     const result = await fetchCpscRecalls("heater & fan");
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledWith(
-      new URL("https://www.saferproducts.gov/RestWebServices/Recall?format=json&ProductName=heater+%26+fan"),
+      new URL(`https://www.saferproducts.gov/RestWebServices/Recall?format=json&ProductName=heater+%26+fan&RecallDateStart=${SINCE_DATE}`),
       expect.objectContaining({
         headers: { "User-Agent": "AssistWithMoving/1.0 (+https://movingmanifest.com)", Accept: "application/json" },
         redirect: "error",
@@ -101,6 +124,7 @@ describe("CPSC upstream", () => {
         signal: expect.any(AbortSignal),
       }),
     );
+    expect(result?.sinceDate).toBe(SINCE_DATE);
     expect(result?.totalCount).toBe(10);
     expect(result?.recalls.map(({ recallId }) => recallId)).toEqual([10, 9, 8, 7, 6, 5, 4, 3]);
     expect(result?.recalls[0]).toEqual({
@@ -117,19 +141,51 @@ describe("CPSC upstream", () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it("cancels a stream after crossing 512 KiB even when Content-Length is smaller", async () => {
+  it("cancels an oversized stream and retries once with three years and the same safeguards", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(SEARCH_DAY);
     const cancel = vi.fn();
-    const body = new ReadableStream({
-      start(controller) {
-        controller.enqueue(new Uint8Array(512 * 1_024));
-        controller.enqueue(new Uint8Array(1));
-      },
-      cancel,
-    });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { headers: { "Content-Length": "2" } })));
-    expect(await fetchCpscRecalls("heater")).toBeNull();
+    const oversized = overflowResponse(cancel);
+    const fetch = vi.fn<(url: URL, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(oversized)
+      .mockResolvedValueOnce(Response.json([cpscNotice()]));
+    vi.stubGlobal("fetch", fetch);
+    expect(await fetchCpscRecalls("heater")).toMatchObject({ sinceDate: RETRY_SINCE_DATE, totalCount: 1 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const [[firstUrl, firstOptions], [retryUrl, retryOptions]] = fetch.mock.calls;
+    expect(firstUrl.searchParams.get("RecallDateStart")).toBe(SINCE_DATE);
+    expect(retryUrl.href).toBe(`https://www.saferproducts.gov/RestWebServices/Recall?format=json&ProductName=heater&RecallDateStart=${RETRY_SINCE_DATE}`);
+    expect(retryOptions).toEqual(firstOptions);
+    expect(retryOptions.signal).toBe(firstOptions.signal);
     expect(cancel).toHaveBeenCalledOnce();
-    expect(body.locked).toBe(false);
+    expect(oversized.body?.locked).toBe(false);
+  });
+
+  it("enforces the same byte cap on the retry and stops after two responses", async () => {
+    const cancel = vi.fn();
+    const fetch = vi.fn(async () => overflowResponse(cancel));
+    vi.stubGlobal("fetch", fetch);
+    expect(await fetchCpscRecalls("heater")).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(cancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the remainder of the first attempt's eight-second deadline on retry", async () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    const fetch = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(overflowResponse()), 7_500)))
+      .mockResolvedValueOnce(new Response(new ReadableStream({ cancel })));
+    vi.stubGlobal("fetch", fetch);
+
+    const pending = fetchCpscRecalls("heater");
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(cancel).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toBeNull();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("accepts a response at the byte cap and compacts by serialized UTF-8 size", async () => {
@@ -156,21 +212,23 @@ describe("CPSC Convex actions and cache", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     await expect(t.action(api.cpscRecalls.check, { keyword: "heater" })).rejects.toThrow("Authentication required");
+    await expect(t.action(api.cpscRecalls.check, { keyword: "person@example.com" })).rejects.toThrow("Authentication required");
     await expect(web.action(api.cpscRecalls.check, { keyword: "person@example.com" })).rejects.toThrow("product keyword");
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("caches normalized keywords, uses the full digest, expires at 24 hours, and stays out of account exports", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const now = Date.now();
+    vi.setSystemTime(SEARCH_DAY);
     const { web, t } = await seedAccount();
     const fetch = vi.fn(async () => Response.json([cpscNotice()]));
     vi.stubGlobal("fetch", fetch);
     const result = await web.action(api.cpscRecalls.check, { keyword: "  HEATER " });
-    expect(result).toMatchObject({ status: "ok", totalCount: 1, attribution: CPSC_ATTRIBUTION, disclaimer: CPSC_DISCLAIMER });
+    expect(result).toMatchObject({ status: "ok", sinceDate: SINCE_DATE, totalCount: 1, attribution: CPSC_ATTRIBUTION, disclaimer: CPSC_DISCLAIMER });
     const rows = await t.run((ctx) => ctx.db.query("cpscRecallCache").collect());
-    const key = createHash("sha256").update("heater").digest("hex");
-    expect(rows).toEqual([expect.objectContaining({ key, expiresAt: now + CPSC_CACHE_TTL_MS })]);
+    const key = createHash("sha256").update(JSON.stringify(["heater", SINCE_DATE, RETRY_SINCE_DATE])).digest("hex");
+    expect(rows).toEqual([expect.objectContaining({ key, expiresAt: SEARCH_DAY + CPSC_CACHE_TTL_MS })]);
+    expect(rows[0].payload.sinceDate).toBe(SINCE_DATE);
     expect(Object.keys(rows[0]).sort()).toEqual(["_creationTime", "_id", "expiresAt", "key", "payload", "slot"]);
 
     const { exportJobId } = await web.mutation(api.accountPrivacy.createAccountExport);
@@ -178,22 +236,46 @@ describe("CPSC Convex actions and cache", () => {
     expect(artifactText).not.toContain(key);
     expect(artifactText).not.toContain(cpscNotice().Title);
 
-    vi.setSystemTime(now + CPSC_CACHE_TTL_MS - 1);
+    vi.setSystemTime(SEARCH_DAY + CPSC_CACHE_TTL_MS - 1);
     expect(await web.action(api.cpscRecalls.check, { keyword: "heater" })).toEqual(result);
     expect(fetch).toHaveBeenCalledOnce();
-    vi.setSystemTime(now + CPSC_CACHE_TTL_MS);
+    vi.setSystemTime(SEARCH_DAY + CPSC_CACHE_TTL_MS);
     await web.action(api.cpscRecalls.check, { keyword: "heater" });
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it("replaces a colliding slot in place without crossing 250 rows or returning a mismatched digest", async () => {
+  it("reuses a fallback result with its effective date and refreshes at UTC midnight before the TTL", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(SEARCH_DAY + 12 * 60 * 60 * 1_000);
     const { t, web } = await seedAccount();
-    const key = createHash("sha256").update("stroller").digest("hex");
+    const fetch = vi.fn(async () => Response.json([cpscNotice()]));
+    fetch.mockResolvedValueOnce(overflowResponse());
+    vi.stubGlobal("fetch", fetch);
+    const check = () => web.action(api.cpscRecalls.check, { keyword: "heater" });
+
+    const fallback = await check();
+    expect(fallback).toMatchObject({ status: "ok", sinceDate: RETRY_SINCE_DATE, totalCount: 1 });
+    const [row] = await t.run((ctx) => ctx.db.query("cpscRecallCache").collect());
+    expect(row.payload.sinceDate).toBe(RETRY_SINCE_DATE);
+    expect(await check()).toEqual(fallback);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    vi.setSystemTime(SEARCH_DAY + CPSC_CACHE_TTL_MS);
+    expect(row.expiresAt).toBeGreaterThan(Date.now());
+    expect(await check()).toMatchObject({ status: "ok", sinceDate: "2016-12-11", totalCount: 1 });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("replaces a colliding slot in place without crossing 250 rows or returning a mismatched digest", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(SEARCH_DAY);
+    const { t, web } = await seedAccount();
+    const key = createHash("sha256").update(JSON.stringify(["stroller", SINCE_DATE, RETRY_SINCE_DATE])).digest("hex");
     const slot = Number.parseInt(key.slice(0, 8), 16) % CPSC_CACHE_SLOTS;
     const collision = key.slice(0, -1) + (key.endsWith("0") ? "1" : "0");
     for (let index = 0; index < CPSC_CACHE_SLOTS; index++) {
       const cacheKey = index === slot ? collision : index.toString(16).padStart(8, "0").padEnd(64, "0");
-      await t.mutation(internal.cpscRecallCache.store, { key: cacheKey, payload: { totalCount: 0, recalls: [] } });
+      await t.mutation(internal.cpscRecallCache.store, { key: cacheKey, payload: { sinceDate: SINCE_DATE, totalCount: 0, recalls: [] } });
     }
     const readSlot = () => t.run((ctx) => ctx.db.query("cpscRecallCache")
       .withIndex("by_slot", (q) => q.eq("slot", slot)).unique());
@@ -223,7 +305,7 @@ describe("CPSC Convex actions and cache", () => {
     ];
     for (const recalls of badRecalls) {
       await expect(t.mutation(internal.cpscRecallCache.store, {
-        key, payload: { totalCount: recalls.length, recalls },
+        key, payload: { sinceDate: SINCE_DATE, totalCount: recalls.length, recalls },
       })).rejects.toThrow("Invalid recall cache payload");
     }
     expect(await t.run((ctx) => ctx.db.query("cpscRecallCache").collect())).toEqual([]);
@@ -245,11 +327,16 @@ describe("CPSC Convex actions and cache", () => {
     const { web } = await seedAccount();
     vi.useFakeTimers();
     const cancel = vi.fn();
+    const started = Promise.withResolvers<void>();
     const fetch = vi.fn()
-      .mockImplementationOnce(async () => new Response(new ReadableStream({ cancel })))
+      .mockImplementationOnce(async () => {
+        started.resolve();
+        return new Response(new ReadableStream({ cancel }));
+      })
       .mockImplementationOnce(async () => Response.json([]));
     vi.stubGlobal("fetch", fetch);
     const pending = web.action(api.cpscRecalls.check, { keyword: "heater" });
+    await started.promise;
     await vi.advanceTimersByTimeAsync(7_999);
     expect(fetch).toHaveBeenCalledOnce();
     expect(cancel).not.toHaveBeenCalled();
@@ -262,7 +349,12 @@ describe("CPSC Convex actions and cache", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["revoked", "read scope removed", "deleted"] as const)("refuses a warm cache when MCP access is %s", async (restriction) => {
+  it.each([
+    ["revoked", "GRANT_REQUIRED", { action: "revoke" }],
+    ["paused", "GRANT_REQUIRED", { action: "pause" }],
+    ["read scope removed", "GRANT_SCOPE_MISSING", { scopes: ["moving.work.write"] }],
+    ["deleted", "FORBIDDEN", null],
+  ] as const)("refuses a warm cache when MCP access is %s", async (_restriction, code, reduction) => {
     const { t, userId, web } = await seedAccount();
     const check = (keyword = "heater") => t.action(internal.cpscRecalls.checkForMcp, { keyword, principal });
     const fetch = vi.fn(async () => Response.json([]));
@@ -273,21 +365,26 @@ describe("CPSC Convex actions and cache", () => {
     expect(await check()).toMatchObject({ status: "ok" });
     const { grants } = await t.query(internal.aiGrants.grantsForPrincipal, { subject: principal.subject, clientId: principal.clientId });
 
-    if (restriction === "deleted") {
-      await t.run((ctx) => ctx.db.insert("accountDeletionTombstones", {
-        userId, deletedAt: Date.now(), source: "moving",
-      }));
-      await expect(web.action(api.cpscRecalls.check, { keyword: "heater" })).rejects.toThrow("active Assist With Moving account");
+    if (reduction === null) {
+      await t.run(async (ctx) => {
+        await ctx.db.insert("accountDeletionTombstones", {
+          userId, deletedAt: Date.now(), source: "moving",
+          subjectDigest: await clerkSubjectDigest(principal.subject),
+        });
+      });
+      await expect(web.action(api.cpscRecalls.check, { keyword: "person@example.com" })).rejects.toThrow("active Assist With Moving account");
+      await expect(check("https://example.test/")).rejects.toThrow(code);
+      await t.run((ctx) => forgetClerkSubject(ctx, userId, principal.subject));
     } else {
       await t.mutation(internal.aiGrants.reduceConnection, {
         subject: principal.subject, clientId: principal.clientId, opId: "test-cpsc-narrowing",
         expectedVersion: grants[0].version,
-        ...(restriction === "revoked" ? { action: "revoke" } : { scopes: ["moving.work.write"] }),
+        action: "action" in reduction ? reduction.action : undefined,
+        scopes: "scopes" in reduction ? [...reduction.scopes] : undefined,
       });
     }
-    await expect(check()).rejects.toThrow(
-      restriction === "deleted" ? "FORBIDDEN" : restriction === "revoked" ? "GRANT_REQUIRED" : "GRANT_SCOPE_MISSING",
-    );
+    await expect(check()).rejects.toThrow(code);
+    await expect(check("https://example.test/")).rejects.toThrow(code);
     expect(fetch).toHaveBeenCalledOnce();
   });
 

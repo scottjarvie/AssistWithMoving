@@ -419,14 +419,15 @@ Canonical tools and the scope each one requires:
 
 For an on-demand U.S. CPSC recall check, call `moving_check_cpsc_recalls` with
 `{"keyword":"space heater"}` using an active OAuth grant with
-`moving.context.read`. Only the normalized household product keyword goes to
-CPSC. Leave out private move or inventory data, links, contact details, and
-serial numbers. The tool is read-only and marked `openWorldHint: true`.
-Results include the total match count and up to eight notices, newest first,
-with official links when available. A temporary failure or overly broad
-response can return `status: "unavailable"`. Try a more specific product
-keyword for broad searches. Verify the exact model and serial numbers on
-cpsc.gov before packing, selling, or donating.
+`moving.context.read`. Send only a household product keyword. Leave out private
+move or inventory data, links, contact details, and serial numbers. The tool is
+read-only and marked `openWorldHint: true`. It searches CPSC notices from the
+past ten years, or the past three years if the first response exceeds 512 KiB.
+Results include the UTC start date in `sinceDate`, the total match count for that
+window, and up to eight notices, newest first. A failed lookup returns
+`status: "unavailable"`. Try a more specific keyword for broad searches.
+Verify the exact model and serial numbers on cpsc.gov before packing, selling,
+or donating.
 
 The five scopes and their boundaries:
 

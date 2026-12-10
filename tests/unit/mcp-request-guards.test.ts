@@ -155,7 +155,7 @@ describe("#220 canonical /mcp metadata grant gate", () => {
 
   it("publishes the recall check as the only open-world tool and dispatches it with the verified caller", async () => {
     let scopes = [...movingScopes];
-    const checkResult = { status: "ok", totalCount: 0, recalls: [] };
+    const checkResult = { status: "ok", sinceDate: "2016-12-10", totalCount: 0, recalls: [] };
     const ctx = {
       runQuery: vi.fn(async () => ({ scopes, grants: [], lastUsedAt: Date.now() })),
       runAction: vi.fn(async () => checkResult),

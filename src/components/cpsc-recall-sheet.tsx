@@ -115,8 +115,8 @@ function RecallSearch() {
         {state.status === "unavailable" &&
           "CPSC results are unavailable for this search. Try again or use a more specific keyword."}
         {state.status === "ok" && (state.totalCount === 0
-          ? "No matching U.S. CPSC recalls found"
-          : `Showing ${state.recalls.length} of ${state.totalCount} matching U.S. CPSC recalls`)}
+          ? `No matching U.S. CPSC recalls found since ${state.sinceDate}`
+          : `Showing ${state.recalls.length} of ${state.totalCount} matching U.S. CPSC recalls since ${state.sinceDate}`)}
       </div>
       {state.status === "ok" && state.recalls.length > 0 && (
         <ul className="space-y-3" aria-label="Matching recalls">

@@ -1924,12 +1924,15 @@ keyword. Leave out contact details, addresses, links, private move or inventory
 data, and serial numbers. The tool checks the current read grant, including
 connections limited to selected moves, because the lookup uses public data.
 It is read-only and marked `openWorldHint: true` because the normalized keyword
-goes to the U.S. CPSC SaferProducts API. A successful response includes
-`totalCount` and up to eight compact recall notices, newest first. A response
-that exceeds the upstream byte limit, times out, or fails returns
-`status: "unavailable"`. Use a more specific product keyword if a broad
-search is unavailable. The global cache retains a SHA-256 keyword digest and
-public results for up to 24 hours of reuse. Account exports exclude the cache.
+goes to the U.S. CPSC SaferProducts API with a ten-year rolling UTC start date.
+If the response exceeds 512 KiB, the tool retries once with a three-year start
+date. Both attempts share one eight-second deadline. A successful response
+includes the effective `sinceDate` (YYYY-MM-DD), `totalCount` for that window,
+and up to eight compact recall notices, newest first. A failed lookup returns
+`status: "unavailable"`. Use a more specific product keyword if a broad search
+is unavailable. The global cache keys public results by a SHA-256 digest of
+the keyword and UTC window dates, with up to 24 hours of reuse. Account exports
+exclude the cache.
 Verify the exact model and serial numbers on the official notice before packing,
 selling, or donating.
 

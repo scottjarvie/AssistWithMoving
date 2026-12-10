@@ -11,7 +11,7 @@ beforeEach(() => checkRecalls.mockReset());
 
 it("checks only on explicit submit and renders the notice, source, and safety guidance", async () => {
   checkRecalls.mockResolvedValue({
-    status: "ok", totalCount: 1,
+    status: "ok", sinceDate: "2023-12-10", totalCount: 1,
     recalls: [{
       recallId: 1, recallNumber: "26001", recallDate: "2026-01-01",
       title: "Example heater recalled", product: "Example heater",
@@ -34,6 +34,7 @@ it("checks only on explicit submit and renders the notice, source, and safety gu
   await user.type(input, "  EXAMPLE heater  ");
   await user.click(drawer.getByRole("button", { name: "Search" }));
   expect(checkRecalls).toHaveBeenCalledExactlyOnceWith({ keyword: "example heater" });
+  expect(await drawer.findByText("Showing 1 of 1 matching U.S. CPSC recalls since 2023-12-10")).toBeInTheDocument();
   expect(await drawer.findByRole("heading", { name: "Example heater recalled" })).toBeInTheDocument();
   expect(drawer.getByText(/Recall 26001/)).toBeInTheDocument();
   expect(drawer.getByText("2026-01-01")).toBeInTheDocument();
@@ -50,7 +51,7 @@ it("checks only on explicit submit and renders the notice, source, and safety gu
 
 it("guides invalid searches and distinguishes zero matches from an unavailable source", async () => {
   checkRecalls
-    .mockResolvedValueOnce({ status: "ok", totalCount: 0, recalls: [] })
+    .mockResolvedValueOnce({ status: "ok", sinceDate: "2016-12-10", totalCount: 0, recalls: [] })
     .mockResolvedValueOnce({ status: "unavailable" });
   const user = userEvent.setup();
   render(<CpscRecallSheet />);
@@ -63,7 +64,7 @@ it("guides invalid searches and distinguishes zero matches from an unavailable s
 
   await user.click(drawer.getByRole("button", { name: "microwave" }));
   await user.click(submit);
-  expect(await drawer.findByText("No matching U.S. CPSC recalls found")).toBeInTheDocument();
+  expect(await drawer.findByText("No matching U.S. CPSC recalls found since 2016-12-10")).toBeInTheDocument();
   await user.click(submit);
   expect(await drawer.findByText(/CPSC results are unavailable/)).toBeInTheDocument();
 });

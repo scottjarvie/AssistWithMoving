@@ -1,19 +1,16 @@
 "use node";
 
-import { createHash } from "node:crypto";
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 
 import {
   CPSC_ATTRIBUTION,
   CPSC_DISCLAIMER,
-  CPSC_KEYWORD_HELP,
-  normalizeCpscKeyword,
   officialCpscRecallUrl,
 } from "../shared/cpsc-recalls";
 import { internal } from "./_generated/api";
 import { action, internalAction, type ActionCtx } from "./_generated/server";
-import { cpscPayloadFits, CPSC_MAX_RECALLS, type CpscRecallPayload } from "./lib/cpscRecallPayload";
-import { mcpError, mcpPrincipalValidator, type McpPrincipal } from "./lib/mcpGrantAccess";
+import { cpscPayloadFits, cpscRecallDates, CPSC_MAX_RECALLS, type WindowedCpscRecallPayload } from "./lib/cpscRecallPayload";
+import { mcpPrincipalValidator, type McpPrincipal } from "./lib/mcpGrantAccess";
 
 const CPSC_ORIGIN = "https://www.saferproducts.gov";
 const CPSC_TIMEOUT_MS = 8_000;
@@ -21,9 +18,11 @@ const CPSC_RESPONSE_BYTES = 512 * 1_024;
 const attribution = { attribution: CPSC_ATTRIBUTION, disclaimer: CPSC_DISCLAIMER };
 
 type CpscRecallResult = typeof attribution & (
-  | ({ status: "ok" } & CpscRecallPayload)
+  | ({ status: "ok" } & WindowedCpscRecallPayload)
   | { status: "unavailable" }
 );
+
+class CpscResponseTooLarge extends Error {}
 
 function compactText(value: string, limit: number) {
   const text = value.replace(/[\p{C}\s]+/gu, " ").trim();
@@ -38,7 +37,7 @@ function summaries(value: unknown, limit: number) {
   }).filter(Boolean).join("; "), limit);
 }
 
-function compactRecall(value: unknown): CpscRecallPayload["recalls"][number] {
+function compactRecall(value: unknown): WindowedCpscRecallPayload["recalls"][number] {
   if (!value || typeof value !== "object") throw new Error("Malformed CPSC recall.");
   const record = value as Record<string, unknown>;
   const { RecallID, RecallNumber, RecallDate, Title, URL, Products, Hazards, Remedies } = record;
@@ -78,7 +77,7 @@ async function readRecallBody(body: ReadableStream<Uint8Array>, signal: AbortSig
       signal.throwIfAborted();
       if (done) break;
       receivedBytes += value.byteLength;
-      if (receivedBytes > CPSC_RESPONSE_BYTES) throw new Error("CPSC response exceeded the byte limit.");
+      if (receivedBytes > CPSC_RESPONSE_BYTES) throw new CpscResponseTooLarge();
       text += decoder.decode(value, { stream: true });
     }
     return JSON.parse(text + decoder.decode());
@@ -89,36 +88,47 @@ async function readRecallBody(body: ReadableStream<Uint8Array>, signal: AbortSig
   }
 }
 
-export async function fetchCpscRecalls(keyword: string): Promise<CpscRecallPayload | null> {
+async function fetchCpscRecallWindow(keyword: string, sinceDate: string, signal: AbortSignal) {
+  signal.throwIfAborted();
   const url = new URL("/RestWebServices/Recall", CPSC_ORIGIN);
   url.searchParams.set("format", "json");
   url.searchParams.set("ProductName", keyword);
+  url.searchParams.set("RecallDateStart", sinceDate);
   if (url.origin !== CPSC_ORIGIN) return null;
 
+  const response = await fetch(url, {
+    headers: {
+      "User-Agent": "AssistWithMoving/1.0 (+https://movingmanifest.com)",
+      Accept: "application/json",
+    },
+    credentials: "omit",
+    redirect: "error",
+    signal,
+  });
+  if (!response.ok || response.redirected || !response.body) {
+    void response.body?.cancel().catch(() => {});
+    return null;
+  }
+  const body = await readRecallBody(response.body, signal);
+  if (!Array.isArray(body)) return null;
+  const matches = body.map(compactRecall).filter((recall) => recall.recallDate >= sinceDate)
+    .sort((a, b) => b.recallDate.localeCompare(a.recallDate) || b.recallId - a.recallId);
+  const payload = { sinceDate, totalCount: matches.length, recalls: matches.slice(0, CPSC_MAX_RECALLS) };
+  while (!cpscPayloadFits(payload)) payload.recalls.pop();
+  return payload;
+}
+
+export async function fetchCpscRecalls(keyword: string, dates = cpscRecallDates()): Promise<WindowedCpscRecallPayload | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CPSC_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
-      headers: {
-        "User-Agent": "AssistWithMoving/1.0 (+https://movingmanifest.com)",
-        Accept: "application/json",
-      },
-      credentials: "omit",
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (!response.ok || response.redirected || !response.body) {
-      void response.body?.cancel().catch(() => {});
-      return null;
+    for (const sinceDate of [dates.sinceDate, dates.retrySinceDate]) {
+      try {
+        return await fetchCpscRecallWindow(keyword, sinceDate, controller.signal);
+      } catch (error) {
+        if (!(error instanceof CpscResponseTooLarge)) return null;
+      }
     }
-    const body = await readRecallBody(response.body, controller.signal);
-    if (!Array.isArray(body)) return null;
-    const matches = body.map(compactRecall).sort((a, b) =>
-      b.recallDate.localeCompare(a.recallDate) || b.recallId - a.recallId);
-    const payload = { totalCount: matches.length, recalls: matches.slice(0, CPSC_MAX_RECALLS) };
-    while (!cpscPayloadFits(payload)) payload.recalls.pop();
-    return payload;
-  } catch {
     return null;
   } finally {
     clearTimeout(timer);
@@ -126,16 +136,10 @@ export async function fetchCpscRecalls(keyword: string): Promise<CpscRecallPaylo
 }
 
 async function lookup(ctx: ActionCtx, input: string, principal?: McpPrincipal): Promise<CpscRecallResult> {
-  const keyword = normalizeCpscKeyword(input);
-  if (keyword === null) {
-    if (principal) mcpError("INVALID_INPUT", CPSC_KEYWORD_HELP, "Retry with a household product keyword.");
-    throw new ConvexError(CPSC_KEYWORD_HELP);
-  }
-  const key = createHash("sha256").update(keyword).digest("hex");
-  const cached = await ctx.runQuery(internal.cpscRecallCache.read, { key, principal });
+  const { keyword, key, dates, payload: cached } = await ctx.runQuery(internal.cpscRecallCache.read, { input, principal });
   if (cached) return { ...attribution, status: "ok", ...cached };
 
-  const payload = await fetchCpscRecalls(keyword);
+  const payload = await fetchCpscRecalls(keyword, dates);
   if (!payload) return { ...attribution, status: "unavailable" };
   await ctx.runMutation(internal.cpscRecallCache.store, { key, payload });
   return { ...attribution, status: "ok", ...payload };
