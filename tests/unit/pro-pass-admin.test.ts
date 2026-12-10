@@ -8,7 +8,7 @@ import schema from "../../convex/schema";
 import { ACCOUNT_DELETION_CONFIRMATION } from "../../convex/lib/accountPrivacy";
 import { activeProPassForAccount, PRO_PASS_ERASE_STEP_ROWS, ProPassReads } from "../../convex/lib/proPassAccess";
 import { DAY_MS, MAX_PRO_PASS_TIME_MS } from "../../convex/lib/usageLimits/proPasses";
-import { storagePlan } from "../../convex/usageLimits";
+import { limitsFor, storagePlan } from "../../convex/usageLimits";
 import { nativeWebsiteIdentity } from "../helpers/website-session";
 
 const modules = import.meta.glob("../../convex/**/*.ts");
@@ -112,6 +112,18 @@ describe("who may manage Pro passes", () => {
 });
 
 describe("giving Pro", () => {
+  it("uses the standard allowance for a free household and its owner's Pro pass", async () => {
+    const { t, admin, addUser } = await setup();
+    const owner = await addUser({ clerk: "user_friend", email: "friend@example.com" });
+    const household = await t.run((ctx) => ctx.db.insert("households", {
+      name: "Test household", ownerUserId: owner, createdByUserId: owner, createdAt: NOW, updatedAt: NOW,
+    }));
+    const allowance = () => t.run(async (ctx) => (await limitsFor(ctx, household)).effective.limits.storedBytesPerUser);
+    expect(await allowance()).toBe(1_000_000_000);
+    await admin.mutation(api.proPasses.grantFriendProPass, { userId: owner, operationId: opId() });
+    expect(await allowance()).toBe(50_000_000_000);
+  });
+
   it("gives a year by email before sign-up, and Pro starts when that verified email signs in", async () => {
     const { admin, addUser, passes, proFor, userDoc } = await setup();
     const result = await admin.mutation(api.proPasses.grantFriendProPass, {
@@ -369,7 +381,11 @@ describe("one live pass per person", () => {
     expect(live.map((p) => p._id)).toEqual([boundId]);
     // A year past the person's real end (the 500-day pass), not past the 10-day one clicked.
     expect(live[0].expiresAt).toBe(NOW + 865 * DAY_MS);
-    expect((await passes()).find((p) => p._id === emailId)?.revokedAt).toBe(NOW);
+    expect((await passes()).find((p) => p._id === emailId)).toMatchObject({ revokedAt: NOW, foldedIntoPassId: boundId });
+    const folded = (await admin.query(api.proPasses.listProPasses, page)).page.find((p) => p.id === emailId)!;
+    await expect(admin.mutation(api.proPasses.regrantFriendProPass, {
+      passId: folded.id, operationId: opId(), expectedRevision: folded.revision,
+    })).rejects.toThrow(/combined into this person/);
     expect((await proFor(friend))?.id).toBe(boundId);
   });
 
@@ -772,6 +788,7 @@ describe("R4: ownership, legacy deletions, one pass per person, limits and retri
     const live = (await passes()).filter((p) => p.revokedAt === null);
     expect(live).toHaveLength(1);
     expect(live[0]).toMatchObject({ userId: String(friend), expiresAt: NOW + 300 * DAY_MS });
+    expect((await passes()).find((p) => p.revokedAt !== null)?.foldedIntoPassId).toBe(live[0]._id);
     expect((await proFor(friend))?.id).toBe(String(live[0]._id));
   });
 

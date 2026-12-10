@@ -21,6 +21,7 @@ import {
   isProPassActive,
   MAX_PRO_PASS_TIME_MS,
   normalizeProPassEmail,
+  PRO_PASS_MERGED_REASON,
   revokeProPass,
   type ProPassRecord,
 } from "./usageLimits/proPasses";
@@ -392,15 +393,16 @@ async function livePassesOf(ctx: Reader, person: Person, now: number, reads: Pro
 type OperationInput = { actor: string; operationId: string; digest: string; fingerprint: string; now: number };
 
 /** End one sibling pass as part of `digest`'s operation. */
-async function retireSibling(ctx: MutationCtx, doc: PassDoc, input: OperationInput & { action: string }) {
-  const after = revokeProPass(toMovingProPass(doc), input.now, null);
+async function retireSibling(ctx: MutationCtx, doc: PassDoc, input: OperationInput, foldInto: Id<"proPasses"> | null) {
+  const after = revokeProPass(toMovingProPass(doc), input.now, foldInto ? PRO_PASS_MERGED_REASON : null);
   await ctx.db.patch(doc._id, {
     revokedAt: after.revokedAt,
     revokedReason: after.revokedReason ?? null,
+    foldedIntoPassId: foldInto,
     appliedOperationIds: rememberProPassOperation(Array.isArray(doc.appliedOperationIds) ? doc.appliedOperationIds : [], input.operationId),
   });
   await recordProPassOperation(ctx, input.digest, doc._id, { fingerprint: input.fingerprint });
-  await recordProPassAudit(ctx, { actor: input.actor, action: input.action, passId: String(doc._id), after });
+  await recordProPassAudit(ctx, { actor: input.actor, action: foldInto ? "merge" : "revoke_linked", passId: String(doc._id), after });
 }
 
 /**
@@ -424,7 +426,7 @@ export async function consolidateProPerson(
   if (!siblings.length && !bindTo) return;
   const end = Math.min(MAX_PRO_PASS_TIME_MS, Math.max(keep.expiresAt, ...siblings.map((doc) => Math.max(doc.expiresAt, input.now) + input.addedMs)));
   await ctx.db.patch(keep._id, { expiresAt: end, ...(bindTo ? { userId: bindTo } : {}) });
-  for (const doc of siblings) await retireSibling(ctx, doc, { ...input, action: "merge" });
+  for (const doc of siblings) await retireSibling(ctx, doc, input, keep._id);
 }
 
 /**
@@ -435,7 +437,7 @@ export async function revokeSiblingProPasses(ctx: MutationCtx, revoked: PassDoc,
   const reads = new ProPassReads();
   const person = await personOf(ctx, revoked, reads);
   const siblings = (await livePassesOf(ctx, person, input.now, reads)).filter((doc) => doc._id !== revoked._id);
-  for (const doc of siblings) await retireSibling(ctx, doc, { ...input, action: "revoke_linked" });
+  for (const doc of siblings) await retireSibling(ctx, doc, input, null);
   return siblings.length;
 }
 
@@ -480,8 +482,8 @@ async function reconcileConfirmed(ctx: MutationCtx, userId: Id<"users">, confirm
     await recordProPassAudit(ctx, { action: "link", passId: String(keep._id), after: { ...keep, userId: String(userId) } });
   }
   for (const doc of others) {
-    const after = revokeProPass(toMovingProPass(doc), now, null);
-    await ctx.db.patch(doc._id, { revokedAt: after.revokedAt, revokedReason: after.revokedReason ?? null });
+    const after = revokeProPass(toMovingProPass(doc), now, PRO_PASS_MERGED_REASON);
+    await ctx.db.patch(doc._id, { revokedAt: after.revokedAt, revokedReason: after.revokedReason ?? null, foldedIntoPassId: keep._id });
     await recordProPassAudit(ctx, { action: "merge", passId: String(doc._id), after });
   }
 }

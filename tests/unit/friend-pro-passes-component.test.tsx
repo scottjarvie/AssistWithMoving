@@ -78,7 +78,8 @@ describe("FriendProPasses", () => {
     await userEvent.click(screen.getByRole("button", { name: "Give 1 year of Pro" }));
     const grant = calls.mutations.get(apiMock.proPasses.grantFriendProPass)!;
     expect(grant).toHaveBeenCalledTimes(1);
-    expect(grant.mock.calls[0][0]).toMatchObject({ email: "friend@example.com", userId: null, durationDays: 365, note: null });
+    expect(grant.mock.calls[0][0]).toMatchObject({ email: "friend@example.com", userId: null, durationDays: 365 });
+    expect(grant.mock.calls[0][0]).not.toHaveProperty("note");
     expect(grant.mock.calls[0][0].operationId).toMatch(/^pp-/);
   });
 
