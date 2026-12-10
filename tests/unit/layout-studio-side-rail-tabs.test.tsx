@@ -2,10 +2,8 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  PlanSideRailTabs,
-  ToolPalette,
-} from "@/components/layout-studio/plan-workspace-page";
+import { PlanSideRailTabs } from "@/components/layout-studio/plan-side-rail-tabs";
+import { ToolPalette } from "@/components/layout-studio/plan-tool-palette";
 
 describe("PlanSideRailTabs", () => {
   beforeEach(() => {
