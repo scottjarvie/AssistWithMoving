@@ -28,7 +28,7 @@ export function SpaceSelect({
       onChange={(event) => onChange(event.target.value)}
       aria-label={ariaLabel}
       className={cn(
-        "h-9 w-full rounded-md border border-input bg-background px-2 text-sm sm:h-8",
+        "h-9 w-full rounded-[5px] border border-edge bg-background px-2 text-sm sm:h-8 pointer-coarse:min-h-11",
         className,
       )}
     >

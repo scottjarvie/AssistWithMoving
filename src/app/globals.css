@@ -217,6 +217,12 @@
   outline: 2px solid var(--focus);
 }
 
+:where(button, a, [role="button"], [role="tab"])[aria-pressed="true"]:focus-visible,
+:where(button, a, [role="button"], [role="tab"]).bg-primary:focus-visible {
+  outline: 2px solid var(--primary-foreground);
+  outline-offset: -3px;
+}
+
 ::selection {
   background: color-mix(in oklch, var(--primary), transparent 55%);
   color: var(--foreground);
@@ -268,7 +274,7 @@
 .family-roster-grid small { display: block; }
 .family-life { grid-column: 1 / -1; border-top: 1px solid var(--border); }
 .family-entry[href]:hover { background: var(--muted); }
-.family-row a:focus-visible, .family-popover a:focus-visible, .family-sheet a:focus-visible, .account-surface button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.family-row a:focus-visible, .family-row .family-entry:focus-visible, .family-popover a:focus-visible, .family-sheet a:focus-visible, .account-surface button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 @media (pointer: coarse) { .account-links a, .account-exit button { min-height: 44px; min-width: 44px; } }
 @media (max-width: 639px) {
   .family-here { display: none; }

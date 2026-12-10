@@ -1288,7 +1288,7 @@ function PublicDocumentationPacketView({
                       ) : null}
                     </td>
                     <td className="px-2 py-2">
-                      {[box.room, box.destinationRoom].filter(Boolean).join(" -> ") ||
+                      {[box.room, box.destinationRoom].filter(Boolean).join(" to ") ||
                         "unset"}
                     </td>
                     <td className="px-2 py-2">
@@ -1386,7 +1386,7 @@ function PublicDocumentationPacketView({
                       ) : null}
                     </td>
                     <td className="px-2 py-2">
-                      {[item.room, item.destinationRoom].filter(Boolean).join(" -> ") ||
+                      {[item.room, item.destinationRoom].filter(Boolean).join(" to ") ||
                         "unset"}
                     </td>
                     <td className="px-2 py-2">{item.quantity}</td>
@@ -1824,7 +1824,7 @@ function PacketCardDetail({
 }
 
 function formatLocationPath(origin?: string, destination?: string) {
-  return [origin, destination].filter(Boolean).join(" -> ") || "unset";
+  return [origin, destination].filter(Boolean).join(" to ") || "unset";
 }
 
 function ClaimEvidenceSummary({
@@ -1889,7 +1889,7 @@ function PublicStatusControl({
   return (
     <div className="flex items-center gap-1 print-hidden">
       <select
-        className="h-8 max-w-32 rounded-md border border-input bg-background px-2 text-xs"
+        className="h-8 max-w-32 rounded-[5px] border border-edge bg-background px-2 text-xs pointer-coarse:min-h-11"
         value={target.status}
         aria-label={ariaLabel}
         disabled={disabled}

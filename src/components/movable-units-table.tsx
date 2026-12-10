@@ -1415,12 +1415,12 @@ function StatChip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-6 items-center rounded-md border px-2 text-xs font-medium transition-colors",
+        "inline-flex h-6 items-center rounded-[5px] border px-2 text-xs font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11",
         active
           ? "border-primary bg-primary text-primary-foreground"
           : tone === "destructive"
-            ? "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
-            : "border-border bg-background text-foreground hover:bg-muted",
+            ? "border-destructive/60 bg-destructive/10 text-red-800 hover:bg-destructive/20 dark:text-red-300"
+            : "border-edge bg-background text-foreground hover:bg-muted",
       )}
     >
       {label}
