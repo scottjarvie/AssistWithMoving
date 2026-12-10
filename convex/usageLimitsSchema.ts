@@ -10,6 +10,9 @@ export const enforcementValidator = v.union(v.literal("off"), v.literal("warn"),
 
 const limitFields = {
   voiceNoteMaxSeconds: v.optional(v.number()),
+  /** Talk While You Walk allowance per plan, in active seconds (clamped to 300). */
+  walkthroughFreeMaxSeconds: v.optional(v.number()),
+  walkthroughProMaxSeconds: v.optional(v.number()),
   planStoredBytes: v.optional(v.record(v.string(), v.number())),
   maxFileBytes: v.optional(v.record(v.string(), v.number())),
   storedBytesPerUser: v.optional(v.number()),
@@ -28,6 +31,8 @@ export const limitPatchValidator = v.object(limitFields);
 const nullableNumber = v.optional(v.union(v.number(), v.null()));
 export const nullableLimitPatch = v.object({
   voiceNoteMaxSeconds: nullableNumber,
+  walkthroughFreeMaxSeconds: nullableNumber,
+  walkthroughProMaxSeconds: nullableNumber,
   planStoredBytes: v.optional(v.union(v.record(v.string(), v.number()), v.null())),
   maxFileBytes: v.optional(v.union(v.record(v.string(), v.number()), v.null())),
   storedBytesPerUser: nullableNumber,

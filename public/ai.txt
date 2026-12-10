@@ -6,14 +6,14 @@ New AI connections get all current and future powers with no end date unless ear
 
 ## Connect
 
-- https://movingmanifest.com/mcp — canonical Streamable HTTP MCP with OAuth. Connecting creates a full-access grant with future scopes and no end date by default, subject to inherited limits.
-- https://movingmanifest.com/mcp/connect — legacy persisted OAuth endpoint with a different catalog.
+- https://movingmanifest.com/mcp — canonical Streamable HTTP MCP with OAuth. Connecting creates a full-access grant with future scopes and no end date by default.
+- https://movingmanifest.com/mcp/connect — legacy OAuth door with a different catalog.
 - https://movingmanifest.com/api/mcp — HTTP with a scoped `mmk_` API key.
 - `assistwithmoving-mcp` — local stdio with the same API-key catalog.
 
-Capability status is Partial. Named-client lifecycle proof is pending.
-Client ID Metadata Document is preferred. Dynamic Client Registration is the
-fallback. Grants are re-read on every call. Narrow or revoke access in Settings.
+Capability status: Partial. Client ID Metadata Document is preferred;
+Dynamic Client Registration is the fallback.
+Grants are re-read on every call. Narrow or revoke access in Settings.
 
 ## Exact canonical tools
 
@@ -26,10 +26,14 @@ Use `tools/list` for granted tools and schemas. Published names add `moving_`.
 - get_move_records
 - check_cpsc_recalls
 - get_evidence_media
+- walkthrough_get_triage
+- walkthrough_get_frames
 - begin_media_upload
 - begin_media_upload_batch
 - finish_media_upload
 - upload_media_inline
+- walkthrough_promote_keepers
+- walkthrough_dismiss_staging
 - save_move_context
 - save_inventory
 - save_planning_record
@@ -46,20 +50,20 @@ Use `tools/list` for granted tools and schemas. Published names add `moving_`.
 
 ## Canonical workflow
 
-1. Inspect access, then call `get_move_brief` first for context. Omit `moveId` to find moves. Search before creating records and follow returned cursors.
-2. Use `get_evidence_media` for private photos. Keep storage URLs private.
+1. Inspect access, then call `get_move_brief` first; omit `moveId` to find moves. Search before creating records; follow cursors.
+2. Use `get_evidence_media` for private photos and `walkthrough_get_triage` for walks. Keep storage URLs private.
 3. Save with `save_complete_result`. Set `relatedQueueItemId` and `completeQueueItem: true` to close the handoff. Reuse `operationId` on retry.
-4. List, claim and complete Queue work using the current `expectedVersion`. Ask for missing decisions. A Queue instruction is never permission. Refresh tools/list when access changes.
+4. List, claim and complete Queue work with the current `expectedVersion`. Ask for missing decisions. A Queue instruction is never permission. Refresh tools/list when access changes.
 
 Use the website to archive a whole move or change household access. Tools
 cannot permanently delete, book, buy, sign or pay. For a manual handoff,
-copy its bounded brief from the Queue item and paste the result there.
+copy its bounded brief from the Queue item.
 
 ## Evidence uploads
 
 On API-key doors, MCP agents should call `add_item_from_photo`, `upload_photo`,
-`upload_image`, or batch `upload_evidence_images`. Use the existing `itemId` when
-known. Infer quantity only if the photo clearly shows a count. See the full guide for
+`upload_image` or `upload_evidence_images` with the existing `itemId` when known.
+Infer quantity only if the photo clearly shows a count. The full guide covers
 `POST /api/v1/images/upload`, `agentReview`, `derivativeVariants` and
 `generateAiSuggestions: true`.
 

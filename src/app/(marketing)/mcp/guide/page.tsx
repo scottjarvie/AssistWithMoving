@@ -74,7 +74,7 @@ const canonicalToolCatalog = [
   },
   {
     scope: "moving.evidence.read",
-    tools: ["get_evidence_media"],
+    tools: ["get_evidence_media", "walkthrough_get_triage", "walkthrough_get_frames"],
   },
   {
     scope: "moving.work.write",
@@ -83,6 +83,8 @@ const canonicalToolCatalog = [
       "begin_media_upload_batch",
       "finish_media_upload",
       "upload_media_inline",
+      "walkthrough_promote_keepers",
+      "walkthrough_dismiss_staging",
       "save_move_context",
       "save_inventory",
       "save_planning_record",

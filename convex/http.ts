@@ -77,6 +77,10 @@ http.route({ path: "/media/display", method: "GET", handler: httpAction(async (_
     return new Response(null, { status: 404, headers });
   }
 }) });
+http.route({ path: "/walkthrough-stage", method: "GET", handler: httpAction(async (ctx, request) => {
+  const { handleWalkthroughStageFetch } = await import("./walkthroughRelay");
+  return handleWalkthroughStageFetch(ctx, request);
+}) });
 http.route({ path: "/audio/playback", method: "GET", handler: httpAction(async (ctx, request) => {
   const token = new URL(request.url).searchParams.get("token");
   if (!token) return new Response(null, { status: 404, headers: { "Cache-Control": "private, no-store" } });

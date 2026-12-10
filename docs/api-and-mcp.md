@@ -1883,10 +1883,14 @@ canonical media upload request shapes, caps and retries.
 | `get_move_records` | `moving.context.read` | Hydrate up to 25 selected records with role-filtered detail. |
 | `check_cpsc_recalls` | `moving.context.read` | Look up public U.S. CPSC recalls for one household product keyword. |
 | `get_evidence_media` | `moving.evidence.read` | Return selected private move photos as native MCP image content. |
+| `walkthrough_get_triage` | `moving.evidence.read` | Read one of the caller's own Talk While You Walk captures: transcript, room chapters, numbered contact sheets, audio and a cursor page of frame summaries. Media are 15-minute first-party relay URLs. |
+| `walkthrough_get_frames` | `moving.evidence.read` | Return still and 4K label-detail crop relay URLs for chosen frame numbers, with `unavailableFrameNumbers` for kept, dropped or expired frames. |
 | `begin_media_upload` | `moving.work.write` | Start an upload session for one private original. |
 | `begin_media_upload_batch` | `moving.work.write` | Start upload sessions for a batch of private originals. |
 | `finish_media_upload` | `moving.work.write` | Finalize a private original upload. |
 | `upload_media_inline` | `moving.work.write` | Upload a small private original inline. |
+| `walkthrough_promote_keepers` | `moving.work.write` | Keep chosen staged frames (and their detail crops) as ordinary move photos on the move or one of its rooms, boxes or items; optionally drop the rest. Replay-safe. |
+| `walkthrough_dismiss_staging` | `moving.work.write` | Drop chosen staged frames, or all remaining staging for one walkthrough. Never touches kept frames. |
 | `save_move_context` | `moving.work.write` | Replay-safe move route/timing/note correction plus room/location upserts. |
 | `save_inventory` | `moving.work.write` | Replay-safe inventory creation and optimistic corrections with estimates, review flags, and source provenance. |
 | `save_planning_record` | `moving.work.write` | Create or optimistically correct a decision, estimate, plan result, or source check. |

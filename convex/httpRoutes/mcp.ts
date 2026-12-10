@@ -52,10 +52,14 @@ export const STATELESS_MOVING_TOOL_NAMES = [
   "get_move_records",
   "check_cpsc_recalls",
   "get_evidence_media",
+  "walkthrough_get_triage",
+  "walkthrough_get_frames",
   "begin_media_upload",
   "begin_media_upload_batch",
   "finish_media_upload",
   "upload_media_inline",
+  "walkthrough_promote_keepers",
+  "walkthrough_dismiss_staging",
   "save_move_context",
   "save_inventory",
   "save_planning_record",
@@ -897,6 +901,34 @@ export function createMovingServer(
     },
   );
 
+  // Talk While You Walk: staged frames from a person's walkthrough. Media comes
+  // back as short-lived first-party relay URLs, never storage addresses.
+  const walkthroughId = z.string().min(1).max(256).regex(/^\S+$/);
+  const frameNumber = z.number().int().min(1).max(60);
+  const frameNumbers = z.array(frameNumber).min(1).max(60);
+  const pageLimit = z.number().int().min(1).max(60).optional();
+  const pageCursor = z.string().min(1).max(1024).regex(/^\S+$/).optional();
+  const pick = (input: Record<string, unknown>, keys: readonly string[]) =>
+    Object.fromEntries(keys.filter((key) => input[key] !== undefined).map((key) => [key, input[key]]));
+  registerGranted("walkthrough_get_triage", {
+    title: "Get walkthrough triage",
+    description: "Read one of the person's Talk While You Walk captures: transcript, room chapters, numbered contact sheets, an audio link and a page of compact frame summaries (★ isManualSnap marks frames the person snapped on purpose). Find walkthroughIds in get_move_brief with a moveId. Continue with nextCursor and the same walkthroughId. Links expire after 15 minutes; call again for fresh ones.",
+    inputSchema: z.object({ walkthroughId, cursor: pageCursor, limit: pageLimit }).strict(),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  }, async (input) => {
+    try { return toolResult(await actionCtx.runQuery(internal.mcpWalkthroughs.triage, { principal: convexPrincipal(principal), args: pick(input, ["walkthroughId", "cursor", "limit"]) })); }
+    catch (error) { return toolError(error); }
+  });
+  registerGranted("walkthrough_get_frames", {
+    title: "Get walkthrough frames",
+    description: "Get full-resolution still and 4K label-detail crop links for chosen frame numbers of a walkthrough. unavailableFrameNumbers lists frames already kept, dropped or expired. Continue with nextCursor and the same walkthroughId and frameNumbers.",
+    inputSchema: z.object({ walkthroughId, frameNumbers, cursor: pageCursor, limit: pageLimit }).strict(),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  }, async (input) => {
+    try { return toolResult(await actionCtx.runQuery(internal.mcpWalkthroughs.frames, { principal: convexPrincipal(principal), args: pick(input, ["walkthroughId", "frameNumbers", "cursor", "limit"]) })); }
+    catch (error) { return toolError(error); }
+  });
+
   const uploadFile = z.object({ width: z.number().positive().optional(), height: z.number().positive().optional(), operationId, sizeBytes: z.number().int().positive(), mimeType: z.string(), sha256: z.string(), audioKind: z.enum(["audio", "voicenote"]).optional() }).strict();
   for (const name of ["begin_media_upload", "begin_media_upload_batch"] as const) {
     registerGranted(name, {
@@ -926,6 +958,29 @@ export function createMovingServer(
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   }, async input => {
     try { return toolResult(await actionCtx.runAction(internal.aiUploads.inline, { ...input, moveId: input.moveId as any, principal: convexPrincipal(principal) })); }
+    catch (error) { return toolError(error); }
+  });
+
+  registerGranted("walkthrough_promote_keepers", {
+    title: "Keep walkthrough frames",
+    description: "Keep chosen frames (and their detail crops) as ordinary move photos on this move or one of its rooms, boxes or items: recordId is a moveId, spaceId, boxId or itemId from get_move_records. Supply each frame number once. dismissRemaining drops every other staged frame. Retrying the same request is safe.",
+    inputSchema: z.object({
+      walkthroughId,
+      keepers: z.array(z.object({ frameNumber, recordId: z.string().min(1).max(256).regex(/^\S+$/) }).strict()).min(1).max(60),
+      dismissRemaining: z.boolean().optional(),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  }, async (input) => {
+    try { return toolResult(await actionCtx.runAction(internal.mcpWalkthroughs.promote, { principal: convexPrincipal(principal), args: pick(input, ["walkthroughId", "keepers", "dismissRemaining"]) })); }
+    catch (error) { return toolError(error); }
+  });
+  registerGranted("walkthrough_dismiss_staging", {
+    title: "Drop walkthrough frames",
+    description: "Drop chosen staged frames by number. Omit frameNumbers to drop every remaining staged frame, contact sheet, audio track and clip of this walkthrough. Kept frames are never touched.",
+    inputSchema: z.object({ walkthroughId, frameNumbers: frameNumbers.optional() }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+  }, async (input) => {
+    try { return toolResult(await actionCtx.runMutation(internal.mcpWalkthroughs.dismiss, { principal: convexPrincipal(principal), args: pick(input, ["walkthroughId", "frameNumbers"]) })); }
     catch (error) { return toolError(error); }
   });
 

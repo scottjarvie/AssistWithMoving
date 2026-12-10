@@ -41,4 +41,8 @@ crons.weekly("read-only storage reconciliation", { dayOfWeek: "sunday", hourUTC:
 
 crons.daily("refresh admin dashboard totals", { hourUTC: 0, minuteUTC: 10 }, internal.adminDaily.snapshot, {});
 
+// Talk While You Walk: release frames still staged after seven days. Kept
+// frames are ordinary move photos and are never reached by this sweep.
+crons.daily("expire unpicked walkthrough staging", { hourUTC: 3, minuteUTC: 20 }, internal.walkthroughs.sweepExpiredStaging, {});
+
 export default crons;

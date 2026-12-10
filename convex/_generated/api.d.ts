@@ -174,6 +174,11 @@ import type * as lib_usageLimits_proPassAdmin from "../lib/usageLimits/proPassAd
 import type * as lib_usageLimits_proPassConvex from "../lib/usageLimits/proPassConvex.js";
 import type * as lib_usageLimits_proPasses from "../lib/usageLimits/proPasses.js";
 import type * as lib_usageLimits_refusal from "../lib/usageLimits/refusal.js";
+import type * as lib_walkthroughPolicy from "../lib/walkthroughPolicy.js";
+import type * as lib_walkthroughStageToken from "../lib/walkthroughStageToken.js";
+import type * as lib_walkthroughStaging from "../lib/walkthroughStaging.js";
+import type * as lib_walkthroughV2_walkthroughV2Core from "../lib/walkthroughV2/walkthroughV2Core.js";
+import type * as lib_walkthroughV2_walkthroughV2Lifecycle from "../lib/walkthroughV2/walkthroughV2Lifecycle.js";
 import type * as mcp from "../mcp.js";
 import type * as mcpArchive from "../mcpArchive.js";
 import type * as mcpClientMetadata from "../mcpClientMetadata.js";
@@ -186,6 +191,7 @@ import type * as mcpToolsImages from "../mcpToolsImages.js";
 import type * as mcpToolsQueue from "../mcpToolsQueue.js";
 import type * as mcpToolsSetup from "../mcpToolsSetup.js";
 import type * as mcpToolsWrite from "../mcpToolsWrite.js";
+import type * as mcpWalkthroughs from "../mcpWalkthroughs.js";
 import type * as movableUnits from "../movableUnits.js";
 import type * as moveParticipants from "../moveParticipants.js";
 import type * as movePeople from "../movePeople.js";
@@ -235,6 +241,9 @@ import type * as usageLimitsStorage from "../usageLimitsStorage.js";
 import type * as usageRecount from "../usageRecount.js";
 import type * as userReconcile from "../userReconcile.js";
 import type * as users from "../users.js";
+import type * as walkthroughRelay from "../walkthroughRelay.js";
+import type * as walkthroughSchema from "../walkthroughSchema.js";
+import type * as walkthroughs from "../walkthroughs.js";
 
 import type {
   ApiFromModules,
@@ -409,6 +418,11 @@ declare const fullApi: ApiFromModules<{
   "lib/usageLimits/proPassConvex": typeof lib_usageLimits_proPassConvex;
   "lib/usageLimits/proPasses": typeof lib_usageLimits_proPasses;
   "lib/usageLimits/refusal": typeof lib_usageLimits_refusal;
+  "lib/walkthroughPolicy": typeof lib_walkthroughPolicy;
+  "lib/walkthroughStageToken": typeof lib_walkthroughStageToken;
+  "lib/walkthroughStaging": typeof lib_walkthroughStaging;
+  "lib/walkthroughV2/walkthroughV2Core": typeof lib_walkthroughV2_walkthroughV2Core;
+  "lib/walkthroughV2/walkthroughV2Lifecycle": typeof lib_walkthroughV2_walkthroughV2Lifecycle;
   mcp: typeof mcp;
   mcpArchive: typeof mcpArchive;
   mcpClientMetadata: typeof mcpClientMetadata;
@@ -421,6 +435,7 @@ declare const fullApi: ApiFromModules<{
   mcpToolsQueue: typeof mcpToolsQueue;
   mcpToolsSetup: typeof mcpToolsSetup;
   mcpToolsWrite: typeof mcpToolsWrite;
+  mcpWalkthroughs: typeof mcpWalkthroughs;
   movableUnits: typeof movableUnits;
   moveParticipants: typeof moveParticipants;
   movePeople: typeof movePeople;
@@ -470,6 +485,9 @@ declare const fullApi: ApiFromModules<{
   usageRecount: typeof usageRecount;
   userReconcile: typeof userReconcile;
   users: typeof users;
+  walkthroughRelay: typeof walkthroughRelay;
+  walkthroughSchema: typeof walkthroughSchema;
+  walkthroughs: typeof walkthroughs;
 }>;
 
 /**

@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import {
@@ -246,6 +247,8 @@ export const completeAccountDeletion = mutation({
     // Before the user row is anonymized: mark the account deleted (it never gets Pro again) and
     // queue the erasure of its friend Pro passes, which runs afterwards in small steps.
     await startProPassErasure(ctx, user, { source: "moving" });
+    // Talk While You Walk staging is private to its walker: release it all now.
+    await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForUser, { userId: user._id });
     await forgetClerkSubject(ctx, user._id, user.clerkUserId);
 
     const completedSummary = {

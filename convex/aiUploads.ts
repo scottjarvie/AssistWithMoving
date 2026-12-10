@@ -184,16 +184,31 @@ export const inline = internalAction({
     await ctx.runQuery(internal.aiUploads.fileAdmission, { principal: args.principal, moveId: args.moveId, input: args.input });
     const bytes = decodeInline(args.base64, args.input.sizeBytes);
     if (await sha256Hex(bytes) !== args.input.sha256) return invalid("Inline bytes do not match the declared SHA-256.");
-    const result = await ctx.runAction(internal.aiUploads.begin, { principal: args.principal, moveId: args.moveId, single: true, files: [args.input] });
-    const receipt = result.receipts.at(emptyByteCount)!;
-    if (!receipt.ok) throw new ConvexError(receipt.error as string);
-    const session = await ctx.runQuery(internal.aiUploads.resolve, { principal: args.principal, uploadSessionId: receipt.uploadSessionId! });
-    if (!session.aiUpload!.transferred) {
-      const claimed = await ctx.runMutation(internal.aiUploads.claimPut, { uploadSessionId: session._id, token: session.aiUpload!.token, principal: args.principal });
-      const attempt = { uncertain: claimed.aiUpload!.putUncertain === true };
-      try { await transfer(ctx, claimed, bytes, claimed.aiUpload!.token, attempt); }
-      catch (error) { await ctx.runMutation(internal.aiUploads.failPut, { uploadSessionId: claimed._id, token: claimed.aiUpload!.token, uncertain: attempt.uncertain }).catch(() => { /* Ordinary cleanup owns an interrupted attempt. */ }); throw error; }
-    }
-    return ctx.runAction(internal.aiUploads.finish, { principal: args.principal, uploadSessionId: session._id });
+    return ingestAiUploadBytes(ctx, args.principal, args.moveId, args.input, bytes);
   },
 });
+
+/**
+ * Store bytes the server already holds as an ordinary AI upload: the same
+ * grant re-check, allowance, signature, SHA-256, object key and finalize as a
+ * PUT. Used by `upload_media_inline` and by keeping walkthrough frames.
+ */
+export async function ingestAiUploadBytes(
+  ctx: ActionCtx,
+  principal: { issuer: string; subject: string; clientId: string; clientName?: string },
+  moveId: Id<"moves">,
+  input: { width?: number; height?: number; operationId: string; sizeBytes: number; mimeType: string; sha256: string },
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<{ photoId: Id<"itemPhotos"> } & Record<string, unknown>> {
+  const result = await ctx.runAction(internal.aiUploads.begin, { principal, moveId, single: true, files: [input] });
+  const receipt = result.receipts.at(emptyByteCount)!;
+  if (!receipt.ok) throw new ConvexError(receipt.error as string);
+  const session = await ctx.runQuery(internal.aiUploads.resolve, { principal, uploadSessionId: receipt.uploadSessionId! });
+  if (!session.aiUpload!.transferred) {
+    const claimed = await ctx.runMutation(internal.aiUploads.claimPut, { uploadSessionId: session._id, token: session.aiUpload!.token, principal });
+    const attempt = { uncertain: claimed.aiUpload!.putUncertain === true };
+    try { await transfer(ctx, claimed, bytes, claimed.aiUpload!.token, attempt); }
+    catch (error) { await ctx.runMutation(internal.aiUploads.failPut, { uploadSessionId: claimed._id, token: claimed.aiUpload!.token, uncertain: attempt.uncertain }).catch(() => { /* Ordinary cleanup owns an interrupted attempt. */ }); throw error; }
+  }
+  return await ctx.runAction(internal.aiUploads.finish, { principal, uploadSessionId: session._id }) as { photoId: Id<"itemPhotos"> };
+}

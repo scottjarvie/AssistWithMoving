@@ -1,4 +1,5 @@
 import { usageLimitTables } from "./usageLimitsSchema";
+import { walkthroughTables } from "./walkthroughSchema";
 import { cpscRecallPayload } from "./lib/cpscRecallPayload";
 import { proPassSupportTables } from "./lib/proPassSchema";
 import { proPassesTable, proPassReceiptsTable } from "./lib/usageLimits/proPassConvex";
@@ -883,6 +884,7 @@ export default defineSchema({
     .index("by_metric_day", ["metric", "day"]),
 
   ...usageLimitTables,
+  ...walkthroughTables,
   usageCounters: usageLimitTables.usageCounters.index("by_ready_bytes", ["ready", "storedBytes"]),
   // Global public notices. Deliberately independent of account privacy exports.
   cpscRecallCache: defineTable({

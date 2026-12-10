@@ -415,6 +415,7 @@
     "/app/moves/[moveId]/queue",
     "/app/moves/[moveId]/sell",
     "/app/moves/[moveId]/spaces",
+    "/app/moves/[moveId]/walkthrough",
     "/app/pcs-packet",
     "/app/queue",
     "/app/queue/suggestions",
@@ -832,6 +833,18 @@
     },
     {
       "name": "moving_upsert_transport"
+    },
+    {
+      "name": "moving_walkthrough_dismiss_staging"
+    },
+    {
+      "name": "moving_walkthrough_get_frames"
+    },
+    {
+      "name": "moving_walkthrough_get_triage"
+    },
+    {
+      "name": "moving_walkthrough_promote_keepers"
     },
     {
       "name": "moving_withdraw_queue_suggestion"
