@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
+import ts from "typescript";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
 import { parseRestPath, requiredScopesForRestRoute } from "../../convex/lib/rest/core";
@@ -13,15 +15,39 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it("pins the internal mutation addresses and argument schemas at the REST door", () => {
+it("pins the internal mutation addresses, visibility and validators at the REST door", () => {
   const exports = Object.entries(registrations).flatMap(([name, value]) => {
-    if (!("isInternal" in value) || !("isMutation" in value)) return [];
-    if (!("exportArgs" in value) || typeof value.exportArgs !== "function") {
-      throw new Error(`Missing serialized argument schema for restApi:${name}`);
+    if (!("isMutation" in value || "isQuery" in value || "isAction" in value || "isHttp" in value)) return [];
+    const address = `restApi:${name}`;
+    expect(value, address).toHaveProperty("isInternal", true);
+    expect(value, address).toHaveProperty("isMutation", true);
+    expect(value, address).not.toHaveProperty("isPublic", true);
+    if (!("exportArgs" in value) || typeof value.exportArgs !== "function" ||
+        !("exportReturns" in value) || typeof value.exportReturns !== "function") {
+      throw new Error(`Missing serialized validators for ${address}`);
     }
-    return [{ name: `restApi:${name}`, args: JSON.parse(value.exportArgs()) }];
+    return [{
+      name: address,
+      args: JSON.parse(value.exportArgs()),
+      returns: JSON.parse(value.exportReturns()),
+    }];
   });
   expect(exports.sort((a, b) => a.name.localeCompare(b.name))).toMatchSnapshot();
+});
+
+it("pins every REST dispatch branch and its order", () => {
+  // The HTTP cases below exercise behavior. This snapshot also covers branches
+  // whose method or path guards are not reached by those representative cases.
+  // Captured from origin/main at 6075fd2ea2b3ddca6b71e5ab1e1f49dfb61af2a2.
+  const path = "convex/restApi.ts";
+  const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest);
+  const dispatch = source.statements.filter(ts.isFunctionDeclaration)
+    .find((statement) => statement.name?.text === "routeRequest");
+  if (!dispatch?.body) {
+    throw new Error("Expected the REST routeRequest dispatcher");
+  }
+  const printer = ts.createPrinter({ removeComments: true, newLine: ts.NewLineKind.LineFeed });
+  expect(printer.printNode(ts.EmitHint.Unspecified, dispatch.body, source)).toMatchSnapshot();
 });
 
 it("pins the route families, scopes, responses and refusal shapes with a fixture key", async () => {
