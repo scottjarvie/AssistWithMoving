@@ -74,6 +74,8 @@ test.describe("mobile movable-unit workflow", () => {
       page.getByRole("heading", { name: "Load Plan", exact: true }),
     ).toBeVisible({ timeout: 30_000 });
 
+    // The rough-unit intake is a lazily loaded chunk behind a launcher.
+    await page.getByRole("button", { name: "Paste a rough list" }).click();
     const roughList = page.getByLabel("Rough movable unit list");
     const parseList = page.getByRole("button", { name: "Parse list" });
     await roughList.click();
