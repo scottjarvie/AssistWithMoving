@@ -850,15 +850,15 @@ describe("R4b: stale revoke, fresh Clerk reads, sequential verification, notes, 
     const { t, addUser } = await setup();
     const friend = await addUser({ clerk: "user_friend", email: "friend@example.com", verified: false });
     const bootstrap = () => t.withIdentity(nativeWebsiteIdentity("user_friend", undefined, "sess_friend")).query(api.moves.workspaceBootstrap, {});
-    expect((await bootstrap())?.user.verifiedEmailsCheckedAt).toBeNull();
+    expect((await bootstrap())?.user?.verifiedEmailsCheckedAt).toBeNull();
     const apply = (verifiedEmails: string[], sourceUpdatedAt: number) =>
       t.mutation(internal.clerkIdentity.applyVerifiedEmailAndClaim, { clerkUserId: "user_friend", email: "friend@example.com", verifiedEmails, sourceUpdatedAt });
     await apply(["friend@example.com"], NOW + 500);
-    expect((await bootstrap())?.user.verifiedEmailsCheckedAt).toBe(NOW);
+    expect((await bootstrap())?.user?.verifiedEmailsCheckedAt).toBe(NOW);
     // A later read that changes nothing (same or older Clerk updated_at) still counts as a read.
     vi.setSystemTime(NOW + 20 * 60 * 1000);
     await apply(["friend@example.com"], NOW + 100);
-    expect((await bootstrap())?.user.verifiedEmailsCheckedAt).toBe(NOW + 20 * 60 * 1000);
+    expect((await bootstrap())?.user?.verifiedEmailsCheckedAt).toBe(NOW + 20 * 60 * 1000);
     // And a newer read removes an address Clerk no longer lists.
     await apply([], NOW + 900);
     const rows = await t.run((ctx) => ctx.db.query("accountVerifiedEmails").withIndex("by_user", (q) => q.eq("userId", friend)).collect());
