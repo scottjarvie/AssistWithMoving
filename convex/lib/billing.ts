@@ -2,9 +2,11 @@ import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { appRoleForEmail } from "./admin";
 import { countEffectivelyActiveApiKeys } from "./apiKeys";
 import { createReadBudget, estimateDocumentBytes, takeBounded, truncatedKeys } from "./boundedRead";
 import { applyFlagOverrides, featureEnvironment } from "./featureFlags";
+import { activeProPassForAccount } from "./proPassAccess";
 
 export const billingTiers = ["free", "launch", "plus", "pro", "unlimited"] as const;
 export type BillingTier = (typeof billingTiers)[number];
@@ -191,6 +193,29 @@ export function effectiveBillingTier(
   return profile?.tier ?? defaultBillingTier;
 }
 
+export async function resolveHouseholdBillingTier(
+  ctx: QueryCtx | MutationCtx,
+  householdId: Id<"households">,
+  profile?: Doc<"householdBillingProfiles"> | null,
+  now = Date.now(),
+): Promise<BillingTier> {
+  const [household, billingProfile] = await Promise.all([
+    ctx.db.get(householdId),
+    profile === undefined ? billingProfileForHousehold(ctx, householdId) : profile,
+  ]);
+  const tier = effectiveBillingTier(billingProfile);
+  if (tier === "unlimited") return tier;
+
+  const owner = household ? await ctx.db.get(household.ownerUserId) : null;
+  if (owner?.status === "active" && appRoleForEmail(owner.email, owner.appRole) === "admin") {
+    return "unlimited";
+  }
+  if (tier !== "pro" && await activeProPassForAccount(ctx, owner, now)) {
+    return "pro";
+  }
+  return tier;
+}
+
 export async function assertHouseholdEntitlement(
   ctx: MutationCtx,
   args: {
@@ -203,8 +228,7 @@ export async function assertHouseholdEntitlement(
     return;
   }
 
-  const profile = await billingProfileForHousehold(ctx, args.householdId);
-  const tier = effectiveBillingTier(profile);
+  const tier = await resolveHouseholdBillingTier(ctx, args.householdId);
   const result = await checkHouseholdEntitlementUsage(ctx, {
     householdId: args.householdId,
     dimension: args.dimension,

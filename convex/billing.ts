@@ -11,9 +11,9 @@ import {
   billingProviderDecision,
   billingTierDefinition,
   billingTiers,
-  effectiveBillingTier,
   evaluateEntitlement,
   normalizeBillingTier,
+  resolveHouseholdBillingTier,
   usageDimensions,
   usageSnapshotWithCoverageForHousehold,
   type EntitlementLimits,
@@ -33,8 +33,10 @@ export const statusForHousehold = query({
       usageSnapshotWithCoverageForHousehold(ctx, args.householdId),
       billingGatesEnabled(ctx),
     ]);
-    const tier = effectiveBillingTier(profile);
-    const storage = await summaryRawFor(ctx, args.householdId);
+    const [tier, storage] = await Promise.all([
+      resolveHouseholdBillingTier(ctx, args.householdId, profile),
+      summaryRawFor(ctx, args.householdId),
+    ]);
     const baseDefinition = billingTierDefinition(tier);
     const definition = { ...baseDefinition, limits: { ...baseDefinition.limits, photoStorageBytes: storage.capBytes } };
 
@@ -88,15 +90,16 @@ export function readinessDimensions(args: {
   return usageDimensions.map((dimension) => {
     const authoritative = dimension === "photoStorageBytes" && storage.ready;
     const truncated = truncatedDimensions.includes(dimension) && !authoritative;
+    const limit = limits[dimension];
     return {
       dimension,
       used: usage[dimension],
       counting: dimension === "photoStorageBytes" && !storage.ready,
       truncated,
-      limit: limits[dimension],
+      limit,
       evaluation: readinessEvaluation(
         evaluateEntitlement(usage, limits, dimension, 0),
-        truncated,
+        truncated && Number.isFinite(limit),
       ),
     };
   });

@@ -399,6 +399,20 @@ describe("bounded reads", () => {
     expect(counting.evaluation.status).toBe("indeterminate");
   });
 
+  it("billing readiness allows unlimited usage even when the count is partial", () => {
+    const usage = { activeMoves: 0, photoCount: 4000, photoStorageBytes: 0, aiJobsMonthly: 0, aiEstimatedCentsMonthly: 0, exportJobsMonthly: 0, apiCallsMonthly: 0, activeApiKeys: 0, activeShareLinks: 0 };
+    const rows = readinessDimensions({
+      usage,
+      truncatedDimensions: ["photoCount"],
+      storage: { ready: false, usedBytes: 0 },
+      limits: billingTierDefinition("unlimited").limits,
+    });
+    expect(rows.find((row) => row.dimension === "photoCount")).toMatchObject({
+      truncated: true,
+      evaluation: { allowed: true, status: "allowed" },
+    });
+  });
+
   // ---- R4 blockers -------------------------------------------------------
 
   it("counts ArrayBuffer and typed-array bytes in the read budget", () => {
