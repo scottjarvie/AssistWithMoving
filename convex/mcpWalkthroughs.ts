@@ -188,7 +188,8 @@ export const commitPromotion = internalMutation({
     const { walkthrough, move, userId } = await requireMcpWalkthrough(ctx, principal, request.walkthroughId, WRITE);
     const now = Date.now();
     const result = await commitKeeperPromotion(ctx, { walkthrough, move, actorUserId: userId, keptBy: "ai", request, photos, now });
-    if (result.dismissed.length) await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
+    // Kept frames release their staging copies too; drain them now, not in seven days.
+    if (result.promoted.length || result.dismissed.length) await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
     await recordAuditEvent(ctx, {
       householdId: walkthrough.householdId, moveId: walkthrough.moveId, actorType: "agent", actorUserId: userId,
       category: "photo", action: "walkthrough.kept", objectTable: "walkthroughs", objectId: walkthrough._id,

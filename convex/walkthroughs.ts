@@ -80,15 +80,38 @@ async function requireUploading(ctx: MutationCtx, walkthroughId: Id<"walkthrough
 async function requireFreshBlob(ctx: MutationCtx, storageId: Id<"_storage">, types: readonly string[], maxBytes: number) {
   const blob = await ctx.db.system.get(storageId);
   if (!blob) refuse("That upload did not arrive. Try again.");
+  if (await isAttached(ctx, storageId)) refuse("That upload is already attached.");
   const type = blob.contentType?.split(";")[0].trim().toLowerCase() ?? "";
   if (!types.includes(type)) refuse("That upload has the wrong file type.");
   if (blob.size <= 0 || blob.size > maxBytes) refuse("That upload is too large.");
+  return { size: blob.size, type };
+}
+
+async function isAttached(ctx: Ctx, storageId: Id<"_storage">) {
   const [asset, crop] = await Promise.all([
     ctx.db.query("walkthroughAssets").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
-    ctx.db.query("walkthroughAssets").filter((q) => q.eq(q.field("cropStorageId"), storageId)).first(),
+    ctx.db.query("walkthroughAssets").withIndex("by_crop_storage", (q) => q.eq("cropStorageId", storageId)).first(),
   ]);
-  if (asset || crop) refuse("That upload is already attached.");
-  return { size: blob.size, type };
+  return Boolean(asset || crop);
+}
+
+/**
+ * What the server may safely say about an upload before it is staged. A blob is
+ * disposable only when nothing references it, it was uploaded through a typed
+ * upload URL (internal relay chunks carry no content type) and it arrived after
+ * this walkthrough began. Anything else is never deleted on a refusal.
+ */
+async function inspectUpload(ctx: Ctx, walkthrough: Doc<"walkthroughs">, storageId: Id<"_storage">) {
+  const blob = await ctx.db.system.get(storageId);
+  if (!blob) return null;
+  const type = blob.contentType?.split(";")[0].trim().toLowerCase() ?? "";
+  const attached = await isAttached(ctx, storageId);
+  return {
+    size: blob.size,
+    type,
+    attached,
+    disposable: !attached && type !== "" && blob._creationTime >= walkthrough._creationTime,
+  };
 }
 
 async function existingAsset(ctx: Ctx, walkthroughId: Id<"walkthroughs">, kind: Doc<"walkthroughAssets">["kind"], number: number) {
@@ -295,7 +318,7 @@ export const stageSheet = mutation({
 });
 
 export const audioContext = internalQuery({
-  args: { walkthroughId: v.id("walkthroughs") },
+  args: { walkthroughId: v.id("walkthroughs"), storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     await requirePersonConnectionManagement(ctx);
     const { walkthrough } = await requireWalkthrough(ctx, args.walkthroughId, "inventory:edit");
@@ -305,9 +328,25 @@ export const audioContext = internalQuery({
       durationSec: walkthrough.durationSec,
       measuredDurationSec: walkthrough.measuredDurationSec,
       retainVideoClip: walkthrough.retainVideoClip,
+      upload: await inspectUpload(ctx, walkthrough, args.storageId),
     };
   },
 });
+
+/** Deletes a refused upload only after re-proving, in this transaction, that it is disposable. */
+export const discardUpload = internalMutation({
+  args: { walkthroughId: v.id("walkthroughs"), storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const walkthrough = await ctx.db.get(args.walkthroughId);
+    if (!walkthrough || walkthrough.state !== "uploading") return false;
+    const upload = await inspectUpload(ctx, walkthrough, args.storageId);
+    if (!upload?.disposable) return false;
+    await ctx.storage.delete(args.storageId);
+    return true;
+  },
+});
+
+const WAV_TYPES = ["audio/wav", "audio/x-wav", "audio/wave"];
 
 export const recordAudio = internalMutation({
   args: { walkthroughId: v.id("walkthroughs"), storageId: v.id("_storage"), durationSec: v.number() },
@@ -318,7 +357,7 @@ export const recordAudio = internalMutation({
       if (previous.storageId === args.storageId) return previous._id;
       refuse("The audio track is already saved.");
     }
-    const blob = await requireFreshBlob(ctx, args.storageId, ["audio/wav", "audio/x-wav", "audio/wave"], maxWavBytes(walkthrough.maxSecondsAtCapture));
+    const blob = await requireFreshBlob(ctx, args.storageId, WAV_TYPES, maxWavBytes(walkthrough.maxSecondsAtCapture));
     const now = Date.now();
     return ctx.db.insert("walkthroughAssets", {
       ...assetBase(walkthrough, now),
@@ -331,21 +370,36 @@ export const recordAudio = internalMutation({
 export const stageAudio = action({
   args: { walkthroughId: v.id("walkthroughs"), storageId: v.id("_storage") },
   handler: async (ctx, args): Promise<Id<"walkthroughAssets">> => {
-    const context = await ctx.runQuery(internal.walkthroughs.audioContext, { walkthroughId: args.walkthroughId });
+    const context = await ctx.runQuery(internal.walkthroughs.audioContext, args);
+    const upload = context.upload;
+    if (!upload) refuse("That upload did not arrive. Try again.");
+    // An attached blob belongs to something already staged: never delete it.
+    // recordAudio returns this walkthrough's own audio on a retry and refuses
+    // anything else; the duration is not read on either path.
+    if (upload.attached) return ctx.runMutation(internal.walkthroughs.recordAudio, { ...args, durationSec: 0 });
+    const discard = async (message: string): Promise<never> => {
+      await ctx.runMutation(internal.walkthroughs.discardUpload, args);
+      return refuse(message);
+    };
+    if (!WAV_TYPES.includes(upload.type)) return discard("The audio track is not a PCM WAV file.");
+    if (upload.size <= 0 || upload.size > maxWavBytes(context.maxSecondsAtCapture)) return discard("The audio runs longer than this walkthrough allows.");
     const blob = await ctx.storage.get(args.storageId);
     if (!blob) refuse("That upload did not arrive. Try again.");
     const header = parseWavHeader(new Uint8Array(await blob.slice(0, 4_096).arrayBuffer()));
+    if (!header || header.dataOffset + header.dataBytes > blob.size) return discard("The audio track is not a PCM WAV file.");
     const ceiling = wavDurationCeiling({
       maxSecondsAtCapture: context.maxSecondsAtCapture,
       declaredDurationSec: context.durationSec,
       measuredDurationSec: context.measuredDurationSec,
       retainVideoClip: context.retainVideoClip,
     });
-    if (!header || header.dataBytes > blob.size || header.durationSec > ceiling) {
-      await ctx.storage.delete(args.storageId);
-      refuse(header ? "The audio runs longer than this walkthrough allows." : "The audio track is not a PCM WAV file.");
+    if (header.durationSec > ceiling) return discard("The audio runs longer than this walkthrough allows.");
+    try {
+      return await ctx.runMutation(internal.walkthroughs.recordAudio, { ...args, durationSec: header.durationSec });
+    } catch (error) {
+      await ctx.runMutation(internal.walkthroughs.discardUpload, args);
+      throw error;
     }
-    return ctx.runMutation(internal.walkthroughs.recordAudio, { ...args, durationSec: header.durationSec });
   },
 });
 
@@ -527,6 +581,8 @@ export const commitPersonKeep = internalMutation({
       walkthrough, move, actorUserId: userId, keptBy: "person", now, photos: args.photos,
       request: { walkthroughId: walkthrough._id, keepers: args.keepers, dismissRemaining: args.dismissRemaining },
     });
+    // Kept frames release their staging copies too; drain them now, not in seven days.
+    if (result.promoted.length || result.dismissed.length) await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
     await recordAuditEvent(ctx, {
       householdId: walkthrough.householdId, moveId: walkthrough.moveId, actorType: "user", actorUserId: userId,
       category: "photo", action: "walkthrough.kept", objectTable: "walkthroughs", objectId: walkthrough._id,
@@ -676,7 +732,10 @@ export const sweepExpiredStaging = internalMutation({
     if (batch.length === WALKTHROUGH_MAX_SWEEP_BATCH || stale.length === 50 || abandoned.length === 50) {
       await ctx.scheduler.runAfter(0, internal.walkthroughs.sweepExpiredStaging, {});
     }
-    if (batch.length) await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
+    // Also picks up releases an earlier writer queued but never drained.
+    if (batch.length || await ctx.db.query("walkthroughBlobDeletions").withIndex("by_created").first()) {
+      await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
+    }
     return { released: batch.length, expiredWalkthroughs: stale.length + abandoned.length };
   },
 });
@@ -700,33 +759,48 @@ export const drainBlobReleases = internalMutation({
   },
 });
 
-/** Account erasure: release the person's staging and scrub their transcripts. */
+/**
+ * Account erasure: release the person's staging and scrub their transcripts.
+ * Kept and dropped rows stay behind as history, so both phases walk a cursor
+ * (one paginated read per run) instead of re-reading the same first page.
+ */
 export const eraseForUser = internalMutation({
-  args: { userId: v.id("users") },
+  args: {
+    userId: v.id("users"),
+    phase: v.optional(v.union(v.literal("assets"), v.literal("walkthroughs"))),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
   handler: async (ctx, args) => {
     const now = Date.now();
-    const assets = await ctx.db.query("walkthroughAssets").withIndex("by_creator", (q) => q.eq("createdByUserId", args.userId)).take(200);
-    let released = 0;
-    for (const asset of assets) {
-      if (asset.status === "staged") {
+    const phase = args.phase ?? "assets";
+    const cursor = args.cursor ?? null;
+    if (phase === "assets") {
+      const page = await ctx.db.query("walkthroughAssets").withIndex("by_creator", (q) => q.eq("createdByUserId", args.userId))
+        .paginate({ cursor, numItems: 200 });
+      let released = 0;
+      for (const asset of page.page) {
+        if (asset.status !== "staged") continue;
         await releaseAsset(ctx, asset, "erased", now);
         released += 1;
       }
+      if (released) await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
+      await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForUser, page.isDone
+        ? { userId: args.userId, phase: "walkthroughs", cursor: null }
+        : { userId: args.userId, phase: "assets", cursor: page.continueCursor });
+      return { phase, released, done: false };
     }
-    const walkthroughs = await ctx.db.query("walkthroughs").withIndex("by_creator", (q) => q.eq("createdByUserId", args.userId)).take(100);
+    const page = await ctx.db.query("walkthroughs").withIndex("by_creator", (q) => q.eq("createdByUserId", args.userId))
+      .paginate({ cursor, numItems: 100 });
     let scrubbed = 0;
-    for (const walkthrough of walkthroughs) {
+    for (const walkthrough of page.page) {
       if (walkthrough.state === "expired" && !walkthrough.transcript.length && !walkthrough.chapterLabels.length) continue;
       await ctx.db.patch(walkthrough._id, { state: "expired", transcript: [], chapterLabels: [], expiresAt: Math.min(walkthrough.expiresAt, now), updatedAt: now });
       scrubbed += 1;
     }
-    if (released || scrubbed) {
-      await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
-      if (assets.some((asset) => asset.status === "staged") && assets.length === 200 || scrubbed === 100) {
-        await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForUser, args);
-      }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForUser, { userId: args.userId, phase: "walkthroughs", cursor: page.continueCursor });
     }
-    return { released, scrubbed };
+    return { phase, scrubbed, done: page.isDone };
   },
 });
 

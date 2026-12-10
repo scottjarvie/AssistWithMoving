@@ -102,7 +102,8 @@ export const walkthroughTables = {
     .index("by_walkthrough_kind_number", ["walkthroughId", "kind", "number"])
     .index("by_status_expires", ["status", "expiresAt"])
     .index("by_creator", ["createdByUserId"])
-    .index("by_storage", ["storageId"]),
+    .index("by_storage", ["storageId"])
+    .index("by_crop_storage", ["cropStorageId"]),
 
   /** Retryable blob releases written in the same transaction as the state change. */
   walkthroughBlobDeletions: defineTable({

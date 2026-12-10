@@ -54,7 +54,8 @@ export function maxWavBytes(seconds: number) {
   return Math.ceil((seconds + WALKTHROUGH_DURATION_TOLERANCE_SEC + 1) * 16_000) * 2 + 4_096;
 }
 
-export type WavInfo = { sampleRate: number; channels: number; bitsPerSample: number; dataBytes: number; durationSec: number };
+/** `dataOffset` is where the samples start, so callers can prove the chunk fits the file. */
+export type WavInfo = { sampleRate: number; channels: number; bitsPerSample: number; dataOffset: number; dataBytes: number; durationSec: number };
 
 /** Read a RIFF/WAVE header. Returns null for anything that is not PCM WAV. */
 export function parseWavHeader(bytes: Uint8Array): WavInfo | null {
@@ -76,12 +77,13 @@ export function parseWavHeader(bytes: Uint8Array): WavInfo | null {
         bitsPerSample: view.getUint16(body + 14, true),
       };
     } else if (id === "data") {
-      if (!format || format.audioFormat !== 1 || !format.channels || !format.sampleRate || !format.bitsPerSample) return null;
+      if (!format || format.audioFormat !== 1 || !format.channels || !format.sampleRate || !format.bitsPerSample || format.bitsPerSample % 8) return null;
       const frameBytes = format.channels * (format.bitsPerSample / 8);
       return {
         sampleRate: format.sampleRate,
         channels: format.channels,
         bitsPerSample: format.bitsPerSample,
+        dataOffset: body,
         dataBytes: size,
         durationSec: size / frameBytes / format.sampleRate,
       };

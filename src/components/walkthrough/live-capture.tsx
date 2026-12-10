@@ -196,6 +196,8 @@ export function LiveCapture({ maxSeconds, keepVideoClip, transcribe, onProgress,
         void recorder.finished.then(() => undefined, () => undefined);
         setPhase("idle");
       } catch (cause) {
+        // The camera may already be on when the recorder fails to start.
+        release();
         const denied = cause instanceof DOMException && (cause.name === "NotAllowedError" || cause.name === "SecurityError");
         setError(denied
           ? "Camera or microphone access is off. Allow both for this site in your browser settings, then try again."
@@ -209,7 +211,7 @@ export function LiveCapture({ maxSeconds, keepVideoClip, transcribe, onProgress,
       transcriptRef.current?.cancel();
       streamRef.current?.getTracks().forEach((track) => track.stop());
     };
-  }, [maxSeconds, keepVideoClip, onProgress]);
+  }, [maxSeconds, keepVideoClip, onProgress, release]);
 
   useEffect(() => {
     if (phase !== "recording") return;

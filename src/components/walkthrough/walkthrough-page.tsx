@@ -66,6 +66,11 @@ export function WalkthroughWorkspacePage() {
   const [busy, setBusy] = useState(false);
   const [confirmCleanUp, setConfirmCleanUp] = useState(false);
   const importAbort = useRef<AbortController | null>(null);
+  // Leaving the page stops reading an imported video.
+  useEffect(() => {
+    const pending = importAbort;
+    return () => pending.current?.abort();
+  }, []);
 
   const uploadApi = useMemo<WalkthroughUploadApi>(() => ({
     beginStaging, generateUploadUrls, stageFrame, stageSheet, stageAudio, stageClip, finishStaging, abandon: abandonStaging,
