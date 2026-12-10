@@ -1419,7 +1419,7 @@ function StatChip({
         active
           ? "border-primary bg-primary text-primary-foreground"
           : tone === "destructive"
-            ? "border-destructive/60 bg-destructive/10 text-red-800 hover:bg-destructive/20 dark:text-red-300"
+            ? "border-destructive/60 bg-destructive/10 text-destructive hover:bg-destructive/20"
             : "border-edge bg-background text-foreground hover:bg-muted",
       )}
     >
