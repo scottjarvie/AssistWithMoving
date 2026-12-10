@@ -106,7 +106,8 @@ const internalMutations = anyApi as unknown as {
     upsertFromWebhook: FunctionReference<
       "mutation",
       "internal",
-      ReturnType<typeof normalizeClerkUser>
+      // Membership events carry no verification data, so they leave the verified-email ledger alone.
+      Omit<ReturnType<typeof normalizeClerkUser>, "verifiedEmails"> & { verifiedEmails?: string[] }
     >;
     disableFromWebhook: FunctionReference<
       "mutation",

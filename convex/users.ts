@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx } from "./_generated/server";
@@ -8,6 +8,7 @@ import { getCurrentUser } from "./lib/auth";
 import { claimPendingHouseholdInvitationsForUser } from "./lib/householdInvitations";
 import { normalizeCollaboratorEmail } from "./lib/householdMembers";
 import { claimPendingMoveParticipantsForUser } from "./lib/moveParticipantClaim";
+import { isClerkSubjectDeleted, isDeletedUser, isVerifiedEmailFor, recordVerifiedEmails } from "./lib/proPassAccess";
 
 export const current = query({
   args: {},
@@ -136,6 +137,14 @@ export const upsertCurrent = mutation({
       .query("users")
       .withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", identity.subject))
       .unique();
+    // A deleted account stays deleted (including one deleted before tombstones existed): a
+    // still-valid sign-in token can neither recreate it nor write its email, name or picture back.
+    if (
+      (existing && existing.status === "disabled" && (await isDeletedUser(ctx, existing)))
+      || (await isClerkSubjectDeleted(ctx, identity.subject))
+    ) {
+      throw new ConvexError({ code: "account_deleted", message: "This account was deleted." });
+    }
 
     // Only an email the identity provider has VERIFIED is trustworthy enough to
     // store (other users' invite-matching keys off it) or to claim invites with.
@@ -151,6 +160,15 @@ export const upsertCurrent = mutation({
       typeof identity.email === "string" && identity.emailVerified !== false
         ? identity.email
         : undefined;
+    // Friend Pro passes need positive proof: only an explicit email_verified claim counts here
+    // (the Clerk webhook records Clerk's verified addresses too).
+    const provenEmail =
+      typeof identity.email === "string" && identity.emailVerified === true
+        ? [identity.email]
+        : [];
+    // When the token was issued: a proof older than Clerk's newest snapshot cannot restore an
+    // address that snapshot removed.
+    const provenAt = typeof identity.iat === "number" ? identity.iat * 1000 : undefined;
     const name = args.name ?? identity.name;
     const imageUrl = args.imageUrl ?? identity.pictureUrl;
 
@@ -161,11 +179,14 @@ export const upsertCurrent = mutation({
       // next load once any trusted source has populated the address.
       const claimEmail = tokenEmail ?? existing.email ?? undefined;
       const email = tokenEmail ?? existing.email;
+      // Admin by configured email only once that address is a current, verified one.
+      await recordVerifiedEmails(ctx, existing._id, provenEmail, "session", { replace: false, provenAt });
+      const roleEmail = (await isVerifiedEmailFor(ctx, existing._id, provenEmail[0])) ? provenEmail[0] : undefined;
       await ctx.db.patch(existing._id, {
         email,
         name,
         imageUrl,
-        appRole: appRoleForEmail(email, existing.appRole),
+        appRole: appRoleForEmail(roleEmail, existing.appRole),
         updatedAt: now,
         lastSeenAt: now,
       });
@@ -193,13 +214,17 @@ export const upsertCurrent = mutation({
       email: tokenEmail,
       name,
       imageUrl,
-      appRole: appRoleForEmail(tokenEmail),
+      appRole: appRoleForEmail(undefined),
       status: "active",
       createdAt: now,
       updatedAt: now,
       lastSeenAt: now,
     });
 
+    await recordVerifiedEmails(ctx, userId, provenEmail, "session", { replace: false, provenAt });
+    if (await isVerifiedEmailFor(ctx, userId, provenEmail[0])) {
+      await ctx.db.patch(userId, { appRole: appRoleForEmail(provenEmail[0]) });
+    }
     await claimPendingHouseholdInvitationsForUser(ctx, {
       userId,
       email: tokenEmail,

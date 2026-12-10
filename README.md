@@ -93,6 +93,7 @@ the `api.<module>.<function>` calls into `convex/<module>.ts`, then into the
 | Spaces & Transport | `/app/spaces-transport`; `moveSpaces`, `transportResources`, `transportZones`, `transportTrips`, `tripSpaces` | `spaces-transport-page.tsx`; REST move routes `/spaces`, `/resources`, `/zones` |
 | Layout plan | `/app/moves/[moveId]/plan`; `floorPlans`, `planLevels`, `planEntities`, `planPlacements`, `planOps`, `planProposals` | `floorPlans.ts`, `planOps.ts`, `src/components/layout-studio/`, `src/lib/plan-*`; REST `/plans` |
 | Packets and sharing | `/app/moves/[moveId]/packets` and `/share/[token]`; `documentationProfiles`, `shareLinks`, `shareLinkComments`, `exportJobs` | `publicPackets.ts`, `documentation-packet-builder.tsx`, `public-share-viewer.tsx`; REST move routes `/documentation-profiles`, `/share-links`, `/exports` |
+| Friend and tester Pro passes (complimentary, no billing) | `/admin#pro-passes`; `proPasses` | `proPasses.ts` (admin-only, live website session), person rules in `lib/proPassAccess.ts` (Pro in `usageLimits.limitsFor`, erasure on account deletion), synced kit in `lib/usageLimits/pro-pass-*.ts` and `src/components/admin/proPasses/` (never edit; re-sync from assistwithlife) |
 
 Some Convex calls bypass generated address checks: `(internal as any)` in
 `httpRoutes/mcp.ts`; hand-typed `anyApi` blocks in `http.ts`, `shareLinks.ts` and

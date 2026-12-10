@@ -1,4 +1,5 @@
 import { usageLimitTables } from "./usageLimitsSchema";
+import { movingProPassesTable, proPassSupportTables } from "./lib/proPassSchema";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
@@ -871,6 +872,10 @@ const aiGrantFields = {
 
 export default defineSchema({
   ...usageLimitTables,
+  // Friend and tester Pro passes (shared kit pro-pass-admin v1.1.0) and Moving's support tables.
+  // Additive only: new tables and indexes, nothing renamed or removed.
+  proPasses: movingProPassesTable,
+  ...proPassSupportTables,
   users: defineTable({
     clerkUserId: v.string(),
     email: v.optional(v.string()),
@@ -917,7 +922,9 @@ export default defineSchema({
     .index("by_clerk_membership_id", ["clerkOrganizationMembershipId"])
     .index("by_clerk_org_user", ["clerkOrganizationId", "clerkUserId"])
     .index("by_org_status", ["clerkOrganizationId", "status"])
-    .index("by_user_status", ["userId", "status"]),
+    .index("by_user_status", ["userId", "status"])
+    // Additive: lets a Clerk user.deleted find and scrub this person's membership rows.
+    .index("by_clerk_user", ["clerkUserId"]),
 
   accountExportJobs: defineTable({
     userId: v.id("users"),

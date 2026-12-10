@@ -11,8 +11,9 @@
 // This action closes that gap WITHOUT trusting the client: it reads the caller's
 // own Clerk user id from the authenticated identity, fetches the server-attested
 // verified primary email straight from the Clerk Backend API, and runs the same
-// email-keyed claim the webhook would. The client calls it once after
-// users.upsertCurrent. It is a graceful no-op when CLERK_SECRET_KEY is unset
+// email-keyed claim the webhook would. The client calls it after
+// users.upsertCurrent when Moving has no email yet or Clerk's verified addresses
+// were last read more than 15 minutes ago, at most once per page load. It is a graceful no-op when CLERK_SECRET_KEY is unset
 // (dev without the secret keeps relying on the JWT email if present — nothing
 // breaks), so it's safe to ship and wire before the secret is provisioned.
 import { v } from "convex/values";
@@ -24,6 +25,7 @@ import { recordAuditEvent } from "./lib/audit";
 import { claimPendingHouseholdInvitationsForUser } from "./lib/householdInvitations";
 import { normalizeCollaboratorEmail } from "./lib/householdMembers";
 import { claimPendingMoveParticipantsForUser } from "./lib/moveParticipantClaim";
+import { ensureDeletionRecorded, isVerifiedEmailFor, recordVerifiedEmails } from "./lib/proPassAccess";
 
 type ClerkEmailAddress = {
   id: string;
@@ -34,6 +36,7 @@ type ClerkEmailAddress = {
 type ClerkUserResponse = {
   primary_email_address_id?: string | null;
   email_addresses?: ClerkEmailAddress[];
+  updated_at?: number | null;
 };
 
 export type SyncEmailAndClaimResult = {
@@ -64,6 +67,8 @@ export const syncEmailAndClaim = action({
     if (!secret) return { ok: false, emailApplied: false, claimed: 0 };
 
     let verifiedEmail: string | undefined;
+    let verifiedEmails: string[] = [];
+    let sourceUpdatedAt: number | undefined;
     try {
       const response = await fetch(
         `https://api.clerk.com/v1/users/${encodeURIComponent(identity.subject)}`,
@@ -79,18 +84,19 @@ export const syncEmailAndClaim = action({
       if (primary && primary.verification?.status === "verified") {
         verifiedEmail = primary.email_address;
       }
+      // Clerk's whole verified set, as of its own updated_at, for friend Pro pass matching.
+      verifiedEmails = addresses.filter((a) => a.verification?.status === "verified").map((a) => a.email_address);
+      sourceUpdatedAt = typeof clerkUser.updated_at === "number" ? clerkUser.updated_at : undefined;
     } catch {
       // Network / parse failure — fail soft, the JWT/webhook path still applies.
       return { ok: false, emailApplied: false, claimed: 0 };
     }
 
-    if (!verifiedEmail) return { ok: true, emailApplied: false, claimed: 0 };
-
     const claimed: number = await ctx.runMutation(
       internal.clerkIdentity.applyVerifiedEmailAndClaim,
-      { clerkUserId: identity.subject, email: verifiedEmail },
+      { clerkUserId: identity.subject, email: verifiedEmail, verifiedEmails, sourceUpdatedAt },
     );
-    return { ok: true, emailApplied: true, claimed };
+    return { ok: true, emailApplied: verifiedEmail !== undefined, claimed };
   },
 });
 
@@ -102,11 +108,14 @@ export const syncEmailAndClaim = action({
  * participations. Returns the number of things claimed.
  */
 export const applyVerifiedEmailAndClaim = internalMutation({
-  args: { clerkUserId: v.string(), email: v.string() },
+  args: {
+    clerkUserId: v.string(),
+    email: v.optional(v.string()),
+    /** Clerk's whole verified set from the same Backend API read, as of `sourceUpdatedAt`. */
+    verifiedEmails: v.optional(v.array(v.string())),
+    sourceUpdatedAt: v.optional(v.number()),
+  },
   handler: async (ctx, args): Promise<number> => {
-    const normalized = normalizeCollaboratorEmail(args.email);
-    if (!normalized) return 0;
-
     const user = await ctx.db
       .query("users")
       .withIndex("by_clerk_user_id", (q) =>
@@ -114,11 +123,34 @@ export const applyVerifiedEmailAndClaim = internalMutation({
       )
       .unique();
     if (!user) return 0;
+    // A deleted account (including one deleted before tombstones existed, which gets its tombstone
+    // now) or a turned-off one never gets an address written back.
+    if (user.status === "disabled") {
+      await ensureDeletionRecorded(ctx, user, args.clerkUserId);
+      return 0;
+    }
+    if (await ensureDeletionRecorded(ctx, user, args.clerkUserId)) return 0;
+    // An ordered snapshot like the webhook's: it fills the verified-address ledger for people who
+    // already had an email stored (whose tokens never prove it). A read older than a snapshot
+    // already applied changes nothing at all: not the ledger, the stored email or the role.
+    if (args.verifiedEmails) {
+      const applied = await recordVerifiedEmails(ctx, user._id, args.verifiedEmails, "clerk_api", { replace: true, sourceUpdatedAt: args.sourceUpdatedAt });
+      if (!applied) return 0;
+    }
+    const normalized = args.email ? normalizeCollaboratorEmail(args.email) : null;
+    if (!normalized) return 0;
 
+    // Admin by configured email once Clerk verifies it, even when that address was already the
+    // stored one (verification can arrive after the address was first stored).
+    const roleEmail = (await isVerifiedEmailFor(ctx, user._id, normalized)) ? normalized : undefined;
+    const appRole = appRoleForEmail(roleEmail, user.appRole);
+    if (appRole !== user.appRole && user.email === normalized) {
+      await ctx.db.patch(user._id, { appRole, updatedAt: Date.now() });
+    }
     if (user.email !== normalized) {
       await ctx.db.patch(user._id, {
         email: normalized,
-        appRole: appRoleForEmail(normalized, user.appRole),
+        appRole,
         updatedAt: Date.now(),
       });
       await recordAuditEvent(ctx, {

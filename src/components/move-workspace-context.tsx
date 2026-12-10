@@ -21,6 +21,9 @@ import type { Id } from "../../convex/_generated/dataModel";
 import type { EffectiveFeatureFlag } from "@/lib/feature-flags";
 import { moveWorkspacePath } from "@/lib/move-links";
 
+/** How old Clerk's last verified-address read may be before the app reads it again. */
+const VERIFIED_EMAILS_REFRESH_MS = 15 * 60 * 1000;
+
 type HouseholdEntries = FunctionReturnType<typeof api.households.listMine>;
 type MoveEntries = FunctionReturnType<typeof api.moves.listForHousehold>;
 
@@ -135,19 +138,24 @@ export function MoveWorkspaceProvider({
     });
   }, [upsertCurrentUser, user]);
 
-  // Durable invite-claim fallback (MOVE-352). Fires ONLY when Convex still has
+  // Durable invite-claim fallback (MOVE-352). Fires when Convex still has
   // no trusted email for this user — i.e. the Clerk JWT carried no `email` claim
-  // and the webhook hasn't populated it. It then pulls the server-attested email
-  // from the Clerk Backend API and claims any pending invites. Gated on the
-  // missing email so it costs at most ONE Clerk API call per user (ever, until
-  // their email is captured) — no per-load tax at scale; once any path populates
-  // users.email this short-circuits forever. Whole thing no-ops without
-  // CLERK_SECRET_KEY, so the preferred zero-cost path is to put `email` in the
-  // Clerk "convex" JWT template instead and never reach here.
+  // and the webhook hasn't populated it — or when the account's Clerk-verified
+  // addresses were never read or were last read more than
+  // VERIFIED_EMAILS_REFRESH_MS ago (friend Pro passes match only those, and in
+  // this deployment there is no Clerk webhook to push a change). It then pulls
+  // the server-attested addresses from the Clerk Backend API and claims any
+  // pending invites. At most one Clerk API call per page load, and only when
+  // the last read is old, so a removed address stops matching and a newly
+  // verified one claims its pass within that window. Whole thing no-ops without
+  // CLERK_SECRET_KEY.
   const didSyncEmail = useRef(false);
   useEffect(() => {
     if (didSyncEmail.current) return;
-    if (!currentUser || currentUser.email) return;
+    if (!currentUser) return;
+    const checkedAt = currentUser.verifiedEmailsCheckedAt ?? null;
+    const fresh = checkedAt !== null && Date.now() - checkedAt < VERIFIED_EMAILS_REFRESH_MS;
+    if (currentUser.email && fresh) return;
     didSyncEmail.current = true;
     void syncEmailAndClaim({}).catch(() => {
       // Best-effort; the JWT/webhook claim paths still apply.

@@ -21,6 +21,7 @@ import {
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { FriendProPasses } from "@/components/admin/friend-pro-passes";
 import { FeatureFlagControls } from "@/components/feature-flag-controls";
 import { LaunchReadinessPanel } from "@/components/launch-readiness-panel";
 import { OperationalSignalsPanel } from "@/components/operational-signals-panel";
@@ -380,6 +381,12 @@ export function AdminDashboard() {
         <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
           {message}
         </div>
+      ) : null}
+
+      {canLoadAdmin && adminToolsEnabled ? (
+        <section id="pro-passes" aria-label="Friend and tester Pro passes">
+          <FriendProPasses />
+        </section>
       ) : null}
 
       {auth.isLoading || currentUserIsLoading ? (

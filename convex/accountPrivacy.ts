@@ -17,6 +17,7 @@ import {
 import { recordAuditEvent } from "./lib/audit";
 import { requireCurrentUser } from "./lib/auth";
 import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
+import { forgetClerkSubject, startProPassErasure } from "./lib/proPassAccess";
 import { visibilityForHouseholdRole } from "./lib/roles";
 
 export const status = query({
@@ -241,6 +242,11 @@ export const completeAccountDeletion = mutation({
       disableUserMoveGrants(ctx, user._id, now),
       disableUserMoveParticipants(ctx, user._id, now),
     ]);
+
+    // Before the user row is anonymized: mark the account deleted (it never gets Pro again) and
+    // queue the erasure of its friend Pro passes, which runs afterwards in small steps.
+    await startProPassErasure(ctx, user, { source: "moving" });
+    await forgetClerkSubject(ctx, user._id, user.clerkUserId);
 
     const completedSummary = {
       revokedApiKeyCount,

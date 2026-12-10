@@ -3,6 +3,8 @@ import { verifyWebhook } from "@clerk/backend/webhooks";
 type ClerkEmailAddress = {
   id: string;
   email_address: string;
+  /** Clerk's verification of this address; only `status: "verified"` counts as proof. */
+  verification?: { status?: string | null } | null;
 };
 
 export type ClerkUserWebhookData = {
@@ -60,9 +62,15 @@ export function normalizeClerkUser(data: ClerkUserWebhookData) {
     .join(" ")
     .trim();
 
+  // Every address Clerk positively verified. Only these may match or bind a friend Pro pass.
+  const verifiedEmails = (data.email_addresses ?? [])
+    .filter((email) => email.verification?.status === "verified")
+    .map((email) => email.email_address);
+
   return {
     clerkUserId: data.id,
     email: primaryEmail?.email_address,
+    verifiedEmails,
     name: fullName || data.username || primaryEmail?.email_address,
     imageUrl: data.image_url ?? undefined,
     sourceUpdatedAt: data.updated_at ?? data.created_at,
