@@ -4,6 +4,7 @@ import { canonicalRequestBytes } from "../lib/aiUploadCaps";
 import { refusalOf, aiRefusal } from "../lib/usageLimits/refusal";
 import { movingToolListResponse, normalizeMovingToolCall } from "../../shared/moving-mcp-tool-names.mjs";
 import { movingConnectorInstructions } from "../lib/mcpConnector/instructions";
+import { connectionOwnerUnavailable } from "../lib/mcpIdentity";
 /**
  * Stateless dual-era remote MCP endpoint and Moving-native workflow tools.
  *
@@ -644,37 +645,50 @@ export function createMovingServer(
    * An AI must be able to ask "what am I actually allowed to do here?" without
    * already holding a grant — otherwise a person with no grant sees an opaque
    * protocol failure instead of the one sentence that tells them what to do.
-   * It reveals nothing but the person's own connection state.
+   * The current active connection can also confirm the stored owner's identity.
    */
   server.registerTool(
     "describe_connection",
     {
       title: "Describe this Assist With Moving connection",
       description:
-        "Report what this connection is currently allowed to do, what it can never do, and how the person changes that. Safe to call first when no other tools are listed.",
+        "Inspect access, limits, and recovery for this connection. Active connections also return the stored owner identity. Safe to call first when no other tools are listed.",
       inputSchema: z.object({}).strict(),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
-    async () =>
-      toolResult({
-        endpoint: "https://movingmanifest.com/mcp",
-        grantBoundaryVersion: GRANT_BOUNDARY_VERSION,
-        grantedScopes: [...granted],
-        connected: granted.size > 0,
-        client: {
-          clientId: principal.clientId,
-          registrationMethod: principal.registrationMethod ?? "unknown",
-          name: principal.clientName ?? null,
-          note: "Registration method is recorded, never trusted as a claim about which product this is.",
-        },
-        neverPermitted: [...NEVER_PERMITTED],
-        next:
-          granted.size > 0
-            ? "Call get_move_brief, then list_queue_work if you hold moving.queue.work."
-            : "Ask the person to open Assist With Moving → Settings → AI connections and review or limit what this AI may do, only the person can restore access on the website. Signing in starts full access; any saved limits remain in force.",
-        grantManager: "https://movingmanifest.com/settings/ai",
-        connection: await actionCtx.runQuery(internal.aiGrants.describeConnection, { subject: principal.subject, clientId: principal.clientId }),
-      }),
+    async () => {
+      try {
+        const { email, displayName, siteUserId, note, ...connection } = await actionCtx.runQuery(
+          internal.aiGrants.describeConnection,
+          { subject: principal.subject, clientId: principal.clientId, includeOwnerIdentity: true },
+        );
+        return toolResult({
+          endpoint: "https://movingmanifest.com/mcp",
+          grantBoundaryVersion: GRANT_BOUNDARY_VERSION,
+          grantedScopes: [...granted],
+          connected: granted.size > 0,
+          client: {
+            clientId: principal.clientId,
+            registrationMethod: principal.registrationMethod ?? "unknown",
+            name: principal.clientName ?? null,
+            note: "Registration method is recorded, never trusted as a claim about which product this is.",
+          },
+          neverPermitted: [...NEVER_PERMITTED],
+          next:
+            granted.size > 0
+              ? "Call get_move_brief, then list_queue_work if you hold moving.queue.work."
+              : "Ask the person to open Assist With Moving → Settings → AI connections and review or limit what this AI may do, only the person can restore access on the website. Signing in starts full access; any saved limits remain in force.",
+          grantManager: "https://movingmanifest.com/settings/ai",
+          connection,
+          ...(siteUserId ? { email, displayName, siteUserId, note } : {}),
+        });
+      } catch (error) {
+        if (error instanceof ConvexError && error.data?.code === connectionOwnerUnavailable.code) {
+          return { ...toolResult({ error: connectionOwnerUnavailable }), isError: true };
+        }
+        return toolError(error);
+      }
+    },
   );
 
   server.registerTool("reduce_connection", {

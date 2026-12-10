@@ -602,7 +602,7 @@ exports[`pins the internal mutation addresses, visibility and validators at the 
 
 exports[`pins the route families, scopes, responses and refusal shapes with a fixture key 1`] = `
 [
-  "GET /me | moves/read | 200 | data | object",
+  "GET /me | moves/read | 200 | data | object (apiKey, displayName, email, generatedAt, household, note, restrictedMove, siteUserId, storage, uploadLimits)",
   "POST /me/access | no scopes | 400 | error | {"code":"request_failed","message":"Your AI can only reduce its own connection. To increase or restore access, the person must open https://movingmanifest.com/settings/ai."}",
   "GET /households/{householdId}/members | members/manage | 200 | data | array (1)",
   "POST /households/{householdId}/members | members/manage | 403 | error | {"code":"request_failed","message":"Household invitations are website-only. The person must use https://movingmanifest.com/settings/ai."}",

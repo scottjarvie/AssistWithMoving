@@ -49,7 +49,7 @@ export const ASSISTWITHMOVING_API_CAPABILITIES = [
     title: "API key context",
     status: "available",
     purpose:
-      "Confirm the current API key's household, scopes, move restriction, and safe account context.",
+      "Confirm the current API key's household, scopes and move restriction. Active keys also return the stored key owner's identity.",
     requiredScopes: ["valid API key"],
     restEndpoints: ["GET /api/v1/me", "POST /api/v1/me/access"],
     mcpTools: ["get_api_context", "reduce_connection"],

@@ -80,7 +80,7 @@ export const tools: McpToolRegistration[] = [
   defineMcpQuery({
     name: "describe_connection",
     description:
-      "Read only your calling connection version and status, even with no domain scopes or selected moves. Use this version for reduce_connection; no household, move or sibling data is returned.",
+      "Inspect the calling connection's version and status, even with no domain scopes or selected moves. Active connections also return the stored owner identity. Use this version for reduce_connection.",
     fn: internal.aiGrants.describeLegacyConnection,
     args: { caller: mcpCallerValidator },
     identityArg: "caller",

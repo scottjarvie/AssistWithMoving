@@ -1876,7 +1876,7 @@ canonical media upload request shapes, caps and retries.
 
 | Tool | Required scope | Purpose |
 | --- | --- | --- |
-| `describe_connection` | none — always available | Report what this connection may currently do, what it can never do, and how the person changes that. Safe to call first when no other tools are listed. |
+| `describe_connection` | none — always available | Inspect the connection's access, limits and recovery options. An active connection also identifies its signed-in Moving account. |
 | `reduce_connection` | none — always available | Reduce only the verified calling connection’s scopes, moveIds or expiry; pause or revoke. Requires expectedVersion; returns atomic durable audit receipt and version. Only the person in Settings can widen or restore access. |
 | `get_move_brief` | `moving.context.read` | First call. List bounded accessible moves or return one move's route, spaces, counts, review attention, saved planning records, and Queue summaries. |
 | `search_move_records` | `moving.context.read` | Search bounded items, boxes, spaces, decisions, estimates, plan results, source checks, and the person's Queue summaries. |
@@ -2089,7 +2089,7 @@ names, and known launch blockers.
 | Tool | Purpose |
 | --- | --- |
 | `get_api_capabilities` | Inspect supported REST/MCP workflows, required scopes, tools, and known launch blockers without calling the API. |
-| `get_api_context` | Inspect the current API key's household, scopes, and move restriction. |
+| `get_api_context` | Inspect the current API key's household, scopes and move restriction. An active key also identifies the Moving account that created it. |
 | `reduce_connection` | Reduce only this bearer key’s scopes, one selected move, or expiry; pause or revoke. Requires expectedVersion from get_api_context and returns a durable receipt/version. |
 | `list_household_members` | List real household login access for the API key household. |
 | `add_household_member` | Website-only; AI calls, including dry-run, are refused. |
@@ -2325,6 +2325,15 @@ expired or superseded. They return state, permitted tools, tools held back with
 the missing power and reason, chosen date, revision, and the absolute
 https://movingmanifest.com/settings/ai recovery link. A stopped or readless key
 receives credential metadata without household or move contents.
+
+For an active connection, the inspection reply includes the owner's stored
+`email` and `displayName` (each a string or `null`), `siteUserId` (the existing
+Moving user ID), and `note` with the text “Each Assist With site uses its own
+separate login ID.” These fields are at the root of the JSON payload for both
+OAuth doors and under `data` for API-key HTTP, stdio and REST. MCP includes
+them in the JSON serialized in `content[0].text`. Only active, authenticated
+connections receive these fields. Inspection returns an error when the account
+is unavailable or erasure has started.
 
 All four doors offer `reduce_connection`; REST uses `POST /api/v1/me/access`.
 Supply a non-secret `opId` and the current `expectedVersion`, plus optional
