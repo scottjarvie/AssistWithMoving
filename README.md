@@ -30,7 +30,7 @@ provider/domain cutover.
 names are still read as a fallback, so existing agent configs and deployment
 environments keep working until they are updated.
 
-The canonical product identity, responsibility boundaries, domain model, design direction, capability truth and family alignment live in [Assist With Moving — Project Philosophy](docs/planning/assist-with-moving-project-philosophy.md).
+The canonical product North Star, responsibility boundaries, domain model, design direction, capability truth and family alignment live in [Assist With Moving — Site Guide](docs/planning/assist-with-moving-site-guide.md) (with the earlier [Project Philosophy](docs/planning/assist-with-moving-project-philosophy.md) kept as a historical companion).
 
 ## Stack
 
