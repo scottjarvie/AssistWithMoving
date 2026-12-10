@@ -822,19 +822,19 @@ function PublicSubManifest({
           .print-hidden { display: none !important; }
           .packet-mobile-cards { display: none !important; }
           .packet-desktop-table { display: block !important; }
-          body { background: white !important; }
-          .packet-page { color: #111 !important; }
+          body { background: var(--print-paper) !important; }
+          .packet-page { color: var(--print-ink) !important; }
           .packet-section { break-inside: avoid; page-break-inside: avoid; }
-          .packet-table th, .packet-table td { border-color: #111 !important; }
+          .packet-table th, .packet-table td { border-color: var(--print-ink) !important; }
         }
       `}</style>
 
       <div className="print-hidden flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm text-muted-foreground">Assist With Moving shared packet</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-normal">
+        <div className="min-w-0">
+          <h1 className="text-[2.125rem] font-bold leading-tight [overflow-wrap:anywhere]">
             {profile.name}
           </h1>
+          <p className="mt-1 text-sm text-muted-foreground">Shared packet from Assist With Moving</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">recipient safe</Badge>
@@ -868,7 +868,7 @@ function PublicSubManifest({
         <section className="packet-section rounded-md border border-border p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-2xl font-semibold tracking-normal">
+              <h2 className="text-2xl font-semibold [overflow-wrap:anywhere]">
                 {packet.title}
               </h2>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
@@ -880,7 +880,7 @@ function PublicSubManifest({
             </Badge>
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-5">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <Metric label="Items" value={packet.summary.itemCount} />
             <Metric label="Quantity" value={packet.summary.quantity} />
             <Metric label="Boxes" value={packet.summary.boxCount} />
@@ -893,7 +893,7 @@ function PublicSubManifest({
         </section>
 
         <section className="packet-section rounded-md border border-border p-4">
-          <h2 className="text-xl font-semibold tracking-normal">Move overview</h2>
+          <h2 className="text-xl font-semibold">Move overview</h2>
           <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <Info label="Move" value={packet.move.title} />
             <Info label="Origin" value={packet.move.origin ?? "Not set"} />
@@ -909,7 +909,7 @@ function PublicSubManifest({
         </section>
 
         <section className="packet-section rounded-md border border-border p-4">
-          <h2 className="text-xl font-semibold tracking-normal">Privacy boundary</h2>
+          <h2 className="text-xl font-semibold">Privacy boundary</h2>
           <div className="mt-3 grid gap-2 text-sm text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
             <p>Values hidden: {packet.visibility.valuesHidden ? "Yes" : "No"}</p>
             <p>Serials hidden: {packet.visibility.serialsHidden ? "Yes" : "No"}</p>
@@ -922,7 +922,7 @@ function PublicSubManifest({
         </section>
 
         <section className="packet-section rounded-md border border-border p-4">
-          <h2 className="text-xl font-semibold tracking-normal">Box map</h2>
+          <h2 className="text-xl font-semibold">Box map</h2>
           <SubManifestBoxCards
             boxes={packet.sections.boxes}
             canStatusUpdate={canStatusUpdate}
@@ -992,7 +992,7 @@ function PublicSubManifest({
         </section>
 
         <section className="packet-section rounded-md border border-border p-4">
-          <h2 className="text-xl font-semibold tracking-normal">Manifest items</h2>
+          <h2 className="text-xl font-semibold">Manifest items</h2>
           <SubManifestItemCards
             items={packet.sections.items}
             canStatusUpdate={canStatusUpdate}
@@ -1112,19 +1112,19 @@ function PublicDocumentationPacketView({
           .print-hidden { display: none !important; }
           .packet-mobile-cards { display: none !important; }
           .packet-desktop-table { display: block !important; }
-          body { background: white !important; }
-          .packet-page { color: #111 !important; }
+          body { background: var(--print-paper) !important; }
+          .packet-page { color: var(--print-ink) !important; }
           .packet-section { break-inside: avoid; page-break-inside: avoid; }
-          .packet-table th, .packet-table td { border-color: #111 !important; }
+          .packet-table th, .packet-table td { border-color: var(--print-ink) !important; }
         }
       `}</style>
 
       <div className="print-hidden flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm text-muted-foreground">Assist With Moving shared packet</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-normal">
+        <div className="min-w-0">
+          <h1 className="text-[2.125rem] font-bold leading-tight [overflow-wrap:anywhere]">
             {profile.name}
           </h1>
+          <p className="mt-1 text-sm text-muted-foreground">Shared packet from Assist With Moving</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">recipient safe</Badge>
@@ -1159,7 +1159,7 @@ function PublicDocumentationPacketView({
         <section className="packet-section rounded-md border border-border p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-2xl font-semibold tracking-normal">
+              <h2 className="text-2xl font-semibold [overflow-wrap:anywhere]">
                 {packet.title}
               </h2>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
@@ -1171,7 +1171,7 @@ function PublicDocumentationPacketView({
             </Badge>
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {packet.summary.metrics.map((metric) => (
               <Metric
                 key={metric.label}
@@ -1183,7 +1183,7 @@ function PublicDocumentationPacketView({
         </section>
 
         <section className="packet-section rounded-md border border-border p-4">
-          <h2 className="text-xl font-semibold tracking-normal">Move overview</h2>
+          <h2 className="text-xl font-semibold">Move overview</h2>
           <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <Info label="Move" value={packet.move.title} />
             <Info label="Type" value={packet.move.type} />
@@ -1234,7 +1234,7 @@ function PublicDocumentationPacketView({
         </section>
 
         <section className="packet-section rounded-md border border-border p-4">
-          <h2 className="text-xl font-semibold tracking-normal">Privacy boundary</h2>
+          <h2 className="text-xl font-semibold">Privacy boundary</h2>
           {packet.visibility.disclosure ? (
             <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
               {packet.visibility.disclosure}
@@ -1252,7 +1252,7 @@ function PublicDocumentationPacketView({
         </section>
 
         <section className="packet-section rounded-md border border-border p-4">
-          <h2 className="text-xl font-semibold tracking-normal">Box map</h2>
+          <h2 className="text-xl font-semibold">Box map</h2>
           <DocumentationPacketBoxCards
             boxes={packet.sections.boxes}
             canStatusUpdate={canStatusUpdate}
@@ -1288,7 +1288,7 @@ function PublicDocumentationPacketView({
                       ) : null}
                     </td>
                     <td className="px-2 py-2">
-                      {[box.room, box.destinationRoom].filter(Boolean).join(" -> ") ||
+                      {[box.room, box.destinationRoom].filter(Boolean).join(" to ") ||
                         "unset"}
                     </td>
                     <td className="px-2 py-2">
@@ -1337,7 +1337,7 @@ function PublicDocumentationPacketView({
         </section>
 
         <section className="packet-section rounded-md border border-border p-4">
-          <h2 className="text-xl font-semibold tracking-normal">Manifest items</h2>
+          <h2 className="text-xl font-semibold">Manifest items</h2>
           <DocumentationPacketItemCards
             items={packet.sections.items}
             packetKind={packet.packetKind}
@@ -1386,7 +1386,7 @@ function PublicDocumentationPacketView({
                       ) : null}
                     </td>
                     <td className="px-2 py-2">
-                      {[item.room, item.destinationRoom].filter(Boolean).join(" -> ") ||
+                      {[item.room, item.destinationRoom].filter(Boolean).join(" to ") ||
                         "unset"}
                     </td>
                     <td className="px-2 py-2">{item.quantity}</td>
@@ -1815,7 +1815,7 @@ function PacketCardDetail({
 }) {
   return (
     <div className="min-w-0">
-      <p className="text-[11px] font-medium uppercase text-muted-foreground">
+      <p className="text-xs font-medium text-muted-foreground">
         {label}
       </p>
       <div className="mt-1 min-w-0 break-words">{children}</div>
@@ -1824,7 +1824,7 @@ function PacketCardDetail({
 }
 
 function formatLocationPath(origin?: string, destination?: string) {
-  return [origin, destination].filter(Boolean).join(" -> ") || "unset";
+  return [origin, destination].filter(Boolean).join(" to ") || "unset";
 }
 
 function ClaimEvidenceSummary({
@@ -1889,7 +1889,7 @@ function PublicStatusControl({
   return (
     <div className="flex items-center gap-1 print-hidden">
       <select
-        className="h-8 max-w-32 rounded-md border border-input bg-background px-2 text-xs"
+        className="h-8 max-w-32 rounded-[5px] border border-edge bg-background px-2 text-xs pointer-coarse:min-h-11"
         value={target.status}
         aria-label={ariaLabel}
         disabled={disabled}
@@ -1926,9 +1926,9 @@ function statusTargetKey(target: PublicStatusUpdateTarget) {
 
 function Metric({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-md border border-border p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 font-mono text-2xl font-semibold">{value}</p>
+    <div className="min-w-0 rounded-md border border-border p-3">
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className="mt-1 text-2xl font-bold tabular-nums [overflow-wrap:anywhere]">{value}</p>
     </div>
   );
 }
@@ -1936,10 +1936,10 @@ function Metric({ label, value }: { label: string; value: string | number }) {
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs font-medium uppercase text-muted-foreground">
+      <p className="text-sm font-medium text-muted-foreground">
         {label}
       </p>
-      <p className="mt-1 text-sm">{value}</p>
+      <p className="mt-1 text-sm [overflow-wrap:anywhere]">{value}</p>
     </div>
   );
 }
@@ -1949,7 +1949,7 @@ function LongInfo({ label, value }: { label: string; value?: string }) {
 
   return (
     <div>
-      <p className="text-xs font-medium uppercase text-muted-foreground">
+      <p className="text-sm font-medium text-muted-foreground">
         {label}
       </p>
       <p className="mt-1 leading-6">{value}</p>

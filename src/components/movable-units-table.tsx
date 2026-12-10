@@ -1166,7 +1166,7 @@ function UnitThumbnail({
           event.stopPropagation();
           setViewer({ scope, open: true });
         }}
-        className="size-10 shrink-0 overflow-hidden rounded-md border border-border bg-muted disabled:cursor-default"
+        className="size-11 shrink-0 overflow-hidden rounded-md border border-border bg-muted focus-visible:-outline-offset-2 disabled:cursor-default"
       >
         {coverPhotoId && url ? (
           // B2/edge delivery URLs are short-lived and provider-controlled, so
@@ -1415,12 +1415,12 @@ function StatChip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-6 items-center rounded-md border px-2 text-xs font-medium transition-colors",
+        "inline-flex h-6 items-center rounded-[5px] border px-2 text-xs font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11",
         active
           ? "border-primary bg-primary text-primary-foreground"
           : tone === "destructive"
-            ? "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
-            : "border-border bg-background text-foreground hover:bg-muted",
+            ? "border-destructive/60 bg-destructive/10 text-destructive hover:bg-destructive/20"
+            : "border-edge bg-background text-foreground hover:bg-muted",
       )}
     >
       {label}

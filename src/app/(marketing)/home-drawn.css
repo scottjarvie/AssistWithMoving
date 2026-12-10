@@ -346,7 +346,7 @@
   line-height: 1.8;
   overflow-wrap: anywhere;
 }
-.moving-home :is(button, a, summary):focus-visible {
+.moving-home :is(button, a, summary):not(.family-entry):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 4px;
 }

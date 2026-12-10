@@ -32,13 +32,13 @@ type PackingDebtDashboardProps = {
   moveId: Id<"moves"> | null;
 };
 
+// Semantic status inks from globals.css (--status-*): one class per severity,
+// no raw palette or light/dark pairs. Text reads at >= 4.5:1 in both themes.
 const severityClasses = {
-  ok: "border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300",
-  info: "border-sky-500/30 bg-sky-500/5 text-sky-700 dark:text-sky-300",
-  warning:
-    "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  critical:
-    "border-destructive/40 bg-destructive/10 text-destructive dark:text-red-300",
+  ok: "border-status-ok/40 bg-status-ok/10 text-status-ok",
+  info: "border-status-info/40 bg-status-info/10 text-status-info",
+  warning: "border-status-warn/45 bg-status-warn/10 text-status-warn",
+  critical: "border-status-critical/45 bg-status-critical/10 text-status-critical",
 };
 
 type ReadinessTask = "actions" | "areas" | "shortcuts";
@@ -125,6 +125,7 @@ export function PackingDebtDashboard({
           {summary ? (
             <Badge
               variant={summary.counts.openMetricCount ? "secondary" : "outline"}
+              className="tabular-nums"
             >
               {summary.counts.openMetricCount
                 ? `${summary.counts.totalOpenSignals} open signals`
@@ -137,9 +138,9 @@ export function PackingDebtDashboard({
         {summary === undefined ? (
           <LoadingState />
         ) : summary.counts.openMetricCount === 0 ? (
-          <div className="flex items-start gap-3 rounded-md border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm">
+          <div className="flex items-start gap-3 rounded-md border border-status-ok/40 bg-status-ok/10 p-4 text-sm">
             <CheckCircle2
-              className="mt-0.5 size-4 text-emerald-600"
+              className="mt-0.5 size-4 text-status-ok"
               aria-hidden="true"
             />
             <div>
@@ -158,7 +159,7 @@ export function PackingDebtDashboard({
             onValueChange={(value) => setActiveTask(value as ReadinessTask)}
             className="gap-4"
           >
-            <div className="overflow-x-auto pb-1">
+            <div className="overflow-x-auto pb-1 [scroll-padding-inline:12px]">
               <TabsList
                 className="min-w-max"
                 aria-label="Readiness review tasks"
@@ -169,7 +170,13 @@ export function PackingDebtDashboard({
                     <TabsTrigger
                       key={task.value}
                       value={task.value}
-                      className="gap-2"
+                      className="min-h-11 gap-2 px-3 focus-visible:-outline-offset-3"
+                      onFocus={(event) =>
+                        event.currentTarget.scrollIntoView?.({
+                          block: "nearest",
+                          inline: "nearest",
+                        })
+                      }
                       aria-label={`${task.label}: ${formatReadinessTaskCount(task.value, count)}`}
                     >
                       {task.label}
@@ -177,7 +184,7 @@ export function PackingDebtDashboard({
                         variant={
                           activeTask === task.value ? "secondary" : "outline"
                         }
-                        className="h-5 min-w-5 px-1"
+                        className="h-5 min-w-5 px-1 tabular-nums"
                       >
                         {count}
                       </Badge>
@@ -197,19 +204,19 @@ export function PackingDebtDashboard({
                     key={metric.key}
                     href={moveWorkspaceAnchorPath(moveId, metric.anchor)}
                     className={cn(
-                      "rounded-md border p-3 transition-colors hover:bg-muted/70",
+                      "flex min-h-24 flex-col justify-between rounded-md border p-3 transition-colors hover:bg-muted/70 focus-visible:-outline-offset-2",
                       severityClasses[metric.severity],
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="text-sm font-medium">
+                      <span className="text-sm font-medium text-foreground">
                         {metric.label}
                       </span>
-                      <span className="font-mono text-2xl font-semibold leading-none">
+                      <span className="text-3xl font-bold leading-none tabular-nums">
                         {metric.count}
                       </span>
                     </div>
-                    <p className="mt-2 line-clamp-2 text-xs opacity-80">
+                    <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
                       {metric.help}
                     </p>
                   </Link>
@@ -332,14 +339,17 @@ function SignalGroup({
           <Link
             key={metric.key}
             href={moveWorkspaceAnchorPath(moveId, metric.anchor)}
-            className="flex items-center justify-between gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted"
+            className="flex min-h-11 items-center justify-between gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:-outline-offset-2"
           >
             <span className="min-w-0 truncate text-muted-foreground">
               {metric.label}
             </span>
             <Badge
               variant={metric.count ? "secondary" : "outline"}
-              className={metric.count ? severityClasses[metric.severity] : ""}
+              className={cn(
+                "tabular-nums",
+                metric.count ? severityClasses[metric.severity] : "",
+              )}
             >
               {metric.count}
             </Badge>

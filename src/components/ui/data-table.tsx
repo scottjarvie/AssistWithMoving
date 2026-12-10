@@ -163,7 +163,7 @@ export function DataTableColumnHeader<TData, TValue>({
   return (
     <button
       type="button"
-      className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-md px-1 text-left text-xs font-medium whitespace-normal [overflow-wrap:anywhere] hover:bg-muted"
+      className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-md px-1 text-left text-xs font-medium whitespace-normal [overflow-wrap:anywhere] hover:bg-muted focus-visible:-outline-offset-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
       onClick={column.getToggleSortingHandler()}
       aria-label={`Sort by ${label}`}
     >
@@ -473,16 +473,28 @@ export function DataTable<TData>({
                 renderMobileCard ? "hidden md:block" : "block"
               )}
             >
-            <Table aria-label={ariaLabel} role="table" className={cn("block @min-[64rem]:table @min-[64rem]:table-fixed @max-[64rem]:min-w-0!", minWidthClassName)}>
+            <Table aria-label={ariaLabel} role="table" className={cn("block tabular-nums @min-[64rem]:table @min-[64rem]:table-fixed @max-[64rem]:min-w-0!", minWidthClassName)}>
               <TableHeader role="rowgroup" className="block @min-[64rem]:table-header-group">
                 {table.getHeaderGroups().map((headerGroup) => (
                   <TableRow key={headerGroup.id} role="row" className="flex flex-wrap items-center gap-1 @min-[64rem]:table-row">
                     {headerGroup.headers.map((header) => {
                       const meta = header.column.columnDef.meta
+                      const sortState = header.column.getCanSort()
+                        ? header.column.getIsSorted()
+                        : undefined
                       return (
                         <TableHead
                           key={header.id}
                           role="columnheader"
+                          aria-sort={
+                            sortState === "asc"
+                              ? "ascending"
+                              : sortState === "desc"
+                                ? "descending"
+                                : sortState === false
+                                  ? "none"
+                                  : undefined
+                          }
                           className={cn(
                             "min-w-0! whitespace-normal [overflow-wrap:anywhere] @max-[64rem]:h-auto @max-[64rem]:max-w-full",
                             !header.column.getCanSort() && header.column.id !== SELECT_COLUMN_ID && "@max-[64rem]:sr-only",

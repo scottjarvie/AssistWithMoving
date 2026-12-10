@@ -67,14 +67,14 @@ describe("PublicShareViewer", () => {
       name: "Documentation packet box cards",
     });
     expect(within(boxCards).getByText("B-12")).toBeInTheDocument();
-    expect(within(boxCards).getByText("Kitchen -> Garage")).toBeInTheDocument();
+    expect(within(boxCards).getByText("Kitchen to Garage")).toBeInTheDocument();
     expect(within(boxCards).getByText("Warnings: overweight")).toBeInTheDocument();
 
     const itemCards = screen.getByRole("list", {
       name: "Documentation packet item cards",
     });
     expect(within(itemCards).getByText("Antique mirror")).toBeInTheDocument();
-    expect(within(itemCards).getByText("Dining -> Storage")).toBeInTheDocument();
+    expect(within(itemCards).getByText("Dining to Storage")).toBeInTheDocument();
     expect(within(itemCards).getByText("Flags: fragile")).toBeInTheDocument();
     expect(
       within(itemCards).getByLabelText("Mobile status for Antique mirror")
