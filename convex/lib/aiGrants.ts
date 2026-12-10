@@ -197,6 +197,7 @@ export const MOVING_TOOL_SCOPES: Readonly<Record<string, MovingScope>> = {
   get_move_brief: "moving.context.read",
   search_move_records: "moving.context.read",
   get_move_records: "moving.context.read",
+  check_cpsc_recalls: "moving.context.read",
   get_evidence_media: "moving.evidence.read",
   save_move_context: "moving.work.write",
   begin_media_upload: "moving.work.write",
@@ -299,7 +300,7 @@ export type GrantDecisionInput = {
 export function findPermittingGrant<T extends GrantDecisionInput>(
   grants: readonly T[],
   scope: MovingScope,
-  moveId: string | undefined,
+  moveId: string | undefined | null,
   now: number,
 ): T | null {
   for (const grant of grants) {
@@ -307,7 +308,9 @@ export function findPermittingGrant<T extends GrantDecisionInput>(
     const expiry = effectiveExpiry(grant);
     if (expiry !== undefined && expiry <= now) continue;
     if (!effectiveScopes(grant).includes(scope)) continue;
-    if (grant.moveScope === "selectedMoves") {
+    // Explicit null is for public lookups with no move records. Omitted IDs
+    // still fail closed for tools that need move access.
+    if (grant.moveScope === "selectedMoves" && moveId !== null) {
       if (!moveId || !grant.moveIds.includes(moveId)) continue;
     }
     return grant;

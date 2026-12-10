@@ -153,6 +153,39 @@ describe("#220 canonical /mcp metadata grant gate", () => {
     expect(ctx.runMutation.mock.calls[0][1]).toMatchObject({ subject: SUBJECT, clientId: CLIENT_ID });
   });
 
+  it("publishes the recall check as the only open-world tool and dispatches it with the verified caller", async () => {
+    let scopes = [...movingScopes];
+    const checkResult = { status: "ok", totalCount: 0, recalls: [] };
+    const ctx = {
+      runQuery: vi.fn(async () => ({ scopes, grants: [], lastUsedAt: Date.now() })),
+      runAction: vi.fn(async () => checkResult),
+    } as any;
+    const { handleMcpRequestForTests } = await loadRoute();
+    const { result } = await (await handleMcpRequestForTests(ctx, listTools())).json();
+    const name = "moving_check_cpsc_recalls";
+    expect(result.tools.filter((tool: any) => tool.annotations?.openWorldHint === true)
+      .map((tool: any) => tool.name)).toEqual([name]);
+    expect(result.tools.find((tool: any) => tool.name === name).annotations).toEqual({
+      readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true,
+    });
+    expect(ctx.runAction).not.toHaveBeenCalled();
+
+    const call = protocolRequest(JSON.stringify({
+      jsonrpc: "2.0", id: 2, method: "tools/call",
+      params: { name, arguments: { keyword: "space heater" } },
+    }));
+    const response = await handleMcpRequestForTests(ctx, call);
+    expect((await response.json()).result.structuredContent).toEqual(checkResult);
+    expect(getFunctionName(ctx.runAction.mock.calls[0][0])).toBe("cpscRecalls:checkForMcp");
+    expect(ctx.runAction.mock.calls[0][1]).toMatchObject({
+      keyword: "space heater", principal: { issuer: ISSUER, subject: SUBJECT, clientId: CLIENT_ID },
+    });
+
+    scopes = scopes.filter(scope => scope !== "moving.context.read");
+    const restricted = await handleMcpRequestForTests(ctx, listTools());
+    expect((await restricted.json()).result.tools.map((tool: any) => tool.name)).not.toContain(name);
+  });
+
   it.each([
     { age: 0, textOnly: false, schedules: false },
     { age: 61_000, textOnly: true, schedules: true },

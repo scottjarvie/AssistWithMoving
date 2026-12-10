@@ -49,6 +49,7 @@ export const STATELESS_MOVING_TOOL_NAMES = [
   "get_move_brief",
   "search_move_records",
   "get_move_records",
+  "check_cpsc_recalls",
   "get_evidence_media",
   "begin_media_upload",
   "begin_media_upload_batch",
@@ -781,6 +782,20 @@ export function createMovingServer(
         return toolError(error);
       }
     },
+  );
+
+  registerGranted(
+    "check_cpsc_recalls",
+    {
+      title: "Check U.S. CPSC recalls",
+      description: "Look up U.S. CPSC safety recalls before packing, selling, or donating. Send only a household product keyword to CPSC. Leave out personal details, move or inventory records, and serial numbers. Returns up to eight recent notices; verify the exact model on the official notice.",
+      inputSchema: z.object({ keyword: z.string() }).strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ keyword }) => toolResult(await actionCtx.runAction(internal.cpscRecalls.checkForMcp, {
+      keyword,
+      principal: convexPrincipal(principal),
+    })),
   );
 
   registerGranted(

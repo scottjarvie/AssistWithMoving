@@ -35,6 +35,7 @@ import {
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { BulkInventoryIntake } from "@/components/bulk-inventory-intake";
+import { CpscRecallSheet } from "@/components/cpsc-recall-sheet";
 import { ItemDetailSheet } from "@/components/item-detail-sheet";
 import { MoveWorkspaceTabList } from "@/components/move-workspace-tab-list";
 import { Badge } from "@/components/ui/badge";
@@ -1116,6 +1117,7 @@ export function InventoryTable({
                 inline, or select rows to re-classify in a batch.
               </CardDescription>
             </div>
+            <CpscRecallSheet />
           </div>
         </CardHeader>
         <CardContent>
