@@ -218,7 +218,14 @@ describe("#220 canonical /mcp metadata grant gate", () => {
     expect(new TextEncoder().encode(payload.siteBrief).length).toBeLessThan(1500);
     expect(result.structuredContent).toEqual(textOnly ? undefined : payload);
     expect(ctx.runMutation).not.toHaveBeenCalled();
-    expect(ctx.scheduler.runAfter).toHaveBeenCalledTimes(Number(schedules));
+    const scheduled = ctx.scheduler.runAfter.mock.calls.map(([, ref, args]: any[]) => ({ name: getFunctionName(ref), args }));
+    expect(scheduled.filter(({ name }: { name: string }) => name === "aiGrants:noteGrantUse")).toHaveLength(Number(schedules));
+    expect(scheduled.filter(({ name }: { name: string }) => name === "adminDaily:recordMcpCall")).toEqual([
+      { name: "adminDaily:recordMcpCall", args: {
+        day: expect.any(String), hour: expect.any(Number), shard: expect.any(Number),
+        tool: "get_move_brief", client: expect.any(String), outcome: "ok", durationMs: expect.any(Number),
+      } },
+    ]);
   });
 
   it("validates metadata without domain scopes and still gives connection guidance", async () => {

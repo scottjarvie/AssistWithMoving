@@ -16,6 +16,7 @@ import { coverageAwareHealth } from "../../convex/observability";
 import { formatItemCode } from "../../convex/lib/moveFields";
 import schema from "../../convex/schema";
 
+import { withAdminProof } from "../helpers/admin-proof";
 const modules = import.meta.glob("../../convex/**/*.ts");
 
 async function moveFixture(appRole: "member" | "admin" = "member") {
@@ -116,7 +117,7 @@ describe("bounded reads", () => {
       await insertPhoto(ctx, f, 2500);
       await insertPhoto(ctx, f, 9999, Date.now());
     });
-    const status = await f.t.withIdentity({ subject: "bounded-reads" }).mutation(api.observability.status, {});
+    const status = await withAdminProof(f.t, "bounded-reads").mutation(api.observability.status, {});
     expect(status.metrics.photoStorageBytes).toBe(3500);
     expect(status.cappedMetrics).toEqual([]);
   });
@@ -129,7 +130,7 @@ describe("bounded reads", () => {
       await insertItem(ctx, f, "c", { status: "packed", updatedAt: 50 });
       await insertItem(ctx, f, "d", { status: "packed", room: "Garage", updatedAt: 40 });
     });
-    const user = f.t.withIdentity({ subject: "bounded-reads" });
+    const user = withAdminProof(f.t, "bounded-reads");
     const all = await user.query(api.items.listForMove, { householdId: f.householdId, moveId: f.moveId });
     expect(all.map((item) => item.code)).toEqual(["c", "d", "b", "a"]);
     const packed = await user.query(api.items.listForMove, { householdId: f.householdId, moveId: f.moveId, status: "packed" });
@@ -163,7 +164,7 @@ describe("bounded reads", () => {
         await ctx.db.insert("moves", { householdId: f.householdId, title: `Move ${i}`, type: "local", status: "planning", unitSystem: "imperial", createdByUserId: f.userId, createdAt: 1, updatedAt: 1 });
       }
     });
-    const detail = await f.t.withIdentity({ subject: "bounded-reads" }).mutation(api.admin.getUser, { userId: f.userId });
+    const detail = await withAdminProof(f.t, "bounded-reads").mutation(api.admin.getUser, { userId: f.userId });
     expect(detail?.counts.createdMoves).toBe(500);
     expect(detail?.cappedCounts).toEqual(["createdMoves"]);
     expect(detail?.truncatedLists).toEqual(["createdMovesList"]);
@@ -234,7 +235,7 @@ describe("bounded reads", () => {
     await f.t.run(async (ctx) => {
       for (let i = 0; i < 1000; i += 1) await insertItem(ctx, f, `big-${i}`, { description: big });
     });
-    const overview = await f.t.withIdentity({ subject: "bounded-reads" }).mutation(api.admin.overview, {});
+    const overview = await withAdminProof(f.t, "bounded-reads").mutation(api.admin.overview, {});
     expect(overview.totals.items).toBeLessThan(1000);
     expect(overview.cappedTotals).toContain("items");
     expect(overview.isCapped).toBe(true);
@@ -250,7 +251,7 @@ describe("bounded reads", () => {
         await ctx.db.insert("moves", { householdId: f.householdId, title: `Haystack ${i}`, type: "local", status: "planning", unitSystem: "imperial", createdByUserId: f.userId, createdAt: 1, updatedAt: 1 });
       }
     });
-    const admin = f.t.withIdentity({ subject: "bounded-reads" });
+    const admin = withAdminProof(f.t, "bounded-reads");
     let page = await admin.mutation(api.admin.search, { query: "needle" });
     const found: string[] = page.moves.map((move) => move.title);
     let pages = 1;
@@ -283,7 +284,7 @@ describe("bounded reads", () => {
         await ctx.db.insert("apiRateLimitWindows", { householdId: f.householdId, apiKeyId, windowStart: windowEnd - 1000, windowEnd, count: newest ? 50 : 1, limit: 10, lastAction: "GET", createdAt: now, updatedAt: now });
       }
     });
-    const status = await f.t.withIdentity({ subject: "bounded-reads" }).mutation(api.observability.status, {});
+    const status = await withAdminProof(f.t, "bounded-reads").mutation(api.observability.status, {});
     expect(status.metrics.apiRateLimitedWindows24h).toBe(1);
     expect(status.coverage).toBe("partial");
     expect(status.health).not.toBe("ok");
@@ -357,7 +358,7 @@ describe("bounded reads", () => {
         await ctx.db.insert("auditLogs", { actorType: "user", actorUserId: f.userId, householdId: f.householdId, category: "photo", action: "photo.original_downloaded", createdAt: now - i * 1000 } as never);
       }
     });
-    const status = await f.t.withIdentity({ subject: "bounded-reads" }).mutation(api.observability.status, {});
+    const status = await withAdminProof(f.t, "bounded-reads").mutation(api.observability.status, {});
     expect(status.cappedMetrics).toContain("photoAudits24h");
     expect(status.coverage).toBe("partial");
     expect(status.health).not.toBe("ok");
@@ -371,7 +372,7 @@ describe("bounded reads", () => {
         await ctx.db.insert("users", { clerkUserId: `needle-${i}`, email: `a${i}needle@x.test`, name: `New ${i}`, appRole: "member", status: "active", createdAt: 1, updatedAt: 1, lastSeenAt: 1 });
       }
     });
-    const admin = f.t.withIdentity({ subject: "bounded-reads" });
+    const admin = withAdminProof(f.t, "bounded-reads");
     const seen = new Set<string>();
     let page = await admin.mutation(api.admin.search, { query: "needle@x.test", limit: 8 });
     expect(page.users.length).toBeLessThanOrEqual(8);
@@ -546,7 +547,7 @@ describe("bounded reads", () => {
         await ctx.db.insert("users", { clerkUserId: `needle-${i}`, email: `a${i}needle@x.test`, name: `New ${i}`, appRole: "member", status: "active", createdAt: 1, updatedAt: 1, lastSeenAt: 1 });
       }
     });
-    const admin = f.t.withIdentity({ subject: "bounded-reads" });
+    const admin = withAdminProof(f.t, "bounded-reads");
     const returned: string[] = [];
     let page = await admin.mutation(api.admin.search, { query: "needle@x.test", limit: 4 });
     expect(page.users[0]?.email).toBe("needle@x.test");

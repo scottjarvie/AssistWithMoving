@@ -21,6 +21,7 @@ import {
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { useOperationsAccess } from "@/components/admin/operations-access";
 import { FriendProPasses } from "@/components/admin/friend-pro-passes";
 import { FeatureFlagControls } from "@/components/feature-flag-controls";
 import { LaunchReadinessPanel } from "@/components/launch-readiness-panel";
@@ -198,8 +199,9 @@ const coreMetrics = [
   ["activeShareLinks", "Share links", Link2],
 ] as const;
 
-export function AdminDashboard() {
+export function AdminDashboard({ verifiedAdmin = false }: { verifiedAdmin?: boolean } = {}) {
   const auth = useConvexAuth();
+  const adminProof = useOperationsAccess()?.proof;
   const loadOverviewMutation = useMutation(api.admin.overview);
   const flags = useQuery(api.featureFlags.effective, {}) as
     | EffectiveFeatureFlag[]
@@ -223,7 +225,7 @@ export function AdminDashboard() {
   );
   const [message, setMessage] = useState<string | null>(null);
   const currentUserIsLoading = auth.isAuthenticated && currentUser === undefined;
-  const canLoadAdmin = auth.isAuthenticated && currentUser?.appRole === "admin";
+  const canLoadAdmin = auth.isAuthenticated && (verifiedAdmin || currentUser?.appRole === "admin");
 
   const refreshOverview = useCallback(async () => {
     if (!canLoadAdmin) {
@@ -233,14 +235,14 @@ export function AdminDashboard() {
     setLoading("overview");
     setMessage(null);
     try {
-      const nextOverview = (await loadOverviewMutation({})) as Overview;
+      const nextOverview = (await loadOverviewMutation({ adminProof })) as Overview;
       setOverview(nextOverview);
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
       setLoading(null);
     }
-  }, [canLoadAdmin, loadOverviewMutation]);
+  }, [adminProof, canLoadAdmin, loadOverviewMutation]);
 
   useEffect(() => {
     let cancelled = false;
@@ -257,7 +259,7 @@ export function AdminDashboard() {
 
     async function loadInitialOverview() {
       try {
-        const nextOverview = (await loadOverviewMutation({})) as Overview;
+        const nextOverview = (await loadOverviewMutation({ adminProof })) as Overview;
         if (!cancelled) {
           setOverview(nextOverview);
         }
@@ -277,7 +279,7 @@ export function AdminDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [auth.isLoading, canLoadAdmin, currentUserIsLoading, loadOverviewMutation]);
+  }, [adminProof, auth.isLoading, canLoadAdmin, currentUserIsLoading, loadOverviewMutation]);
 
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -286,6 +288,7 @@ export function AdminDashboard() {
     try {
       const nextResults = (await searchMutation({
         query,
+        adminProof,
         limit: 8,
       })) as SearchResults;
       setResults(nextResults);
@@ -304,6 +307,7 @@ export function AdminDashboard() {
     setMessage(null);
     try {
       const page = (await searchMutation({
+        adminProof,
         query: results.query,
         limit: 8,
         cursor: results.continueCursor,
@@ -324,10 +328,10 @@ export function AdminDashboard() {
     try {
       const nextDetail =
         entity.kind === "user"
-          ? await getUser({ userId: entity.id })
+          ? await getUser({ adminProof, userId: entity.id })
           : entity.kind === "household"
-            ? await getHousehold({ householdId: entity.id })
-            : await getMove({ moveId: entity.id });
+            ? await getHousehold({ adminProof, householdId: entity.id })
+            : await getMove({ adminProof, moveId: entity.id });
       setDetail(nextDetail as Detail | null);
       if (!nextDetail) {
         setMessage("That record no longer exists.");
@@ -407,7 +411,7 @@ export function AdminDashboard() {
             </CardDescription>
           </CardHeader>
         </Card>
-      ) : currentUser?.appRole !== "admin" ? (
+      ) : !canLoadAdmin ? (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

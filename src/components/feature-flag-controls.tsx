@@ -1,5 +1,6 @@
 "use client";
 
+import { useOperationsAccess } from "@/components/admin/operations-access";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { RefreshCw, SlidersHorizontal, ToggleLeft, ToggleRight } from "lucide-react";
@@ -18,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { EffectiveFeatureFlag } from "@/lib/feature-flags";
 
 export function FeatureFlagControls() {
+  const access = useOperationsAccess();
   const flags = useQuery(api.featureFlags.effective, {}) as
     | EffectiveFeatureFlag[]
     | undefined;
@@ -30,6 +32,7 @@ export function FeatureFlagControls() {
     setMessage(null);
     try {
       await setOverride({
+        adminProof: await access?.getFreshProof(),
         key: flag.key,
         enabled: !flag.enabled,
         environment: flag.environment,

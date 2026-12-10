@@ -1,3 +1,4 @@
+import { adminProofArgs } from "./lib/adminProof";
 import { summaryRawFor, storagePlan } from "./usageLimits";
 import { effectiveLimits } from "./lib/usageLimits/core";
 import { v } from "convex/values";
@@ -130,13 +131,13 @@ export function readinessEvaluation<T extends { allowed: boolean; reason?: strin
 }
 
 export const setHouseholdTier = mutation({
-  args: {
+  args: { ...adminProofArgs,
     householdId: v.id("households"),
     tier: v.string(),
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const admin = await requireAppAdmin(ctx);
+    const admin = await requireAppAdmin(ctx, args.adminProof);
     const tier = normalizeBillingTier(args.tier);
     const now = Date.now();
     const existing = await billingProfileForHousehold(ctx, args.householdId);

@@ -1,0 +1,1038 @@
+{
+  "storyVersion": 1,
+  "generatedAt": "2026-12-10T11:21:11.000Z",
+  "site": {
+    "name": "Assist With Moving",
+    "repo": "scottjarvie/AssistWithMoving"
+  },
+  "git": {
+    "firstCommitAt": "2026-06-08T05:48:12.000Z",
+    "lastCommitAt": "2026-12-10T11:21:11.000Z",
+    "totalCommits": 792,
+    "commits30d": 123,
+    "commits90d": 213
+  },
+  "shipped": [
+    {
+      "date": "2026-12-10",
+      "title": "Report owner identity in Moving MCP connection checks",
+      "source": "commit",
+      "ref": "#307"
+    },
+    {
+      "date": "2026-12-10",
+      "title": "Honor household admin and Pro pass entitlements",
+      "source": "commit",
+      "ref": "#306"
+    },
+    {
+      "date": "2026-12-10",
+      "title": "Add on-demand CPSC recall checks to Moving inventory",
+      "source": "commit",
+      "ref": "#305"
+    },
+    {
+      "date": "2026-12-10",
+      "title": "Split load planner board by responsibility; lazy-load rough-unit intake",
+      "source": "commit",
+      "ref": "#304"
+    },
+    {
+      "date": "2026-12-10",
+      "title": "Pin Moving REST dispatcher and Convex registration parity",
+      "source": "commit",
+      "ref": "#303"
+    },
+    {
+      "date": "2026-12-10",
+      "title": "Sync 50 GB Pro defaults and Pro Pass Kit v1.2.0",
+      "source": "commit",
+      "ref": "#302"
+    },
+    {
+      "date": "2026-12-10",
+      "title": "Give 1-year friend and tester Pro passes from /admin",
+      "source": "commit",
+      "ref": "#297"
+    },
+    {
+      "date": "2026-12-10",
+      "title": "Split Layout Studio workspace and defer optional tools",
+      "source": "commit",
+      "ref": "#301"
+    },
+    {
+      "date": "2026-12-10",
+      "title": "docs: add North Star Site Guide aligned to Core Philosophy v1.26.0",
+      "source": "commit",
+      "ref": "#300"
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Rename hyphenated convex/lib modules to unblock Vercel Convex deploy",
+      "source": "commit",
+      "ref": "#299"
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Run Convex evidence rendering in Node.js",
+      "source": "commit",
+      "ref": "#298"
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Fix Clerk CSP reports and compact Moving discovery guides",
+      "source": "commit",
+      "ref": "#296"
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Sync the shared Pro Pass and Pro Gates kit",
+      "source": "commit",
+      "ref": "#294"
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Bound crash-cliff Convex scans; drop Clerk/Convex JS from marketing pages",
+      "source": "commit",
+      "ref": "#292"
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Extract Moving changelog to static JSON",
+      "source": "commit",
+      "ref": "#295"
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Ship first-party media uploads and responsive Moving tables",
+      "source": "commit",
+      "ref": "#293"
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Parse Moving MCP requests once and adopt usage limits v2",
+      "source": "commit",
+      "ref": "#290"
+    },
+    {
+      "date": "2026-12-08",
+      "title": "Reduce unit test setup and remove unused archives",
+      "source": "commit",
+      "ref": "#291"
+    },
+    {
+      "date": "2026-12-04",
+      "title": "Extract Layout Studio pure geometry and helpers to plan-geometry/studio (S15/S16)",
+      "source": "commit",
+      "ref": "#284"
+    },
+    {
+      "date": "2026-12-01",
+      "title": "Include offline_access in MCP OAuth scopes_supported",
+      "source": "commit",
+      "ref": "#289"
+    },
+    {
+      "date": "2026-11-30",
+      "title": "Expire new AI audio playback links after one minute",
+      "source": "commit",
+      "ref": "#288"
+    },
+    {
+      "date": "2026-11-29",
+      "title": "Vendor shared MCP connector media-read module v1.0.0",
+      "source": "commit",
+      "ref": "#287"
+    },
+    {
+      "date": "2026-11-29",
+      "title": "Share loose movable unit matchers and quantity handling",
+      "source": "commit",
+      "ref": "#286"
+    },
+    {
+      "date": "2026-11-29",
+      "title": "Extract Load Planner intake and follow-up helpers (S17)",
+      "source": "commit",
+      "ref": "#285"
+    },
+    {
+      "date": "2026-11-28",
+      "title": "Sync Life audio and usage-limits cores",
+      "source": "commit",
+      "ref": "#283"
+    },
+    {
+      "date": "2026-11-28",
+      "title": "Extract Moving upload plumbing and record structure progress",
+      "source": "commit",
+      "ref": "#282"
+    },
+    {
+      "date": "2026-11-25",
+      "title": "Route fork PR CI to GitHub-hosted runners",
+      "source": "commit",
+      "ref": "#281"
+    },
+    {
+      "date": "2026-11-25",
+      "title": "Reject unsafe MCP search cursor offsets",
+      "source": "commit",
+      "ref": "#280"
+    },
+    {
+      "date": "2026-11-25",
+      "title": "Fix older photo covers and unit galleries",
+      "source": "commit",
+      "ref": "#279"
+    },
+    {
+      "date": "2026-11-25",
+      "title": "CODE-08: Skip empty Queue capture history scans",
+      "source": "commit",
+      "ref": "#278"
+    },
+    {
+      "date": "2026-11-24",
+      "title": "Structure pass 2026-11-24: batch 1",
+      "source": "commit",
+      "ref": "#277"
+    },
+    {
+      "date": "2026-11-24",
+      "title": "Structure pass 2026-11-24: batch 2",
+      "source": "commit",
+      "ref": "#276"
+    },
+    {
+      "date": "2026-11-24",
+      "title": "Audit fixes 2026-11-24",
+      "source": "commit",
+      "ref": "#274"
+    },
+    {
+      "date": "2026-11-20",
+      "title": "Add private, bounded Room History",
+      "source": "commit",
+      "ref": "#270"
+    },
+    {
+      "date": "2026-11-19",
+      "title": "Clarify inventory and movable-unit empty states",
+      "source": "commit",
+      "ref": "#269"
+    },
+    {
+      "date": "2026-11-18",
+      "title": "Clarify optional AI review and direct permitted saves",
+      "source": "commit",
+      "ref": "#268"
+    },
+    {
+      "date": "2026-11-18",
+      "title": "Refresh the Moving homepage, FAQ and examples",
+      "source": "commit",
+      "ref": "#267"
+    },
+    {
+      "date": "2026-11-18",
+      "title": "Bring Drawn by Hand to the Moving homepage",
+      "source": "commit",
+      "ref": "#266"
+    },
+    {
+      "date": "2026-11-18",
+      "title": "Use the approved Moving mark on the website",
+      "source": "commit",
+      "ref": "#265"
+    },
+    {
+      "date": "2026-11-18",
+      "title": "Search API-key inventory before paginating",
+      "source": "commit",
+      "ref": "#264"
+    },
+    {
+      "date": "2026-11-18",
+      "title": "Refresh the home-screen app icons",
+      "source": "commit",
+      "ref": "#263"
+    },
+    {
+      "date": "2026-11-15",
+      "title": "AGENTS.md: Scott's real account for testing (read-mostly)",
+      "source": "commit",
+      "ref": "#262"
+    },
+    {
+      "date": "2026-11-15",
+      "title": "Run Sandbox against a cloud dev Convex deployment",
+      "source": "commit",
+      "ref": "#261"
+    },
+    {
+      "date": "2026-11-14",
+      "title": "Find older inventory in bounded OAuth searches",
+      "source": "commit",
+      "ref": "#260"
+    },
+    {
+      "date": "2026-11-13",
+      "title": "Fix intermittent grant bootstrap failure in unit tests",
+      "source": "commit",
+      "ref": "#257"
+    },
+    {
+      "date": "2026-11-12",
+      "title": "Add Moving account ledger, phone sheet and compact family row",
+      "source": "commit",
+      "ref": "#258"
+    },
+    {
+      "date": "2026-11-12",
+      "title": "Bump Next to 16.4.6 so Google Fonts kit URLs stop failing builds",
+      "source": "commit",
+      "ref": "#256"
+    },
+    {
+      "date": "2026-11-12",
+      "title": "AI upload routes: batch, inline and pending uploads",
+      "source": "commit",
+      "ref": "#255"
+    },
+    {
+      "date": "2026-11-12",
+      "title": "AWL-0017: storage check manifest",
+      "source": "commit",
+      "ref": "#254"
+    },
+    {
+      "date": "2026-11-12",
+      "title": "AWL-0017: audio backend (wave B1)",
+      "source": "commit",
+      "ref": "#253"
+    },
+    {
+      "date": "2026-11-12",
+      "title": "AWL-0017: storage allowance (wave A)",
+      "source": "commit",
+      "ref": "#252"
+    },
+    {
+      "date": "2026-11-10",
+      "title": "CI: run PR checks on the Mac mini runner",
+      "source": "commit",
+      "ref": "#251"
+    },
+    {
+      "date": "2026-11-09",
+      "title": "AWL-0016: AI suggestions in the Queue; Needs your input is a flag",
+      "source": "commit",
+      "ref": "#249"
+    },
+    {
+      "date": "2026-11-09",
+      "title": "CI: stop rerunning the PR checks on every push to main",
+      "source": "commit",
+      "ref": "#250"
+    },
+    {
+      "date": "2026-11-09",
+      "title": "AWL-0015: hide unchecked labels on unavailable shared packets",
+      "source": "commit",
+      "ref": "#248"
+    },
+    {
+      "date": "2026-11-09",
+      "title": "Verify Convex backend typechecks and Windows test parsing in CI",
+      "source": "commit",
+      "ref": "#245"
+    },
+    {
+      "date": "2026-11-09",
+      "title": "AWL-0015: AI access — full by default, narrow only",
+      "source": "commit",
+      "ref": "#247"
+    },
+    {
+      "date": "2026-11-06",
+      "title": "Tracker: add MOV-0048 for dellwin cleanup leftovers",
+      "source": "commit",
+      "ref": "#246"
+    },
+    {
+      "date": "2026-11-06",
+      "title": "Cloud sessions: install dependencies at session start (ride-along)",
+      "source": "commit",
+      "ref": "#239"
+    },
+    {
+      "date": "2026-11-02",
+      "title": "CI: allow manual runs at an exact commit (workflow_dispatch) (F-ci-dispatch)",
+      "source": "commit",
+      "ref": "#244"
+    }
+  ],
+  "pages": [
+    "/",
+    "/about",
+    "/admin",
+    "/admin/ai",
+    "/admin/health",
+    "/admin/operations",
+    "/admin/pro-passes",
+    "/admin/site",
+    "/admin/usage",
+    "/admin/users",
+    "/ai",
+    "/ai/start",
+    "/api",
+    "/app",
+    "/app/box-labels",
+    "/app/boxes/[boxId]",
+    "/app/claim-packet",
+    "/app/dashboard",
+    "/app/employer-packet",
+    "/app/items",
+    "/app/items/[moveId]",
+    "/app/load-plan-packet",
+    "/app/movable-units",
+    "/app/mover-packet",
+    "/app/moves",
+    "/app/moves/[moveId]",
+    "/app/moves/[moveId]/ai-review",
+    "/app/moves/[moveId]/boxes",
+    "/app/moves/[moveId]/capture",
+    "/app/moves/[moveId]/configure",
+    "/app/moves/[moveId]/inventory",
+    "/app/moves/[moveId]/load-plan",
+    "/app/moves/[moveId]/move-day",
+    "/app/moves/[moveId]/overview",
+    "/app/moves/[moveId]/packets",
+    "/app/moves/[moveId]/photos",
+    "/app/moves/[moveId]/plan",
+    "/app/moves/[moveId]/queue",
+    "/app/moves/[moveId]/sell",
+    "/app/moves/[moveId]/spaces",
+    "/app/pcs-packet",
+    "/app/queue",
+    "/app/queue/suggestions",
+    "/app/spaces-transport",
+    "/app/sub-manifest",
+    "/claims-inventory",
+    "/faq",
+    "/features",
+    "/mcp/guide",
+    "/pcs-moving",
+    "/privacy",
+    "/settings",
+    "/settings/ai",
+    "/settings/ai-connections",
+    "/share/[token]",
+    "/sign-in/[[...sign-in]]",
+    "/sign-up/[[...sign-up]]",
+    "/suggestions",
+    "/terms",
+    "/updates"
+  ],
+  "mcpTools": [
+    {
+      "name": "moving_add_household_member"
+    },
+    {
+      "name": "moving_add_images"
+    },
+    {
+      "name": "moving_add_item_from_photo"
+    },
+    {
+      "name": "moving_add_items_to_box"
+    },
+    {
+      "name": "moving_add_queue_item"
+    },
+    {
+      "name": "moving_apply_assignments"
+    },
+    {
+      "name": "moving_approve_ai_photo_suggestions"
+    },
+    {
+      "name": "moving_approve_ai_text_suggestions"
+    },
+    {
+      "name": "moving_approve_planning_suggestions"
+    },
+    {
+      "name": "moving_archive_documentation_profile"
+    },
+    {
+      "name": "moving_archive_item"
+    },
+    {
+      "name": "moving_archive_move_person"
+    },
+    {
+      "name": "moving_archive_move_records"
+    },
+    {
+      "name": "moving_archive_planned_item"
+    },
+    {
+      "name": "moving_ask_queue_question"
+    },
+    {
+      "name": "moving_attach_photo"
+    },
+    {
+      "name": "moving_attach_photos"
+    },
+    {
+      "name": "moving_batch_upsert_items"
+    },
+    {
+      "name": "moving_begin_media_upload"
+    },
+    {
+      "name": "moving_begin_media_upload_batch"
+    },
+    {
+      "name": "moving_capture_to_queue"
+    },
+    {
+      "name": "moving_check_cpsc_recalls"
+    },
+    {
+      "name": "moving_claim_queue"
+    },
+    {
+      "name": "moving_claim_queue_item"
+    },
+    {
+      "name": "moving_claim_queue_work"
+    },
+    {
+      "name": "moving_complete_queue_item"
+    },
+    {
+      "name": "moving_complete_queue_work"
+    },
+    {
+      "name": "moving_convert_item_to_box"
+    },
+    {
+      "name": "moving_convert_planned_item"
+    },
+    {
+      "name": "moving_create_box"
+    },
+    {
+      "name": "moving_create_documentation_profile"
+    },
+    {
+      "name": "moving_create_export"
+    },
+    {
+      "name": "moving_create_item"
+    },
+    {
+      "name": "moving_create_item_with_images"
+    },
+    {
+      "name": "moving_create_move"
+    },
+    {
+      "name": "moving_create_move_person"
+    },
+    {
+      "name": "moving_create_move_space"
+    },
+    {
+      "name": "moving_create_planned_item"
+    },
+    {
+      "name": "moving_create_share_link"
+    },
+    {
+      "name": "moving_create_transport_resource"
+    },
+    {
+      "name": "moving_create_transport_zone"
+    },
+    {
+      "name": "moving_delete_item"
+    },
+    {
+      "name": "moving_describe_connection"
+    },
+    {
+      "name": "moving_download_export"
+    },
+    {
+      "name": "moving_finalize_photo_upload"
+    },
+    {
+      "name": "moving_finish_media_upload"
+    },
+    {
+      "name": "moving_generate_ai_photo_suggestions"
+    },
+    {
+      "name": "moving_generate_ai_text_suggestions"
+    },
+    {
+      "name": "moving_generate_planning_suggestions"
+    },
+    {
+      "name": "moving_get_agent_context"
+    },
+    {
+      "name": "moving_get_ai_provider_status"
+    },
+    {
+      "name": "moving_get_api_capabilities"
+    },
+    {
+      "name": "moving_get_api_context"
+    },
+    {
+      "name": "moving_get_capacity_report"
+    },
+    {
+      "name": "moving_get_evidence_media"
+    },
+    {
+      "name": "moving_get_images"
+    },
+    {
+      "name": "moving_get_item"
+    },
+    {
+      "name": "moving_get_move_brief"
+    },
+    {
+      "name": "moving_get_move_day_checklist"
+    },
+    {
+      "name": "moving_get_move_overview"
+    },
+    {
+      "name": "moving_get_move_questions"
+    },
+    {
+      "name": "moving_get_move_records"
+    },
+    {
+      "name": "moving_get_move_summary"
+    },
+    {
+      "name": "moving_get_queue_item"
+    },
+    {
+      "name": "moving_list_ai_jobs"
+    },
+    {
+      "name": "moving_list_ai_photo_suggestions"
+    },
+    {
+      "name": "moving_list_ai_text_suggestions"
+    },
+    {
+      "name": "moving_list_archived_box_assignments"
+    },
+    {
+      "name": "moving_list_boxes"
+    },
+    {
+      "name": "moving_list_documentation_profiles"
+    },
+    {
+      "name": "moving_list_exports"
+    },
+    {
+      "name": "moving_list_household_members"
+    },
+    {
+      "name": "moving_list_items"
+    },
+    {
+      "name": "moving_list_move_people"
+    },
+    {
+      "name": "moving_list_move_spaces"
+    },
+    {
+      "name": "moving_list_moves"
+    },
+    {
+      "name": "moving_list_planned_items"
+    },
+    {
+      "name": "moving_list_planning_suggestions"
+    },
+    {
+      "name": "moving_list_queue"
+    },
+    {
+      "name": "moving_list_queue_items"
+    },
+    {
+      "name": "moving_list_queue_suggestions"
+    },
+    {
+      "name": "moving_list_queue_work"
+    },
+    {
+      "name": "moving_list_share_link_comments"
+    },
+    {
+      "name": "moving_list_share_links"
+    },
+    {
+      "name": "moving_list_transport"
+    },
+    {
+      "name": "moving_list_transport_resources"
+    },
+    {
+      "name": "moving_pack_boxes"
+    },
+    {
+      "name": "moving_place_box"
+    },
+    {
+      "name": "moving_plan_apply_ops"
+    },
+    {
+      "name": "moving_plan_get"
+    },
+    {
+      "name": "moving_plan_propose_ops"
+    },
+    {
+      "name": "moving_plan_snapshot"
+    },
+    {
+      "name": "moving_plan_summary"
+    },
+    {
+      "name": "moving_plans_list"
+    },
+    {
+      "name": "moving_reduce_connection"
+    },
+    {
+      "name": "moving_reject_ai_photo_suggestions"
+    },
+    {
+      "name": "moving_reject_ai_text_suggestions"
+    },
+    {
+      "name": "moving_reject_planning_suggestions"
+    },
+    {
+      "name": "moving_release_queue_item"
+    },
+    {
+      "name": "moving_release_queue_work"
+    },
+    {
+      "name": "moving_remove_item_from_box"
+    },
+    {
+      "name": "moving_report_queue_failure"
+    },
+    {
+      "name": "moving_request_queue_input"
+    },
+    {
+      "name": "moving_restore_box_assignment"
+    },
+    {
+      "name": "moving_revoke_share_link"
+    },
+    {
+      "name": "moving_save_box_intake"
+    },
+    {
+      "name": "moving_save_complete_result"
+    },
+    {
+      "name": "moving_save_inventory"
+    },
+    {
+      "name": "moving_save_move_context"
+    },
+    {
+      "name": "moving_save_planning_record"
+    },
+    {
+      "name": "moving_search_inventory"
+    },
+    {
+      "name": "moving_search_move_records"
+    },
+    {
+      "name": "moving_setup_move"
+    },
+    {
+      "name": "moving_start_photo_upload"
+    },
+    {
+      "name": "moving_submit_queue_result"
+    },
+    {
+      "name": "moving_suggest_assignments"
+    },
+    {
+      "name": "moving_update_box"
+    },
+    {
+      "name": "moving_update_documentation_profile"
+    },
+    {
+      "name": "moving_update_item"
+    },
+    {
+      "name": "moving_update_move"
+    },
+    {
+      "name": "moving_update_move_person"
+    },
+    {
+      "name": "moving_update_planned_item"
+    },
+    {
+      "name": "moving_update_transport_resource"
+    },
+    {
+      "name": "moving_update_transport_zone"
+    },
+    {
+      "name": "moving_upload_evidence_file"
+    },
+    {
+      "name": "moving_upload_evidence_image"
+    },
+    {
+      "name": "moving_upload_evidence_images"
+    },
+    {
+      "name": "moving_upload_media_inline"
+    },
+    {
+      "name": "moving_upsert_items"
+    },
+    {
+      "name": "moving_upsert_sale_listing"
+    },
+    {
+      "name": "moving_upsert_spaces"
+    },
+    {
+      "name": "moving_upsert_transport"
+    },
+    {
+      "name": "moving_withdraw_queue_suggestion"
+    }
+  ],
+  "proGates": [
+    {
+      "key": "householdTier",
+      "label": "Household tier (billing gates off by default in production)",
+      "free": "Free tier",
+      "pro": "Launch default · Plus · Pro · Internal unlimited"
+    },
+    {
+      "key": "activeMoves",
+      "label": "Active moves per household",
+      "free": "2",
+      "pro": "Launch 25 · Plus 50 · Pro 200 · Internal unlimited"
+    },
+    {
+      "key": "photoCount",
+      "label": "Photos per household",
+      "free": "250",
+      "pro": "Launch 10,000 · Plus 25,000 · Pro 100,000 · Internal unlimited"
+    },
+    {
+      "key": "aiJobsMonthly",
+      "label": "AI jobs per household per month",
+      "free": "50",
+      "pro": "Launch 2,000 · Plus 5,000 · Pro 25,000 · Internal unlimited"
+    },
+    {
+      "key": "aiEstimatedCentsMonthly",
+      "label": "Estimated AI cost per household per month",
+      "free": "$2.5",
+      "pro": "Launch $100 · Plus $250 · Pro $1,000 · Internal unlimited"
+    },
+    {
+      "key": "exportJobsMonthly",
+      "label": "Exports per household per month",
+      "free": "25",
+      "pro": "Launch 1,000 · Plus 2,500 · Pro 10,000 · Internal unlimited"
+    },
+    {
+      "key": "apiCallsMonthly",
+      "label": "API calls per household per month",
+      "free": "500",
+      "pro": "Launch 25,000 · Plus 100,000 · Pro 1,000,000 · Internal unlimited"
+    },
+    {
+      "key": "activeApiKeys",
+      "label": "Active API keys per household",
+      "free": "2",
+      "pro": "Launch 25 · Plus 50 · Pro 200 · Internal unlimited"
+    },
+    {
+      "key": "activeShareLinks",
+      "label": "Active share links per household",
+      "free": "5",
+      "pro": "Launch 250 · Plus 500 · Pro 2,500 · Internal unlimited"
+    },
+    {
+      "key": "storage",
+      "label": "Account storage (enforcement off by default)",
+      "free": "1 GB",
+      "pro": "50 GB on Launch, Plus, Pro and internal unlimited"
+    },
+    {
+      "key": "uploadsPerHour",
+      "label": "Uploads per hour",
+      "free": "200",
+      "pro": "200"
+    },
+    {
+      "key": "uploadsPerDay",
+      "label": "Uploads per day",
+      "free": "1000",
+      "pro": "1000"
+    },
+    {
+      "key": "uploadBytesPerDay",
+      "label": "Upload volume per day",
+      "free": "2 GB",
+      "pro": "2 GB"
+    },
+    {
+      "key": "downloadBytesPerDay",
+      "label": "Download volume per day (warn only)",
+      "free": "20 GB",
+      "pro": "20 GB"
+    },
+    {
+      "key": "maxUploadsInFlight",
+      "label": "Concurrent uploads",
+      "free": "20",
+      "pro": "20"
+    },
+    {
+      "key": "mcpBatchMaxItems",
+      "label": "MCP upload batch items",
+      "free": "25",
+      "pro": "25"
+    },
+    {
+      "key": "mcpBatchMaxBytes",
+      "label": "MCP upload batch metadata",
+      "free": "48 kB",
+      "pro": "48 kB"
+    },
+    {
+      "key": "image",
+      "label": "Image or PDF file maximum",
+      "free": "25 MiB",
+      "pro": "25 MiB"
+    },
+    {
+      "key": "audio",
+      "label": "Audio file maximum",
+      "free": "100 MiB",
+      "pro": "100 MiB"
+    },
+    {
+      "key": "video",
+      "label": "Video file maximum",
+      "free": "500 MiB",
+      "pro": "500 MiB"
+    },
+    {
+      "key": "voicenote",
+      "label": "Voice note maximum",
+      "free": "10 MB · 10 minutes",
+      "pro": "10 MB · 10 minutes"
+    },
+    {
+      "key": "complimentaryProPass",
+      "label": "Complimentary Pro Pass",
+      "free": "Eligible via admin grant",
+      "pro": "Temporary Pro access (365-day default, configurable)"
+    }
+  ],
+  "importExport": [
+    {
+      "direction": "import",
+      "format": "Photos and PDFs",
+      "detail": "Evidence upload"
+    },
+    {
+      "direction": "import",
+      "format": "Audio and video",
+      "detail": "Move evidence"
+    },
+    {
+      "direction": "export",
+      "format": "CSV and JSON",
+      "detail": "Inventory, boxes and assignments"
+    },
+    {
+      "direction": "export",
+      "format": "JSON",
+      "detail": "Account data export"
+    },
+    {
+      "direction": "export",
+      "format": "Printable packets",
+      "detail": "Published move and documentation views"
+    }
+  ],
+  "zeroComing": {
+    "clean": true,
+    "hits": 0,
+    "files": []
+  },
+  "extras": [
+    {
+      "key": "canonical",
+      "label": "Canonical OAuth tools",
+      "value": 24
+    },
+    {
+      "key": "legacy",
+      "label": "Compatibility OAuth tools",
+      "value": 33
+    },
+    {
+      "key": "apiKey",
+      "label": "API-key tools",
+      "value": 96
+    },
+    {
+      "key": "tiers",
+      "label": "Household tiers",
+      "value": 5
+    },
+    {
+      "key": "householdLimits",
+      "label": "Household entitlement dimensions",
+      "value": 9
+    },
+    {
+      "key": "mediaCaps",
+      "label": "Evidence upload classes",
+      "value": 4
+    }
+  ]
+}

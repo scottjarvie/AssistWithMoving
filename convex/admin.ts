@@ -1,3 +1,4 @@
+import { adminProofArgs } from "./lib/adminProof";
 import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
@@ -72,10 +73,10 @@ const overviewDistributionFields = new Set([
  * It returns a bare boolean so non-admins learn nothing; every admin read and
  * write still enforces its own guard. */
 export const viewerIsAdmin = query({
-  args: {},
-  handler: async (ctx): Promise<boolean> => {
+  args: { ...adminProofArgs },
+  handler: async (ctx, args): Promise<boolean> => {
     try {
-      await requireAppAdmin(ctx);
+      await requireAppAdmin(ctx, args.adminProof);
       return true;
     } catch {
       return false;
@@ -84,9 +85,9 @@ export const viewerIsAdmin = query({
 });
 
 export const overview = mutation({
-  args: {},
-  handler: async (ctx) => {
-    const admin = await requireAppAdmin(ctx);
+  args: { ...adminProofArgs },
+  handler: async (ctx, args) => {
+    const admin = await requireAppAdmin(ctx, args.adminProof);
     // One read budget shared by every scan below.
     const budget = createReadBudget();
     const now = Date.now();
@@ -237,13 +238,13 @@ export const overview = mutation({
 // the dashboard can load older matches page by page: a title that only exists
 // on an old record is always reachable.
 export const search = mutation({
-  args: {
+  args: { ...adminProofArgs,
     query: v.string(),
     limit: v.optional(v.number()),
     cursor: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const admin = await requireAppAdmin(ctx);
+    const admin = await requireAppAdmin(ctx, args.adminProof);
     const query = args.query.trim();
     const limit = clampLimit(args.limit, 8, 20);
 
@@ -491,11 +492,11 @@ export async function searchTablePage<TableName extends "users" | "households" |
 }
 
 export const getUser = mutation({
-  args: {
+  args: { ...adminProofArgs,
     userId: v.id("users"),
   },
   handler: async (ctx, args) => {
-    const admin = await requireAppAdmin(ctx);
+    const admin = await requireAppAdmin(ctx, args.adminProof);
     // One read budget shared by every scan below.
     const budget = createReadBudget();
     const user = await ctx.db.get(args.userId);
@@ -590,11 +591,11 @@ export const getUser = mutation({
 });
 
 export const getHousehold = mutation({
-  args: {
+  args: { ...adminProofArgs,
     householdId: v.id("households"),
   },
   handler: async (ctx, args) => {
-    const admin = await requireAppAdmin(ctx);
+    const admin = await requireAppAdmin(ctx, args.adminProof);
     // One read budget shared by every scan below.
     const budget = createReadBudget();
     const now = Date.now();
@@ -792,11 +793,11 @@ export const getHousehold = mutation({
 });
 
 export const getMove = mutation({
-  args: {
+  args: { ...adminProofArgs,
     moveId: v.id("moves"),
   },
   handler: async (ctx, args) => {
-    const admin = await requireAppAdmin(ctx);
+    const admin = await requireAppAdmin(ctx, args.adminProof);
     // One read budget shared by every scan below.
     const budget = createReadBudget();
     const now = Date.now();

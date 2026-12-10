@@ -1,3 +1,4 @@
+import { adminProofArgs } from "./lib/adminProof";
 import { internal } from "./_generated/api";
 import {
   internalMutation,
@@ -32,9 +33,9 @@ export const observabilityScanCaps = {
 const creationSkewMs = 60 * 60 * 1000;
 
 export const status = mutation({
-  args: {},
-  handler: async (ctx) => {
-    const admin = await requireAppAdmin(ctx);
+  args: { ...adminProofArgs },
+  handler: async (ctx, args) => {
+    const admin = await requireAppAdmin(ctx, args.adminProof);
     // One read budget shared by every scan below.
     const budget = createReadBudget();
     const now = Date.now();

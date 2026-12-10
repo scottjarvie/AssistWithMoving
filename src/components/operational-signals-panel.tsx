@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useOperationsAccess } from "@/components/admin/operations-access";
 import { useMutation } from "convex/react";
 import {
   Activity,
@@ -97,6 +98,7 @@ type ObservabilityStatus = {
 };
 
 export function OperationalSignalsPanel() {
+  const adminProof = useOperationsAccess()?.proof;
   const loadStatus = useMutation(api.observability.status);
   const [status, setStatus] = useState<ObservabilityStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -107,7 +109,7 @@ export function OperationalSignalsPanel() {
 
     async function loadInitial() {
       try {
-        const nextStatus = (await loadStatus({})) as ObservabilityStatus;
+        const nextStatus = (await loadStatus({ adminProof })) as ObservabilityStatus;
         if (!cancelled) {
           setStatus(nextStatus);
         }
@@ -126,13 +128,13 @@ export function OperationalSignalsPanel() {
     return () => {
       cancelled = true;
     };
-  }, [loadStatus]);
+  }, [adminProof, loadStatus]);
 
   async function refresh() {
     setLoading(true);
     setMessage(null);
     try {
-      const nextStatus = (await loadStatus({})) as ObservabilityStatus;
+      const nextStatus = (await loadStatus({ adminProof })) as ObservabilityStatus;
       setStatus(nextStatus);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not load observability.");

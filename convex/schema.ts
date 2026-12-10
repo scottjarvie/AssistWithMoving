@@ -873,7 +873,17 @@ const aiGrantFields = {
 };
 
 export default defineSchema({
+  // Daily operator aggregates. No account identifiers or customer content.
+  adminDaily: defineTable({
+    day: v.string(),
+    metric: v.string(),
+    shard: v.number(),
+    values: v.record(v.string(), v.number()),
+  }).index("by_day_metric_shard", ["day", "metric", "shard"])
+    .index("by_metric_day", ["metric", "day"]),
+
   ...usageLimitTables,
+  usageCounters: usageLimitTables.usageCounters.index("by_ready_bytes", ["ready", "storedBytes"]),
   // Global public notices. Deliberately independent of account privacy exports.
   cpscRecallCache: defineTable({
     slot: v.number(),
@@ -899,6 +909,7 @@ export default defineSchema({
     lastSeenAt: v.number(),
   })
     .index("by_clerk_user_id", ["clerkUserId"])
+    .index("by_role_status", ["appRole", "status"])
     .index("by_email", ["email"])
     .index("by_status", ["status"]),
 
@@ -1633,7 +1644,8 @@ export default defineSchema({
     policy: v.optional(connectionPolicy), ownBaseline: v.optional(connectionPolicy), ownSources: v.optional(v.array(v.object({ sourceGrantId: v.string(), sourceRevision: v.number() }))), pendingFloor: v.optional(v.boolean()), inherited: v.optional(v.boolean()), inheritedSources: v.optional(v.array(v.object({ sourceGrantId: v.string(), sourceRevision: v.number() }))), forgottenAt: v.optional(v.number()),
     label: v.string(), isCurrent: v.boolean(), generation: v.number(), createdAt: v.number(),
     supersededAt: v.optional(v.number()), lastUsedAt: v.optional(v.number()), lastToolName: v.optional(v.string()),
-  }).index("by_owner_client", ["ownerUserId", "verifiedClientId"])
+  }).index("by_current_kind", ["isCurrent", "kind"])
+    .index("by_owner_client", ["ownerUserId", "verifiedClientId"])
     .index("by_owner_current", ["ownerUserId", "isCurrent"])
     .index("by_owner_generation", ["ownerUserId", "generation", "isCurrent"])
     .index("by_access_current", ["accessOwnerId", "isCurrent"])

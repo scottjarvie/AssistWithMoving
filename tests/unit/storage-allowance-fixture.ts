@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { api, internal } from "../../convex/_generated/api";
 import schema from "../../convex/schema";
 import { hashApiKey, generateApiKeySecret, apiKeyPrefix } from "../../convex/lib/apiKeys";
+import { withAdminProof } from "../helpers/admin-proof";
 import { nativeWebsiteIdentity } from "../helpers/website-session";
 
 const storage = vi.hoisted(() => ({ objects: new Map<string, { bytes: Uint8Array; mime: string; version: string }>(), deletes: [] as string[], puts: [] as string[], failDelete: false, failPut: false, failHead: new Set<string>(), revealOlder: false, onHead: null as null | ((key: string) => Promise<void>), onSourceRead: null as null | ((url: string) => Promise<void>), sourceReads: [] as string[] }));
@@ -61,7 +62,7 @@ export async function fixture({ cap = 10000, backfilled = true, mode = "on" as "
     return { owner, householdId, moveId, settings, adminId };
   });
   const person = t.withIdentity(nativeWebsiteIdentity("synthetic-owner"));
-  const admin = t.withIdentity(nativeWebsiteIdentity("synthetic-admin"));
+  const admin = withAdminProof(t, "synthetic-admin");
   const beginArgs = (operationId: string, sizeBytes = png.byteLength) => ({ householdId: ids.householdId, moveId: ids.moveId, operationId, mimeType: "image/png", sizeBytes });
   const sessionArgs = (operationId: string, bytes = png.byteLength) => ({ householdId: ids.householdId, moveId: ids.moveId, operationId, originalBucket: "synthetic", originalStorageKey: `${operationId}-original`, expectedMimeType: "image/png", expectedSizeBytes: bytes, expiresAt: Date.now() + 900000 });
   const actor = { apiKeyId: "synthetic-internal-actor", createdByUserId: ids.owner };

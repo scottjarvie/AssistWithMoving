@@ -1,0 +1,15 @@
+.moving-admin-pagination,
+.moving-admin-return {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 1rem;
+}
+
+.acc-root .moving-admin-pagination a,
+.acc-root .moving-admin-return a {
+  color: var(--acc-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

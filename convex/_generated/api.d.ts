@@ -10,6 +10,8 @@
 
 import type * as accountPrivacy from "../accountPrivacy.js";
 import type * as admin from "../admin.js";
+import type * as adminCommandCenter from "../adminCommandCenter.js";
+import type * as adminDaily from "../adminDaily.js";
 import type * as aiGrants from "../aiGrants.js";
 import type * as aiJobs from "../aiJobs.js";
 import type * as aiMediaMultipart from "../aiMediaMultipart.js";
@@ -53,6 +55,9 @@ import type * as inventoryDuplicates from "../inventoryDuplicates.js";
 import type * as items from "../items.js";
 import type * as lib_accountPrivacy from "../lib/accountPrivacy.js";
 import type * as lib_admin from "../lib/admin.js";
+import type * as lib_adminCommandCenter_contract from "../lib/adminCommandCenter/contract.js";
+import type * as lib_adminCommandCenter_convexGuard from "../lib/adminCommandCenter/convexGuard.js";
+import type * as lib_adminProof from "../lib/adminProof.js";
 import type * as lib_adminSummaries from "../lib/adminSummaries.js";
 import type * as lib_aiGrants from "../lib/aiGrants.js";
 import type * as lib_aiMediaCapability from "../lib/aiMediaCapability.js";
@@ -96,6 +101,7 @@ import type * as lib_ingestionQueue from "../lib/ingestionQueue.js";
 import type * as lib_inventoryDuplicates from "../lib/inventoryDuplicates.js";
 import type * as lib_inventorySearch from "../lib/inventorySearch.js";
 import type * as lib_legacyUploadResponse from "../lib/legacyUploadResponse.js";
+import type * as lib_liveAdmin from "../lib/liveAdmin.js";
 import type * as lib_mcpClientIdentity from "../lib/mcpClientIdentity.js";
 import type * as lib_mcpConnector_contract from "../lib/mcpConnector/contract.js";
 import type * as lib_mcpConnector_instructions from "../lib/mcpConnector/instructions.js";
@@ -239,6 +245,8 @@ import type {
 declare const fullApi: ApiFromModules<{
   accountPrivacy: typeof accountPrivacy;
   admin: typeof admin;
+  adminCommandCenter: typeof adminCommandCenter;
+  adminDaily: typeof adminDaily;
   aiGrants: typeof aiGrants;
   aiJobs: typeof aiJobs;
   aiMediaMultipart: typeof aiMediaMultipart;
@@ -282,6 +290,9 @@ declare const fullApi: ApiFromModules<{
   items: typeof items;
   "lib/accountPrivacy": typeof lib_accountPrivacy;
   "lib/admin": typeof lib_admin;
+  "lib/adminCommandCenter/contract": typeof lib_adminCommandCenter_contract;
+  "lib/adminCommandCenter/convexGuard": typeof lib_adminCommandCenter_convexGuard;
+  "lib/adminProof": typeof lib_adminProof;
   "lib/adminSummaries": typeof lib_adminSummaries;
   "lib/aiGrants": typeof lib_aiGrants;
   "lib/aiMediaCapability": typeof lib_aiMediaCapability;
@@ -325,6 +336,7 @@ declare const fullApi: ApiFromModules<{
   "lib/inventoryDuplicates": typeof lib_inventoryDuplicates;
   "lib/inventorySearch": typeof lib_inventorySearch;
   "lib/legacyUploadResponse": typeof lib_legacyUploadResponse;
+  "lib/liveAdmin": typeof lib_liveAdmin;
   "lib/mcpClientIdentity": typeof lib_mcpClientIdentity;
   "lib/mcpConnector/contract": typeof lib_mcpConnector_contract;
   "lib/mcpConnector/instructions": typeof lib_mcpConnector_instructions;
