@@ -134,6 +134,8 @@ it("keeps family storage allowance literals out of site logic", async () => {
   }
   for (const code of ["const x = 1e9", "const x = 2 ** 30", "const x = 1024 ** 3", "const x = 10 * 1_000 * 1_000 * 1_000", "const x = 1 << 30"]) expect(storageLiteral(code).length, code).toBeGreaterThan(0);
   for (const path of [...files("convex"), ...files("src"), ...files("mcp-server"), ...files("shared"), ...files("infra"), ...files("scripts")]) {
+    // The synced Command Center contract uses 1e9 as a display-unit divisor, never an allowance.
+    if (path === "convex/lib/adminCommandCenter/contract.ts" || path === "src/components/admin/commandCenter/contract.ts") continue;
     if (path === "convex/lib/media/audio.ts" || path === "shared/media-limits.mjs" || path === "shared/audio.mjs" || path === "convex/lib/usageLimits/core.ts" || path === "shared/usage-limits.mjs" || /\.(test|spec)\./.test(path)) continue;
     expect(storageLiteral(readFileSync(path, "utf8"), path), path).toEqual([]);
   }

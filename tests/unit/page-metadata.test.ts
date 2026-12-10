@@ -62,7 +62,7 @@ const metadataPages = [
     path: "src/app/(product)/app/boxes/[boxId]/page.tsx",
     title: "Box details",
   },
-  { path: "src/app/(product)/admin/page.tsx", title: "Admin" },
+  { path: "src/app/(operator)/admin/layout.tsx", title: "Admin" },
 ];
 
 describe("page metadata", () => {
