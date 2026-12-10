@@ -237,6 +237,12 @@ function renderLoadPlannerBoard() {
   );
 }
 
+// The rough-unit paste intake is a lazily loaded chunk behind a launcher.
+async function openRoughIntake(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Paste a rough list" }));
+  return screen.findByLabelText("Rough movable unit list");
+}
+
 function makeItem(
   id: string,
   name: string,
@@ -489,6 +495,7 @@ describe("LoadPlannerBoard task tabs", () => {
     const user = userEvent.setup();
 
     renderLoadPlannerBoard();
+    const roughList = await openRoughIntake(user);
 
     expect(screen.getByText(/Paste a list first/i)).toBeInTheDocument();
     expect(
@@ -498,7 +505,7 @@ describe("LoadPlannerBoard task tabs", () => {
     ).toHaveTextContent("Copy AI handoff");
 
     await user.type(
-      screen.getByLabelText("Rough movable unit list"),
+      roughList,
       "Garage: B-020 shop tools 42 lb -> Moving truck / Front",
     );
 
@@ -661,6 +668,12 @@ describe("LoadPlannerBoard task tabs", () => {
     expect(screen.getAllByText("BOX-001").length).toBeGreaterThan(1);
     expect(screen.getAllByText("Floor lamp").length).toBeGreaterThan(1);
     expect(screen.getAllByText("Loose item").length).toBeGreaterThan(1);
+    // The paste intake stays a closed launcher until someone opens it.
+    expect(screen.getByText("Rough unit intake")).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Rough movable unit list"),
+    ).not.toBeInTheDocument();
+    await openRoughIntake(user);
     expect(screen.getByText("Assistant handoff")).toBeInTheDocument();
     expect(
       screen.getByText(/rough in boxes and large loose items through MCP/i),
@@ -1305,7 +1318,7 @@ describe("LoadPlannerBoard task tabs", () => {
 
     renderLoadPlannerBoard();
 
-    await user.click(screen.getByLabelText("Rough movable unit list"));
+    await user.click(await openRoughIntake(user));
     await user.paste(
       "Garage: 2 medium boxes 30 lb 18x16x12 3 cu ft, treadmill 220 lb 72x34x58, camera backpack goes with me 12 lb 14x8x10 1.5 cu ft",
     );
@@ -1397,6 +1410,13 @@ describe("LoadPlannerBoard task tabs", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "2 new boxes will receive the next B-### codes.",
     );
+    // Preview/save parity: the saved rows add up to the previewed rough totals.
+    const savedWeights = [
+      ...loadPlannerData.mutations.boxCreate.mock.calls,
+      ...loadPlannerData.mutations.itemCreate.mock.calls,
+    ].map(([args]) => args.estimatedWeightLb as number);
+    expect(savedWeights).toHaveLength(4);
+    expect(savedWeights.reduce((sum, value) => sum + value, 0)).toBe(292);
   });
 
   it("creates rough boxes with user-provided box codes", async () => {
@@ -1404,7 +1424,7 @@ describe("LoadPlannerBoard task tabs", () => {
 
     renderLoadPlannerBoard();
 
-    await user.click(screen.getByLabelText("Rough movable unit list"));
+    await user.click(await openRoughIntake(user));
     await user.paste(
       "Garage: B-012 kitchen dishes 35 lb 18x12x12, #13 Christmas totes",
     );
@@ -1450,7 +1470,7 @@ describe("LoadPlannerBoard task tabs", () => {
     renderLoadPlannerBoard();
 
     await user.type(
-      screen.getByLabelText("Rough movable unit list"),
+      await openRoughIntake(user),
       "Garage: B-012 kitchen dishes, b 012 hardware, B-013 books",
     );
     await user.click(screen.getByRole("button", { name: "Parse list" }));
@@ -1477,7 +1497,7 @@ describe("LoadPlannerBoard task tabs", () => {
     renderLoadPlannerBoard();
 
     await user.type(
-      screen.getByLabelText("Rough movable unit list"),
+      await openRoughIntake(user),
       "Living room: Floor lamp 12 lb, floor lamp 10 lb, side table",
     );
     await user.click(screen.getByRole("button", { name: "Parse list" }));
@@ -1514,7 +1534,7 @@ describe("LoadPlannerBoard task tabs", () => {
     renderLoadPlannerBoard();
 
     await user.type(
-      screen.getByLabelText("Rough movable unit list"),
+      await openRoughIntake(user),
       "Living room: floor lamp 15 lb 60x10x10 -> Moving truck / Front",
     );
     await user.click(screen.getByRole("button", { name: "Parse list" }));
@@ -1558,7 +1578,7 @@ describe("LoadPlannerBoard task tabs", () => {
     renderLoadPlannerBoard();
 
     await user.type(
-      screen.getByLabelText("Rough movable unit list"),
+      await openRoughIntake(user),
       "Garage: box #20 shop tools -> Moving truck / Front, planer 90 lb -> Moving truck / Front",
     );
     await user.click(screen.getByRole("button", { name: "Parse list" }));
@@ -1610,7 +1630,7 @@ describe("LoadPlannerBoard task tabs", () => {
     renderLoadPlannerBoard();
 
     await user.type(
-      screen.getByLabelText("Rough movable unit list"),
+      await openRoughIntake(user),
       "Garage: boxes 1-3 medium boxes 30 lb 18x16x12",
     );
     await user.click(screen.getByRole("button", { name: "Parse list" }));
@@ -1651,7 +1671,7 @@ describe("LoadPlannerBoard task tabs", () => {
     renderLoadPlannerBoard();
 
     await user.type(
-      screen.getByLabelText("Rough movable unit list"),
+      await openRoughIntake(user),
       "Garage: 3 medium boxes 30 lb 18x16x12",
     );
     await user.click(screen.getByRole("button", { name: "Parse list" }));
@@ -1693,6 +1713,53 @@ describe("LoadPlannerBoard task tabs", () => {
     );
   });
 
+  it("retries only the rough rows left after a partial save", async () => {
+    const user = userEvent.setup();
+    loadPlannerData.mutations.boxCreate
+      .mockResolvedValueOnce("box_created_1")
+      .mockRejectedValueOnce(new Error("Network unavailable."))
+      .mockResolvedValue("box_created_retry");
+
+    renderLoadPlannerBoard();
+
+    await user.type(
+      await openRoughIntake(user),
+      "Garage: 3 medium boxes 30 lb 18x16x12",
+    );
+    await user.click(screen.getByRole("button", { name: "Parse list" }));
+    await user.click(screen.getByRole("button", { name: "Create units" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "1 movable unit was saved before the batch stopped. 2 rows still need review before retry.",
+      ),
+    );
+    expect(
+      within(screen.getByLabelText("Parsed rough list summary")).getByLabelText(
+        "Selected: 2",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Create units" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "2 movable units saved from the rough list (2 created, 0 updated).",
+      ),
+    );
+    const savedLabels = loadPlannerData.mutations.boxCreate.mock.calls.map(
+      ([args]) => args.label,
+    );
+    // Box 1 was saved once; the retry only sends the rows that were left.
+    expect(savedLabels).toEqual([
+      "medium box 1",
+      "medium box 2",
+      "medium box 2",
+      "medium box 3",
+    ]);
+    expect(screen.queryByText("Review parsed units")).not.toBeInTheDocument();
+  });
+
   it("keeps every rough row available when the first box save fails", async () => {
     const user = userEvent.setup();
     loadPlannerData.mutations.boxCreate.mockRejectedValueOnce(
@@ -1702,7 +1769,7 @@ describe("LoadPlannerBoard task tabs", () => {
     renderLoadPlannerBoard();
 
     await user.type(
-      screen.getByLabelText("Rough movable unit list"),
+      await openRoughIntake(user),
       "Garage: 2 medium boxes 30 lb 18x16x12",
     );
     await user.click(screen.getByRole("button", { name: "Parse list" }));
@@ -1724,7 +1791,7 @@ describe("LoadPlannerBoard task tabs", () => {
     renderLoadPlannerBoard();
 
     await user.type(
-      screen.getByLabelText("Rough movable unit list"),
+      await openRoughIntake(user),
       "Kitchen: BOX-001 kitchen essentials 25 lb 20x12x12",
     );
     await user.click(screen.getByRole("button", { name: "Parse list" }));

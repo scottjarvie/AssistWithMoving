@@ -1,5 +1,8 @@
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import { parseOptionalNumber } from "@/lib/inventory-detail";
+import {
+  parsedDimensionsFromFields,
+  positiveNumber,
+} from "@/lib/movable-unit-measurement-input";
 import {
   calculateMovableUnitVolumeCuFt,
   type MovableUnit,
@@ -961,11 +964,6 @@ export function resolveRoughLoadAssignment(
   };
 }
 
-export function positiveNumber(value: string) {
-  const parsed = parseOptionalNumber(value);
-  return typeof parsed === "number" && parsed > 0 ? parsed : undefined;
-}
-
 export function roughVolumeEstimate({
   explicitVolume,
   dimensionsIn,
@@ -1054,24 +1052,4 @@ export function parsedDimensions(row: RoughMovableUnitRow) {
   });
 }
 
-export function parsedDimensionsFromFields({
-  lengthIn: lengthValue,
-  widthIn: widthValue,
-  heightIn: heightValue,
-}: {
-  lengthIn: string;
-  widthIn: string;
-  heightIn: string;
-}) {
-  const lengthIn = positiveNumber(lengthValue);
-  const widthIn = positiveNumber(widthValue);
-  const heightIn = positiveNumber(heightValue);
-  if (!lengthIn && !widthIn && !heightIn) {
-    return undefined;
-  }
-  return {
-    ...(lengthIn ? { lengthIn } : {}),
-    ...(widthIn ? { widthIn } : {}),
-    ...(heightIn ? { heightIn } : {}),
-  };
-}
+export { parsedDimensionsFromFields, positiveNumber };

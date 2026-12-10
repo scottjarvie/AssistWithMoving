@@ -32,7 +32,7 @@ import type {
   BoxReport,
   EstimateReport,
   PlannerFilter,
-} from "./load-planner-board";
+} from "@/components/load-planner-types";
 
 const plannerFilters: { key: PlannerFilter; label: string }[] = [
   { key: "all", label: "All" },
