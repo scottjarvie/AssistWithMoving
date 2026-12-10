@@ -1,13 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useQuery } from "convex/react";
 import { Truck } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import {
+  BulkAssignmentPanel,
+  LoadPlannerZoneBoard,
+  UnboxedItemsPanel,
+} from "@/components/load-planner-lazy-views";
 import { MovableUnitsPanel } from "@/components/load-planner-movable-units";
 import {
   matchesPlannerFilter,
@@ -25,7 +29,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { buildLoadPlanPacketPath } from "@/lib/load-plan-packet";
 import {
@@ -42,30 +45,9 @@ export type {
   PlannerFilter,
 } from "@/components/load-planner-types";
 
-// The Board, Assign and Loose items tabs are inactive on first load (Movable
-// units is the default task), so their views load in separate chunks the first
-// time someone opens one of those tabs. The rough-unit paste intake inside the
-// Movable units task is lazy too (see load-planner-rough-intake-launcher).
-function LoadPlannerPanelFallback() {
-  return <Skeleton className="h-24 rounded-md" />;
-}
-const LoadPlannerZoneBoard = dynamic(
-  () =>
-    import("@/components/load-planner-zone-board").then(
-      (m) => m.LoadPlannerZoneBoard,
-    ),
-  { loading: LoadPlannerPanelFallback },
-);
-const BulkAssignmentPanel = dynamic(
-  () =>
-    import("@/components/load-planner-board-panels").then((m) => m.BulkAssignmentPanel),
-  { loading: LoadPlannerPanelFallback },
-);
-const UnboxedItemsPanel = dynamic(
-  () =>
-    import("@/components/load-planner-board-panels").then((m) => m.UnboxedItemsPanel),
-  { loading: LoadPlannerPanelFallback },
-);
+// Board, Assign and Loose items load in their own chunks (load-planner-lazy-views),
+// and the rough-unit paste intake inside Movable units is lazy too
+// (load-planner-rough-intake-launcher).
 
 type LoadPlannerTask = "units" | "board" | "assign" | "unboxed";
 
@@ -148,6 +130,10 @@ export function LoadPlannerBoard({
   const [unitSearch, setUnitSearch] = useState("");
   const [unitKindFilter, setUnitKindFilter] =
     useState<MovableUnitFilter>("all");
+  // Once the rough-unit intake is opened, the Movable units panel stays mounted
+  // (hidden) on other tabs so a pasted draft, edited rows, partial-save retry
+  // rows and any in-flight save survive a tab switch.
+  const [roughIntakeOpen, setRoughIntakeOpen] = useState(false);
 
   const writes = useLoadPlannerWrites({
     householdId,
@@ -395,7 +381,11 @@ export function LoadPlannerBoard({
             </p>
           ) : null}
 
-          <TabsContent value="units">
+          <TabsContent
+            value="units"
+            forceMount={roughIntakeOpen || undefined}
+            hidden={activePlannerTask !== "units"}
+          >
             <MovableUnitsPanel
               existingBoxes={boxes}
               filter={unitKindFilter}
@@ -410,6 +400,8 @@ export function LoadPlannerBoard({
               onAssignUnits={(input) => writes.assignMovableUnits(input)}
               onCreated={writes.setMessage}
               onSearchChange={setUnitSearch}
+              roughIntakeOpen={roughIntakeOpen}
+              onOpenRoughIntake={() => setRoughIntakeOpen(true)}
               onUpdateMeasurements={(input) =>
                 void writes.updateMovableUnitMeasurements(input)
               }

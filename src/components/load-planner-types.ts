@@ -175,4 +175,6 @@ export type RoughMovableUnitIntakeProps = {
   moveId: Id<"moves"> | null;
   onCreated: (message: string) => void;
   resourcesWithZones: ResourcesWithZones | undefined;
+  // Move focus into the paste box on mount (set when a person opens it).
+  focusOnMount?: boolean;
 };

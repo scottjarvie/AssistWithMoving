@@ -497,6 +497,11 @@ describe("LoadPlannerBoard task tabs", () => {
     renderLoadPlannerBoard();
     const roughList = await openRoughIntake(user);
 
+    expect(screen.getByText("Assistant handoff")).toBeInTheDocument();
+    expect(
+      screen.getByText(/rough in boxes and large loose items through MCP/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Supports box ranges/i)).toBeInTheDocument();
     expect(screen.getByText(/Paste a list first/i)).toBeInTheDocument();
     expect(
       screen.getByRole("button", {
@@ -673,17 +678,6 @@ describe("LoadPlannerBoard task tabs", () => {
     expect(
       screen.queryByLabelText("Rough movable unit list"),
     ).not.toBeInTheDocument();
-    await openRoughIntake(user);
-    expect(screen.getByText("Assistant handoff")).toBeInTheDocument();
-    expect(
-      screen.getByText(/rough in boxes and large loose items through MCP/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", {
-        name: "Copy rough movable unit handoff",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Supports box ranges/i)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Open BOX-001 contents" }),
     ).toHaveAttribute(
@@ -1758,6 +1752,74 @@ describe("LoadPlannerBoard task tabs", () => {
       "medium box 3",
     ]);
     expect(screen.queryByText("Review parsed units")).not.toBeInTheDocument();
+  });
+
+  it("moves focus from the launcher into the rough-unit paste box", async () => {
+    const user = userEvent.setup();
+
+    renderLoadPlannerBoard();
+
+    const roughList = await openRoughIntake(user);
+    await waitFor(() => expect(roughList).toHaveFocus());
+  });
+
+  it("keeps an open rough-intake draft and its retry rows across tab switches", async () => {
+    const user = userEvent.setup();
+    loadPlannerData.mutations.boxCreate
+      .mockResolvedValueOnce("box_created_1")
+      .mockRejectedValueOnce(new Error("Network unavailable."))
+      .mockResolvedValue("box_created_retry");
+
+    renderLoadPlannerBoard();
+
+    const roughList = await openRoughIntake(user);
+    await user.type(roughList, "Garage: 3 medium boxes 30 lb 18x16x12");
+
+    // An unparsed draft survives a trip to another tab.
+    await user.click(screen.getByRole("tab", { name: "Board: 1 box" }));
+    expect(
+      screen.getByLabelText("Rough movable unit list", {
+        selector: "textarea",
+      }),
+    ).not.toBeVisible();
+    await user.click(
+      screen.getByRole("tab", { name: "Movable units: 2 units" }),
+    );
+    expect(screen.getByLabelText("Rough movable unit list")).toHaveValue(
+      "Garage: 3 medium boxes 30 lb 18x16x12",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Paste a rough list" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Parse list" }));
+    await user.click(screen.getByRole("button", { name: "Create units" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "1 movable unit was saved before the batch stopped. 2 rows still need review before retry.",
+      ),
+    );
+
+    // The rows left after a partial save survive a tab switch too.
+    await user.click(
+      screen.getByRole("tab", { name: "Loose items: 1 item" }),
+    );
+    await user.click(
+      screen.getByRole("tab", { name: "Movable units: 2 units" }),
+    );
+    expect(screen.queryByDisplayValue("medium box 1")).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("medium box 2")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("medium box 3")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Create units" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "2 movable units saved from the rough list (2 created, 0 updated).",
+      ),
+    );
+    expect(
+      loadPlannerData.mutations.boxCreate.mock.calls.map(([args]) => args.label),
+    ).toEqual(["medium box 1", "medium box 2", "medium box 2", "medium box 3"]);
   });
 
   it("keeps every rough row available when the first box save fails", async () => {

@@ -107,10 +107,17 @@ describe("load planner lazy boundary", () => {
     expect(launcher).toMatch(
       /dynamic\(\s*\(\)\s*=>\s*import\("@\/components\/load-planner-rough-intake"\)/,
     );
-    const shell = fs.readFileSync(shellPath, "utf8");
-    expect(shell).toMatch(
-      /dynamic\(\s*\(\)\s*=>\s*import\("@\/components\/load-planner-zone-board"\)/,
+    const lazyViews = fs.readFileSync(
+      path.join(srcRoot, "components/load-planner-lazy-views.tsx"),
+      "utf8",
     );
+    for (const view of ["load-planner-zone-board", "load-planner-board-panels"]) {
+      expect(lazyViews).toMatch(
+        new RegExp(
+          `dynamic\\(\\s*\\(\\)\\s*=>\\s*import\\("@/components/${view}"\\)`,
+        ),
+      );
+    }
   });
 
   it("never imports the rough-unit intake statically anywhere in src", () => {

@@ -6,7 +6,7 @@
 // opens the intake (see RoughMovableUnitIntakeLauncher), so none of it ships
 // in the default load-plan bundle.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { ClipboardPaste, PackageCheck } from "lucide-react";
 
@@ -59,7 +59,14 @@ export function RoughMovableUnitIntake({
   moveId,
   onCreated,
   resourcesWithZones,
+  focusOnMount = false,
 }: RoughMovableUnitIntakeProps) {
+  const pasteTextareaRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focusOnMount) {
+      pasteTextareaRef.current?.focus();
+    }
+  }, [focusOnMount]);
   const [pasteText, setPasteText] = useState("");
   const [rows, setRows] = useState<RoughMovableUnitRow[]>([]);
   const [creating, setCreating] = useState(false);
@@ -392,6 +399,7 @@ export function RoughMovableUnitIntake({
       </div>
 
       <Textarea
+        ref={pasteTextareaRef}
         className="mt-3 min-h-24"
         value={pasteText}
         aria-label="Rough movable unit list"

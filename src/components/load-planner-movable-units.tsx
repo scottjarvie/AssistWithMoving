@@ -57,6 +57,8 @@ export function MovableUnitsPanel({
   onCreated,
   onSearchChange,
   onUpdateMeasurements,
+  roughIntakeOpen,
+  onOpenRoughIntake,
 }: {
   existingBoxes: readonly BoxRecord[] | undefined;
   filter: MovableUnitFilter;
@@ -75,6 +77,8 @@ export function MovableUnitsPanel({
   onFilterChange: (value: MovableUnitFilter) => void;
   onCreated: (message: string) => void;
   onSearchChange: (value: string) => void;
+  roughIntakeOpen: boolean;
+  onOpenRoughIntake: () => void;
 }) {
   const usesDesktopUnitTable = useMediaQuery("(min-width: 768px)");
   const readiness = summarizeMovableUnitReadiness(units);
@@ -269,6 +273,8 @@ export function MovableUnitsPanel({
       />
 
       <RoughMovableUnitIntakeLauncher
+        open={roughIntakeOpen}
+        onOpen={onOpenRoughIntake}
         existingBoxes={existingBoxes}
         existingLooseUnits={units.filter((unit) => unit.kind === "looseItem")}
         householdId={householdId}
