@@ -327,16 +327,19 @@ describe("CPSC Convex actions and cache", () => {
     const { web } = await seedAccount();
     vi.useFakeTimers();
     const cancel = vi.fn();
-    const started = Promise.withResolvers<void>();
+    let resolveStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      resolveStarted = resolve;
+    });
     const fetch = vi.fn()
       .mockImplementationOnce(async () => {
-        started.resolve();
+        resolveStarted();
         return new Response(new ReadableStream({ cancel }));
       })
       .mockImplementationOnce(async () => Response.json([]));
     vi.stubGlobal("fetch", fetch);
     const pending = web.action(api.cpscRecalls.check, { keyword: "heater" });
-    await started.promise;
+    await started;
     await vi.advanceTimersByTimeAsync(7_999);
     expect(fetch).toHaveBeenCalledOnce();
     expect(cancel).not.toHaveBeenCalled();
