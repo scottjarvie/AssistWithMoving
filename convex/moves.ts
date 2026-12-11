@@ -1,5 +1,6 @@
 import { bumpOwnerRevision } from "./usageLimits";
 import { retainPhotoForDeletion, eraseSessions } from "./lib/storageDeletion";
+import { deleteQueueItem } from "./lib/queuePulseProjection";
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
@@ -619,6 +620,7 @@ export const purgePage = internalMutation({
         await retainPhotoForDeletion(ctx, row, Date.now(), { ownerId, leaseSaved: true, noGeneratedObjects });
         owners.add(ownerId);
       }
+      else if (entry.table === "queueItems") await deleteQueueItem(ctx, row._id);
       else if (entry.table !== "photoUploadSessions") await ctx.db.delete(row._id);
     }
     if (entry.table === "photoUploadSessions") await eraseSessions(ctx, page.page);

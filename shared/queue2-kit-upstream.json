@@ -1,0 +1,19 @@
+{
+  "kit": "Assist With Queue 2.0 Stage 0 Kit",
+  "repository": "github.com/scottjarvie/AssistWithLife",
+  "commit": "49509363b2d1a84192f7be08bbe5d4905b745816",
+  "pullRequest": 198,
+  "script": "scripts/sync-queue2-kit.mjs",
+  "check": "node scripts/sync-queue2-kit.mjs <moving-checkout> --dest src/components/queue2Kit --check",
+  "destinations": {
+    "ui": "src/components/queue2Kit",
+    "convex": "convex/lib/queue2Kit"
+  },
+  "versions": {
+    "contract": "1.0.0",
+    "ui": "1.0.0",
+    "css": "1.0.0",
+    "projection": "1.0.0",
+    "watch": "1.0.0"
+  }
+}

@@ -1,0 +1,93 @@
+/* Moving theme for the shared Queue 2.0 Quick Capture kit (the kit CSS stays untouched). */
+.moving-quick-capture,
+.moving-quick-capture .queue2-dialog {
+  --queue2-surface: var(--card);
+  --queue2-ink: var(--foreground);
+  --queue2-border: var(--border);
+  --queue2-action: var(--primary);
+  --queue2-action-ink: var(--primary-foreground);
+  --queue2-context: var(--muted);
+}
+
+.moving-quick-capture { display: contents; }
+
+.moving-quick-capture .queue2-trigger,
+.shell-queue-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: .5rem .85rem;
+  border: 1px solid var(--primary);
+  border-radius: .75rem;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.moving-quick-capture .queue2-trigger:focus-visible,
+.shell-queue-trigger:focus-visible {
+  outline: 2px solid var(--ring, var(--primary));
+  outline-offset: 2px;
+}
+
+/* The site's own Watch dialog shows the prompt only once a watch is bound. */
+.moving-quick-capture .queue2-watch > label,
+.moving-quick-capture .queue2-watch > textarea,
+.moving-quick-capture .queue2-watch > button { display: none; }
+
+.moving-quick-capture .queue2-context {
+  padding: .35rem .6rem;
+  border-radius: .5rem;
+  background: var(--muted);
+  max-inline-size: 100%;
+}
+
+.moving-quick-capture textarea {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  padding: .6rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  resize: vertical;
+}
+
+.shell-queue-picker { display: grid; gap: .5rem; }
+.shell-queue-picker button { inline-size: 100% !important; text-align: start; }
+
+.shell-queue-connections {
+  display: grid;
+  gap: .4rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.shell-queue-connections legend { margin-block-end: .4rem; font-weight: 600; }
+
+.shell-queue-connections label {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  min-block-size: 44px;
+  padding: .4rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.shell-queue-connections input { inline-size: 1.15rem; block-size: 1.15rem; flex: none; }
+
+.shell-queue-prompt { display: grid; gap: .5rem; min-inline-size: 0; }
+

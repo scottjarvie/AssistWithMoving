@@ -423,6 +423,7 @@ Canonical tools and the scope each one requires:
 - `release_queue_work` — `moving.queue.work`
 - `ask_queue_question` — `moving.queue.work`
 - `complete_queue_work` — `moving.queue.work`
+- `queue_pulse` — `moving.queue.work` (shared Queue 2.0 kit; listed without the `moving_` prefix; read-only, zero writes)
 - `archive_move_records` — `moving.archive`
 
 Use `send_feedback` only when the person asks you to send a bug, feature idea,

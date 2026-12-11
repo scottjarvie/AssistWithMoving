@@ -9,6 +9,7 @@ import { connectionChange, connectionRequest, previousChange, safeConnectionText
 import { SETTINGS_REFUSAL, reducedAccess, type Reduction } from "./connectionReduction";
 import { requireHouseholdPermission } from "./permissions";
 import { resolveMoveAccess } from "./moveAccess";
+import { stopQueueWatchForConnection } from "./queuePulseProjection";
 
 type Ctx = QueryCtx | MutationCtx;
 export type Access = Doc<"aiAccessOwners">;
@@ -300,6 +301,8 @@ export async function narrowConnection(ctx: MutationCtx, connection: Connection,
   } });
   if (connection.kind === "oauth") await writeFloor(ctx, root, [...root.entries.filter(row => row.sourceGrantId !== sourceId), entry]);
   else await mirrorKey(ctx, connection, next);
+  // Any reduction of this connection ends a Queue watch bound to it, and only that watch.
+  await stopQueueWatchForConnection(ctx, connection.ownerUserId, connection._id);
   access = next;
   const receipt = await connectionChange(ctx, { ownerUserId: access.ownerUserId, accessOwnerId: access._id, connectionId: String(connection._id), actor: "ai", before, after: snapshot(access, connection), message: `Your AI ${input.action ?? "narrowed"} its access. ${connection.kind === "oauth" ? "New AI connections will inherit this limit." : "This affects only this key."}`, opId: input.opId, requestKey: connectionRequest(input) });
   return { version: access.revision, receipt, settings: SETTINGS_URL };
@@ -378,6 +381,10 @@ export async function changeByPerson(ctx: MutationCtx, connection: Connection, i
   await ctx.db.patch(connection._id, { policy: policy(next), ownBaseline: chosen, inherited: widens ? false : connection.inherited, inheritedSources: widens ? [] : connection.inheritedSources, forgottenAt: input.action === "forget" ? Date.now() : widens ? undefined : connection.forgottenAt, isCurrent: input.action === "forget" ? false : widens ? true : connection.isCurrent });
   if (connection.kind === "oauth") await writeFloor(ctx, root, entries);
   else await mirrorKey(ctx, connection, next);
+  // Pause, revoke, limit changes and forget end a Queue watch bound to this
+  // connection only. Its lease also records the authority revision it was
+  // started under, so even a widening needs a fresh, person-started watch.
+  await stopQueueWatchForConnection(ctx, connection.ownerUserId, connection._id);
   if ((connection.isCurrent && input.action === "forget") || (!connection.isCurrent && widens)) { const currentRoot = (await ctx.db.get(root._id))!; await ctx.db.patch(root._id, { connectionCount: Math.max(0, currentRoot.connectionCount + (input.action === "forget" ? -1 : 1)) }); }
   access = { ...next, entries };
   const activeConnection = (await ctx.db.get(connection._id))!;

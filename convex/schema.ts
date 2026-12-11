@@ -2222,6 +2222,9 @@ export default defineSchema({
     .index("by_move_owner_updated", ["moveId", "ownerUserId", "updatedAt"])
     .index("by_move_updated", ["moveId", "updatedAt"])
     .index("by_owner_updated", ["ownerUserId", "updatedAt"])
+    // Stable order for the Queue pulse backfill: createdAt never changes, so a
+    // bookkeeping write cannot move a row across a saved cursor.
+    .index("by_owner_created", ["ownerUserId", "createdAt"])
     .index("by_household_updated", ["householdId", "updatedAt"])
     .index("by_move_domain_ref", ["moveId", "domainRefType", "domainRefId"])
     .index("by_move_owner_idempotency", [
@@ -2235,6 +2238,39 @@ export default defineSchema({
       searchField: "directive",
       filterFields: ["moveId", "state", "ownerUserId"],
     }),
+
+  // Queue 2.0 pulse projection: one row per Queue owner, folded in the same
+  // transaction as every canonical queueItems write. `ready: false` means the
+  // counts are being rebuilt; the pulse refuses with not_ready until a bounded
+  // backfill publishes them. The optional watch lease is bound to exactly one
+  // recorded, client-bound OAuth grant and its authority revision.
+  queuePulseCounters: defineTable({
+    ownerUserId: v.id("users"),
+    seq: v.number(),
+    p: v.number(),
+    n: v.number(),
+    changedAtSec: v.number(),
+    ready: v.boolean(),
+    backfill: v.optional(v.object({
+      seq: v.number(),
+      cursor: v.union(v.string(), v.null()),
+      p: v.number(),
+      n: v.number(),
+    })),
+    backfillScheduledAt: v.optional(v.number()),
+    watch: v.optional(v.object({
+      status: v.union(v.literal("pending"), v.literal("active"), v.literal("stopped"), v.literal("expired")),
+      generation: v.number(),
+      opKey: v.string(),
+      handle: v.string(),
+      minutes: v.union(v.literal(15), v.literal(30)),
+      expiresAtMs: v.number(),
+    })),
+    watchGrantId: v.optional(v.id("aiGrants")),
+    watchClientId: v.optional(v.string()),
+    watchConnectionId: v.optional(v.id("aiAccessConnections")),
+    watchRevision: v.optional(v.number()),
+  }).index("by_owner", ["ownerUserId"]),
 
   // Append-only, item-scoped history. This is user-inspectable Queue provenance;
   // auditLogs remains the broader security/operations trail.

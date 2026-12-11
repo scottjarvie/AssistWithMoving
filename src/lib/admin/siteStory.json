@@ -852,6 +852,9 @@
       "name": "moving_withdraw_queue_suggestion"
     },
     {
+      "name": "queue_pulse"
+    },
+    {
       "name": "send_feedback"
     }
   ],

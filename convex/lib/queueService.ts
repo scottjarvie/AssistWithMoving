@@ -4,6 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { recordAuditEvent } from "./audit";
 import { queueSuggestionFingerprint } from "./queueSuggestions";
+import { insertQueueItem, patchQueueItem } from "./queuePulseProjection";
 import {
   assertExpectedQueueVersion,
   assertQueueStateInvariant,
@@ -555,7 +556,7 @@ export async function createQueueItem(
     Math.max(Math.floor(input.maxAttempts ?? queueDefaultMaxAttempts), 1),
     10,
   );
-  const queueItemId = await ctx.db.insert("queueItems", {
+  const queueItemId = await insertQueueItem(ctx, {
     householdId: input.householdId,
     moveId: input.moveId,
     ownerUserId,
@@ -707,7 +708,7 @@ export async function claimQueueItem(
     claimedByUserId: actor.userId,
     claimedByApiKeyId: actor.apiKeyId,
   });
-  await ctx.db.patch(item._id, {
+  await patchQueueItem(ctx, item._id, {
     state: "working",
     nextStep,
     waitingReason: undefined,
@@ -753,7 +754,7 @@ export async function releaseQueueItem(
   const reason = normalizeQueueText(input.reason, "reason", 1000);
   if (!reason) throw new ConvexError("A release reason is required.");
   const now = Date.now();
-  await ctx.db.patch(item._id, {
+  await patchQueueItem(ctx, item._id, {
     state: "waitingForAi",
     waitingReason: "ready",
     nextStep: undefined,
@@ -808,7 +809,7 @@ export async function releaseExpiredQueueClaim(
   }
   const reason = normalizeQueueText(input.reason, "reason", 1000);
   if (!reason) throw new ConvexError("A release reason is required.");
-  await ctx.db.patch(item._id, {
+  await patchQueueItem(ctx, item._id, {
     state:
       queueNeedsInput(item) || !queueIsWork(item) ? item.state : "waitingForAi",
     waitingReason: "ready",
@@ -857,7 +858,7 @@ export async function requestQueueInput(
   );
   assertQueueStateInvariant({ state: "needsYou", requiredAction });
   const now = Date.now();
-  await ctx.db.patch(item._id, {
+  await patchQueueItem(ctx, item._id, {
     claimedByUserId: undefined,
     claimedByApiKeyId: undefined,
     claimedByLabel: undefined,
@@ -913,7 +914,7 @@ export async function provideQueueInput(
   if (!response && !input.clearOnly)
     throw new ConvexError("A response is required.");
   const now = Date.now();
-  await ctx.db.patch(item._id, {
+  await patchQueueItem(ctx, item._id, {
     state: effectiveQueueState(item, now),
     needsInput: false,
     needsInputAt: undefined,
@@ -972,7 +973,7 @@ export async function completeQueueItem(
     resultRefs,
   });
   const now = Date.now();
-  await ctx.db.patch(item._id, {
+  await patchQueueItem(ctx, item._id, {
     state: "done",
     terminalReason: "completed",
     resultSummary,
@@ -1045,7 +1046,7 @@ export async function linkQueueResultWithoutTransition(
     resultRef,
   ].slice(-50);
   const now = Date.now();
-  await ctx.db.patch(item._id, {
+  await patchQueueItem(ctx, item._id, {
     resultSummary,
     resultRefs,
     version: item.version + 1,
@@ -1110,7 +1111,7 @@ export async function reportQueueFailure(
     transition.state === "needsYou"
       ? `Review this failed handoff and choose whether to revise or cancel it: ${message}`
       : undefined;
-  await ctx.db.patch(item._id, {
+  await patchQueueItem(ctx, item._id, {
     state: transition.state === "needsYou" ? item.state : "waitingForAi",
     needsInput: transition.state === "needsYou" ? true : item.needsInput,
     needsInputAt: transition.state === "needsYou" ? now : undefined,
@@ -1185,7 +1186,7 @@ export async function finishQueueItemWithoutWork(
   const reason = normalizeQueueText(input.reason, "reason", 2000);
   if (!reason) throw new ConvexError("A terminal reason is required.");
   const now = Date.now();
-  await ctx.db.patch(item._id, {
+  await patchQueueItem(ctx, item._id, {
     state: "done",
     terminalReason: input.terminalReason,
     resultSummary: reason,
@@ -1326,7 +1327,7 @@ export async function reviewQueueSuggestion(
   }
   // First person action is permanent, including after archive/reopen cycles.
   if (!isWithdraw) patch.suggestionActedAt = item.suggestionActedAt ?? now;
-  await ctx.db.patch(item._id, patch);
+  await patchQueueItem(ctx, item._id, patch);
   await recordQueueActivity(ctx, item, actor, {
     type: "suggestionReviewed",
     fromState: item.state,

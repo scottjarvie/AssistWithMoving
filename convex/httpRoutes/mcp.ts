@@ -34,11 +34,14 @@ import {
 } from "../lib/aiGrants";
 import {
   ClientIdentityError,
+  oauthClientHistoryKey,
   oauthClientIdFromClaims,
   resolveClientIdentity,
   type ResolvedClientIdentity,
 } from "../lib/mcpClientIdentity";
 import { sendFeedbackTool } from "../lib/feedbackKit/feedbackMcp";
+import { QUEUE2_PULSE_CACHE_CONTROL, QUEUE2_PULSE_TOOL, assertQueuePulseByteCeiling } from "../lib/queue2Kit/contract";
+import type { QueuePulseReply } from "../queuePulse";
 
 /**
  * The canonical catalog. A tool appears to a connected AI only when the
@@ -74,11 +77,12 @@ export const STATELESS_MOVING_TOOL_NAMES = [
   "release_queue_work",
   "ask_queue_question",
   "complete_queue_work",
+  "queue_pulse",
   "archive_move_records",
 ] as const;
 
 /** Tools whose contract is owned by a shared Assist With kit, not by Moving. */
-const SHARED_KIT_TOOLS: ReadonlySet<string> = new Set([sendFeedbackTool.name]);
+const SHARED_KIT_TOOLS: ReadonlySet<string> = new Set([sendFeedbackTool.name, QUEUE2_PULSE_TOOL.name]);
 
 const SERVER_NAME = "assistwithmoving";
 const SERVER_VERSION = "0.4.0";
@@ -582,6 +586,62 @@ const spaceSchema = z
   .refine((value) => !value.spaceId || value.expectedUpdatedAt !== undefined, {
     message: "Space corrections require expectedUpdatedAt.",
   });
+
+const QUEUE_PULSE_SCOPE: MovingScope = "moving.queue.work";
+const queuePulseInput = z.object({ watchHandle: z.string().max(100).optional() }).strict();
+
+/** The compact queue_pulse body: the serialized pulse, or {"v":2,"error":...}. Always <=93 UTF-8 bytes. */
+export function queuePulseToolResult(reply: QueuePulseReply) {
+  const text = reply.ok ? reply.body : JSON.stringify({ v: 2, error: reply.error });
+  assertQueuePulseByteCeiling(text);
+  return { content: [{ type: "text" as const, text }], ...(reply.ok ? {} : { isError: true }) };
+}
+
+/**
+ * Read the pulse for a verified caller with queries only: no touch, receipt,
+ * telemetry, activity, audit or scheduler write is reachable from here.
+ */
+export async function readQueuePulseForMcp(
+  actionCtx: Pick<ActionCtx, "runQuery">,
+  subject: string,
+  clientId: string,
+  watchHandle?: string,
+): Promise<QueuePulseReply> {
+  const access = await actionCtx.runQuery(internal.aiGrants.grantsForPrincipal, { subject, clientId });
+  const grantId = access.grants?.[0]?.grantId;
+  if (access.needsConnectionTouch || !grantId || !access.scopes.includes(QUEUE_PULSE_SCOPE)) {
+    return { ok: false, error: "unauthorized" };
+  }
+  let historyKey: string;
+  try { historyKey = oauthClientHistoryKey(clientId); } catch { return { ok: false, error: "unauthorized" }; }
+  return actionCtx.runQuery(internal.queuePulse.readForMcp, {
+    subject, clientId: historyKey, grantId: String(grantId), handle: watchHandle, now: Date.now(),
+  });
+}
+
+function queuePulseCall(envelope: any): { id: unknown; args: unknown } | null {
+  if (!envelope || Array.isArray(envelope) || envelope.jsonrpc !== "2.0" || envelope.method !== "tools/call") return null;
+  if (envelope.params?.name !== QUEUE2_PULSE_TOOL.name || envelope.id === undefined || envelope.id === null) return null;
+  return { id: envelope.id, args: envelope.params.arguments ?? {} };
+}
+
+/** Serve queue_pulse before any connection touch or grant-use write. */
+async function serveQueuePulse(
+  actionCtx: ActionCtx, subject: string, clientId: string, call: { id: unknown; args: unknown },
+) {
+  const parsed = queuePulseInput.safeParse(call.args);
+  const body = parsed.success
+    ? { jsonrpc: "2.0", id: call.id, result: queuePulseToolResult(await readQueuePulseForMcp(actionCtx, subject, clientId, parsed.data.watchHandle).catch(() => ({ ok: false as const, error: "not_ready" as const }))) }
+    : { jsonrpc: "2.0", id: call.id, error: { code: -32602, message: "queue_pulse accepts only an optional watchHandle." } };
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": QUEUE2_PULSE_CACHE_CONTROL,
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
 
 export function createMovingServer(
   actionCtx: ActionCtx,
@@ -1478,6 +1538,28 @@ export function createMovingServer(
     },
   );
 
+  // Queue 2.0 pulse. Registered outside registerGranted so no grant-use
+  // receipt, telemetry or scheduler call can follow it; the /mcp handler
+  // also answers single calls before its connection touch.
+  if (granted.has(QUEUE_PULSE_SCOPE)) {
+    server.registerTool(
+      QUEUE2_PULSE_TOOL.name,
+      {
+        title: "Queue pulse",
+        description: QUEUE2_PULSE_TOOL.description,
+        inputSchema: queuePulseInput,
+        annotations: { ...QUEUE2_PULSE_TOOL.annotations },
+      },
+      async (input: { watchHandle?: string }) => {
+        try {
+          return queuePulseToolResult(await readQueuePulseForMcp(actionCtx, principal.subject, principal.clientId, input.watchHandle));
+        } catch {
+          return queuePulseToolResult({ ok: false, error: "not_ready" });
+        }
+      },
+    );
+  }
+
   registerGranted(
     "archive_move_records",
     {
@@ -1638,6 +1720,10 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
         }),
     });
     const clientId = identity.clientId;
+    // queue_pulse is answered here, before the connection touch below and
+    // before the SDK's tool layer, so a pulse read performs zero writes.
+    const pulse = queuePulseCall(envelope);
+    if (pulse) return serveQueuePulse(actionCtx, subject, clientId, pulse);
     try {
       const lookup = () => actionCtx.runQuery(internal.aiGrants.grantsForPrincipal, { subject, clientId });
       let access = await lookup();

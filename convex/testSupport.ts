@@ -1,4 +1,5 @@
 import { retainPhotoForDeletion, eraseSessions } from "./lib/storageDeletion";
+import { deleteQueueItem } from "./lib/queuePulseProjection";
 import { v } from "convex/values";
 
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
@@ -534,6 +535,7 @@ async function deleteDocs<TableName extends TableNames>(
       const row = await ctx.db.get(doc._id);
       if (row && "originalStorageKey" in row && "derivativeRefs" in row) { await retainPhotoForDeletion(ctx, row as unknown as Doc<"itemPhotos">); continue; }
       if (row && "originalStorageKey" in row && "expectedSizeBytes" in row) { sessions.push(row as unknown as Doc<"photoUploadSessions">); continue; }
+      if (row && "directive" in row && "attemptCount" in row) { await deleteQueueItem(ctx, doc._id as unknown as Id<"queueItems">); continue; }
     }
     await ctx.db.delete(doc._id);
   }

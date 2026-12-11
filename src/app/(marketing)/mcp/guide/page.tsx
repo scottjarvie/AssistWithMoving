@@ -103,6 +103,7 @@ const canonicalToolCatalog = [
       "release_queue_work",
       "ask_queue_question",
       "complete_queue_work",
+      "queue_pulse",
     ],
   },
   {
