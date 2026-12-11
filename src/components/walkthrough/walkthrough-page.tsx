@@ -20,7 +20,8 @@ import { LiveCapture, type CaptureProgress } from "./live-capture";
 import { RescueGalleryView, type GallerySelection } from "./rescue-gallery";
 import { WalkthroughStartPanel, type StartStatus } from "./start-panel";
 
-const URL_EPOCH_MS = 10 * 60_000;
+// Half the relay link lifetime, so every link on screen has at least five minutes left.
+const URL_EPOCH_MS = 5 * 60_000;
 const subscribeNever = () => () => undefined;
 
 function progressLabel(progress: CaptureProgress) {

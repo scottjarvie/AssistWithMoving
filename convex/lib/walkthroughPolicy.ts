@@ -54,8 +54,11 @@ export function maxWavBytes(seconds: number) {
   return Math.ceil((seconds + WALKTHROUGH_DURATION_TOLERANCE_SEC + 1) * 16_000) * 2 + 4_096;
 }
 
-/** `dataOffset` is where the samples start, so callers can prove the chunk fits the file. */
-export type WavInfo = { sampleRate: number; channels: number; bitsPerSample: number; dataOffset: number; dataBytes: number; durationSec: number };
+/**
+ * `riffEnd` is where the RIFF chunk says the file ends and `dataOffset` is where
+ * the samples start, so callers can prove both fit the real file.
+ */
+export type WavInfo = { sampleRate: number; channels: number; bitsPerSample: number; riffEnd: number; dataOffset: number; dataBytes: number; durationSec: number };
 
 /** Read a RIFF/WAVE header. Returns null for anything that is not PCM WAV. */
 export function parseWavHeader(bytes: Uint8Array): WavInfo | null {
@@ -63,6 +66,7 @@ export function parseWavHeader(bytes: Uint8Array): WavInfo | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const text = (offset: number) => String.fromCharCode(...bytes.subarray(offset, offset + 4));
   if (text(0) !== "RIFF" || text(8) !== "WAVE") return null;
+  const riffEnd = 8 + view.getUint32(4, true);
   let offset = 12;
   let format: { channels: number; sampleRate: number; bitsPerSample: number; audioFormat: number } | null = null;
   while (offset + 8 <= bytes.length) {
@@ -83,6 +87,7 @@ export function parseWavHeader(bytes: Uint8Array): WavInfo | null {
         sampleRate: format.sampleRate,
         channels: format.channels,
         bitsPerSample: format.bitsPerSample,
+        riffEnd,
         dataOffset: body,
         dataBytes: size,
         durationSec: size / frameBytes / format.sampleRate,
@@ -104,7 +109,29 @@ export function wavDurationCeiling(args: {
   retainVideoClip: boolean;
 }) {
   const allowance = args.maxSecondsAtCapture + WALKTHROUGH_DURATION_TOLERANCE_SEC;
-  if (!args.retainVideoClip) return allowance + 0.1;
+  if (!args.retainVideoClip) return allowance;
+  // Recorder and container clocks drift by a few tenths; allow that drift
+  // around the clip, never past the plan allowance.
   const media = Math.max(args.measuredDurationSec ?? args.declaredDurationSec, args.declaredDurationSec);
-  return Math.min(allowance, media) + 0.1;
+  return Math.min(allowance, media + WALKTHROUGH_DURATION_TOLERANCE_SEC);
+}
+
+/** Lower-case hex for a SHA-256 given as hex or base64 (Convex `_storage` uses base64). */
+export function sha256Hex(value: string | undefined | null): string | null {
+  if (!value) return null;
+  if (/^[0-9a-f]{64}$/i.test(value)) return value.toLowerCase();
+  try {
+    const binary = atob(value);
+    if (binary.length !== 32) return null;
+    return Array.from(binary, (char) => char.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}
+
+/** True when the first bytes really are the kind the relay is about to serve. */
+export function matchesStagedMagic(contentType: "image/jpeg" | "audio/wav", head: Uint8Array) {
+  if (contentType === "image/jpeg") return head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  const text = (offset: number) => String.fromCharCode(...head.subarray(offset, offset + 4));
+  return head.length >= 12 && text(0) === "RIFF" && text(8) === "WAVE";
 }

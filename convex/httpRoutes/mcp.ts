@@ -912,7 +912,7 @@ export function createMovingServer(
     Object.fromEntries(keys.filter((key) => input[key] !== undefined).map((key) => [key, input[key]]));
   registerGranted("walkthrough_get_triage", {
     title: "Get walkthrough triage",
-    description: "Read one of the person's Talk While You Walk captures: transcript, room chapters, numbered contact sheets, an audio link and a page of compact frame summaries (★ isManualSnap marks frames the person snapped on purpose). Find walkthroughIds in get_move_brief with a moveId. Continue with nextCursor and the same walkthroughId. Links expire after 15 minutes; call again for fresh ones.",
+    description: "Read one of the person's Talk While You Walk captures: transcript, room chapters, numbered contact sheets, an audio link and a page of compact frame summaries (★ isManualSnap marks frames the person snapped on purpose). Find walkthroughIds in get_move_brief with a moveId. Continue with nextCursor and the same walkthroughId. Links expire after 10 minutes; call again for fresh ones.",
     inputSchema: z.object({ walkthroughId, cursor: pageCursor, limit: pageLimit }).strict(),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
   }, async (input) => {

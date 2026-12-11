@@ -27,7 +27,7 @@ import {
 import {
   WALKTHROUGH_DURATION_TOLERANCE_SEC, WALKTHROUGH_MAX_CHAPTERS, WALKTHROUGH_MAX_IMAGE_BYTES,
   WALKTHROUGH_MAX_OPEN_PER_PERSON, WALKTHROUGH_MAX_SEGMENT_CHARS, WALKTHROUGH_MAX_SHEET_BYTES,
-  WALKTHROUGH_MAX_TRANSCRIPT_SEGMENTS, maxWavBytes, parseWavHeader, walkthroughAllowanceFor, wavDurationCeiling,
+  WALKTHROUGH_MAX_TRANSCRIPT_SEGMENTS, maxWavBytes, parseWavHeader, sha256Hex, walkthroughAllowanceFor, wavDurationCeiling,
 } from "./lib/walkthroughPolicy";
 import {
   alignedFrames, assetsOf, blobsOf, chapterLabel, commitKeeperPromotion, enqueueBlobRelease,
@@ -58,6 +58,8 @@ function finite(value: number, name: string, min = 0, max = Number.MAX_SAFE_INTE
 }
 
 async function requireWalkthrough(ctx: Ctx, walkthroughId: Id<"walkthroughs">, permission: "inventory:read" | "inventory:edit") {
+  // Staging is the person's own website surface; AI connections use the MCP tools.
+  await requirePersonConnectionManagement(ctx);
   const walkthrough = await ctx.db.get(walkthroughId);
   if (!walkthrough) refuse("Walkthrough not found.");
   const policy = await requireMovePermission(ctx, walkthrough.householdId, walkthrough.moveId, permission);
@@ -76,14 +78,35 @@ async function requireUploading(ctx: MutationCtx, walkthroughId: Id<"walkthrough
   return access;
 }
 
-/** A blob is accepted once: never another asset's, and of the declared type and size. */
-async function requireFreshBlob(ctx: MutationCtx, storageId: Id<"_storage">, types: readonly string[], maxBytes: number) {
+type Declared = { sizeBytes: number; sha256?: string };
+const ORPHAN_UPLOAD_AGE_MS = 24 * 60 * 60_000;
+
+function requireHexDigest(value: string | undefined, label: string) {
+  if (value !== undefined && !/^[0-9a-f]{64}$/i.test(value)) refuse(`${label} checksum must be a hex SHA-256.`);
+}
+
+/** Every content type a walkthrough upload slot may carry. The orphan sweep keys on these. */
+export const WALKTHROUGH_UPLOAD_TYPES = ["image/jpeg", "audio/wav", "audio/x-wav", "audio/wave", "video/mp4", "video/quicktime", "video/webm"] as const;
+const WAV_TYPES = ["audio/wav", "audio/x-wav", "audio/wave"];
+
+/**
+ * A blob is accepted once: never another asset's, never older than the
+ * walkthrough, of an allowed type and size, and exactly what the client said it
+ * sent. Refusals never delete anything; unclaimed uploads are swept later by
+ * the server alone (see sweepOrphanUploads).
+ */
+async function admitBlob(ctx: Ctx, walkthrough: Doc<"walkthroughs">, storageId: Id<"_storage">, rule: { types: readonly string[]; maxBytes: number }, declared?: Declared) {
   const blob = await ctx.db.system.get(storageId);
   if (!blob) refuse("That upload did not arrive. Try again.");
   if (await isAttached(ctx, storageId)) refuse("That upload is already attached.");
+  if (blob._creationTime < walkthrough._creationTime) refuse("That upload is older than this walkthrough.");
   const type = blob.contentType?.split(";")[0].trim().toLowerCase() ?? "";
-  if (!types.includes(type)) refuse("That upload has the wrong file type.");
-  if (blob.size <= 0 || blob.size > maxBytes) refuse("That upload is too large.");
+  if (!rule.types.includes(type)) refuse("That upload has the wrong file type.");
+  if (blob.size <= 0 || blob.size > rule.maxBytes) refuse("That upload is too large.");
+  if (declared) {
+    if (!Number.isInteger(declared.sizeBytes) || declared.sizeBytes !== blob.size) refuse("That upload does not match its declared size.");
+    if (declared.sha256 !== undefined && sha256Hex(blob.sha256) !== declared.sha256.toLowerCase()) refuse("That upload does not match its checksum.");
+  }
   return { size: blob.size, type };
 }
 
@@ -93,25 +116,6 @@ async function isAttached(ctx: Ctx, storageId: Id<"_storage">) {
     ctx.db.query("walkthroughAssets").withIndex("by_crop_storage", (q) => q.eq("cropStorageId", storageId)).first(),
   ]);
   return Boolean(asset || crop);
-}
-
-/**
- * What the server may safely say about an upload before it is staged. A blob is
- * disposable only when nothing references it, it was uploaded through a typed
- * upload URL (internal relay chunks carry no content type) and it arrived after
- * this walkthrough began. Anything else is never deleted on a refusal.
- */
-async function inspectUpload(ctx: Ctx, walkthrough: Doc<"walkthroughs">, storageId: Id<"_storage">) {
-  const blob = await ctx.db.system.get(storageId);
-  if (!blob) return null;
-  const type = blob.contentType?.split(";")[0].trim().toLowerCase() ?? "";
-  const attached = await isAttached(ctx, storageId);
-  return {
-    size: blob.size,
-    type,
-    attached,
-    disposable: !attached && type !== "" && blob._creationTime >= walkthrough._creationTime,
-  };
 }
 
 async function existingAsset(ctx: Ctx, walkthroughId: Id<"walkthroughs">, kind: Doc<"walkthroughAssets">["kind"], number: number) {
@@ -138,6 +142,7 @@ function assetBase(walkthrough: Doc<"walkthroughs">, now: number) {
 export const capturePolicy = query({
   args: { householdId: v.id("households"), moveId: v.id("moves") },
   handler: async (ctx, args) => {
+    await requirePersonConnectionManagement(ctx);
     const policy = await requireMovePermission(ctx, args.householdId, args.moveId, "inventory:edit");
     const allowance = await walkthroughAllowanceFor(ctx, args.householdId);
     const open = await openWalkthroughCount(ctx, personOf(policy), Date.now());
@@ -249,11 +254,18 @@ export const stageFrame = mutation({
     width: v.number(),
     height: v.number(),
     storageId: v.id("_storage"),
+    sizeBytes: v.number(),
+    sha256: v.string(),
     cropStorageId: v.optional(v.id("_storage")),
+    cropSizeBytes: v.optional(v.number()),
+    cropSha256: v.optional(v.string()),
     cropBox: v.optional(cropBox),
   },
   handler: async (ctx, args) => {
     const { walkthrough } = await requireUploading(ctx, args.walkthroughId);
+    if (args.cropStorageId !== undefined && args.cropStorageId === args.storageId) refuse("A detail crop must be its own upload.");
+    requireHexDigest(args.sha256, "Frame");
+    requireHexDigest(args.cropSha256, "Crop");
     if (!Number.isInteger(args.frameNumber) || args.frameNumber < 1 || args.frameNumber > Math.max(walkthrough.expectedFrames, 1)) refuse("Frame number is out of range.");
     const previous = await existingAsset(ctx, walkthrough._id, "frame", args.frameNumber);
     if (previous) {
@@ -266,8 +278,10 @@ export const stageFrame = mutation({
     finite(args.width, "Width", 1, 8_192);
     finite(args.height, "Height", 1, 8_192);
     if (Boolean(args.cropStorageId) !== Boolean(args.cropBox)) refuse("A detail crop needs its crop box.");
-    const still = await requireFreshBlob(ctx, args.storageId, ["image/jpeg"], WALKTHROUGH_MAX_IMAGE_BYTES);
-    const crop = args.cropStorageId ? await requireFreshBlob(ctx, args.cropStorageId, ["image/jpeg"], WALKTHROUGH_MAX_IMAGE_BYTES) : null;
+    if (args.cropStorageId && (args.cropSizeBytes === undefined || args.cropSha256 === undefined)) refuse("A detail crop needs its size and checksum.");
+    const jpegRule = { types: ["image/jpeg"], maxBytes: WALKTHROUGH_MAX_IMAGE_BYTES };
+    const still = await admitBlob(ctx, walkthrough, args.storageId, jpegRule, { sizeBytes: args.sizeBytes, sha256: args.sha256 });
+    const crop = args.cropStorageId ? await admitBlob(ctx, walkthrough, args.cropStorageId, jpegRule, { sizeBytes: args.cropSizeBytes!, sha256: args.cropSha256 }) : null;
     if (args.cropBox) for (const value of Object.values(args.cropBox)) finite(value, "Crop box", 0, 16_384);
     const now = Date.now();
     return ctx.db.insert("walkthroughAssets", {
@@ -291,9 +305,13 @@ export const stageFrame = mutation({
 const tile = v.object({ frameNumber: v.number(), x: v.number(), y: v.number(), width: v.number(), height: v.number(), label: v.string() });
 
 export const stageSheet = mutation({
-  args: { walkthroughId: v.id("walkthroughs"), sheetNumber: v.number(), width: v.number(), height: v.number(), tiles: v.array(tile), storageId: v.id("_storage") },
+  args: {
+    walkthroughId: v.id("walkthroughs"), sheetNumber: v.number(), width: v.number(), height: v.number(), tiles: v.array(tile),
+    storageId: v.id("_storage"), sizeBytes: v.number(), sha256: v.string(),
+  },
   handler: async (ctx, args) => {
     const { walkthrough } = await requireUploading(ctx, args.walkthroughId);
+    requireHexDigest(args.sha256, "Sheet");
     if (!Number.isInteger(args.sheetNumber) || args.sheetNumber < 1 || args.sheetNumber > Math.max(walkthrough.expectedSheets, 1)) refuse("Sheet number is out of range.");
     const previous = await existingAsset(ctx, walkthrough._id, "sheet", args.sheetNumber);
     if (previous) {
@@ -301,7 +319,7 @@ export const stageSheet = mutation({
       refuse(`Sheet ${args.sheetNumber} is already saved.`);
     }
     if (args.tiles.length > 20) refuse("A contact sheet holds up to 20 frames.");
-    const blob = await requireFreshBlob(ctx, args.storageId, ["image/jpeg"], WALKTHROUGH_MAX_SHEET_BYTES);
+    const blob = await admitBlob(ctx, walkthrough, args.storageId, { types: ["image/jpeg"], maxBytes: WALKTHROUGH_MAX_SHEET_BYTES }, { sizeBytes: args.sizeBytes, sha256: args.sha256 });
     const now = Date.now();
     return ctx.db.insert("walkthroughAssets", {
       ...assetBase(walkthrough, now),
@@ -317,97 +335,82 @@ export const stageSheet = mutation({
   },
 });
 
+const audioUpload = { walkthroughId: v.id("walkthroughs"), storageId: v.id("_storage"), sizeBytes: v.number(), sha256: v.string() };
+
 export const audioContext = internalQuery({
-  args: { walkthroughId: v.id("walkthroughs"), storageId: v.id("_storage") },
+  args: audioUpload,
   handler: async (ctx, args) => {
     await requirePersonConnectionManagement(ctx);
     const { walkthrough } = await requireWalkthrough(ctx, args.walkthroughId, "inventory:edit");
     if (walkthrough.state !== "uploading") refuse("This walkthrough has already been saved.");
+    // A retry of this walkthrough's own audio gets the asset it already made.
+    const previous = await existingAsset(ctx, walkthrough._id, "audio", 1);
+    if (previous?.storageId === args.storageId) return { alreadyStaged: previous._id };
+    await admitBlob(ctx, walkthrough, args.storageId, { types: WAV_TYPES, maxBytes: maxWavBytes(walkthrough.maxSecondsAtCapture) }, args);
     return {
+      alreadyStaged: null,
       maxSecondsAtCapture: walkthrough.maxSecondsAtCapture,
       durationSec: walkthrough.durationSec,
       measuredDurationSec: walkthrough.measuredDurationSec,
       retainVideoClip: walkthrough.retainVideoClip,
-      upload: await inspectUpload(ctx, walkthrough, args.storageId),
     };
   },
 });
 
-/** Deletes a refused upload only after re-proving, in this transaction, that it is disposable. */
-export const discardUpload = internalMutation({
-  args: { walkthroughId: v.id("walkthroughs"), storageId: v.id("_storage") },
-  handler: async (ctx, args) => {
-    const walkthrough = await ctx.db.get(args.walkthroughId);
-    if (!walkthrough || walkthrough.state !== "uploading") return false;
-    const upload = await inspectUpload(ctx, walkthrough, args.storageId);
-    if (!upload?.disposable) return false;
-    await ctx.storage.delete(args.storageId);
-    return true;
-  },
-});
-
-const WAV_TYPES = ["audio/wav", "audio/x-wav", "audio/wave"];
-
 export const recordAudio = internalMutation({
-  args: { walkthroughId: v.id("walkthroughs"), storageId: v.id("_storage"), durationSec: v.number() },
-  handler: async (ctx, args) => {
+  args: { ...audioUpload, durationSec: v.number() },
+  handler: async (ctx, { durationSec, ...args }) => {
     const { walkthrough } = await requireUploading(ctx, args.walkthroughId);
     const previous = await existingAsset(ctx, walkthrough._id, "audio", 1);
     if (previous) {
       if (previous.storageId === args.storageId) return previous._id;
       refuse("The audio track is already saved.");
     }
-    const blob = await requireFreshBlob(ctx, args.storageId, WAV_TYPES, maxWavBytes(walkthrough.maxSecondsAtCapture));
+    const blob = await admitBlob(ctx, walkthrough, args.storageId, { types: WAV_TYPES, maxBytes: maxWavBytes(walkthrough.maxSecondsAtCapture) }, args);
     const now = Date.now();
     return ctx.db.insert("walkthroughAssets", {
       ...assetBase(walkthrough, now),
-      kind: "audio", number: 1, storageId: args.storageId, mimeType: "audio/wav", sizeBytes: blob.size, durationSec: args.durationSec,
+      kind: "audio", number: 1, storageId: args.storageId, mimeType: "audio/wav", sizeBytes: blob.size, durationSec,
     });
   },
 });
 
-/** The 16 kHz WAV is checked against the capture allowance before it is staged. */
+/**
+ * The 16 kHz WAV is checked against the capture allowance before it is staged.
+ * A refused track is never deleted here; the orphan sweep clears it later.
+ */
 export const stageAudio = action({
-  args: { walkthroughId: v.id("walkthroughs"), storageId: v.id("_storage") },
+  args: audioUpload,
   handler: async (ctx, args): Promise<Id<"walkthroughAssets">> => {
+    requireHexDigest(args.sha256, "Audio");
     const context = await ctx.runQuery(internal.walkthroughs.audioContext, args);
-    const upload = context.upload;
-    if (!upload) refuse("That upload did not arrive. Try again.");
-    // An attached blob belongs to something already staged: never delete it.
-    // recordAudio returns this walkthrough's own audio on a retry and refuses
-    // anything else; the duration is not read on either path.
-    if (upload.attached) return ctx.runMutation(internal.walkthroughs.recordAudio, { ...args, durationSec: 0 });
-    const discard = async (message: string): Promise<never> => {
-      await ctx.runMutation(internal.walkthroughs.discardUpload, args);
-      return refuse(message);
-    };
-    if (!WAV_TYPES.includes(upload.type)) return discard("The audio track is not a PCM WAV file.");
-    if (upload.size <= 0 || upload.size > maxWavBytes(context.maxSecondsAtCapture)) return discard("The audio runs longer than this walkthrough allows.");
+    if (context.alreadyStaged) return context.alreadyStaged;
     const blob = await ctx.storage.get(args.storageId);
     if (!blob) refuse("That upload did not arrive. Try again.");
     const header = parseWavHeader(new Uint8Array(await blob.slice(0, 4_096).arrayBuffer()));
-    if (!header || header.dataOffset + header.dataBytes > blob.size) return discard("The audio track is not a PCM WAV file.");
-    const ceiling = wavDurationCeiling({
-      maxSecondsAtCapture: context.maxSecondsAtCapture,
-      declaredDurationSec: context.durationSec,
-      measuredDurationSec: context.measuredDurationSec,
-      retainVideoClip: context.retainVideoClip,
-    });
-    if (header.durationSec > ceiling) return discard("The audio runs longer than this walkthrough allows.");
-    try {
-      return await ctx.runMutation(internal.walkthroughs.recordAudio, { ...args, durationSec: header.durationSec });
-    } catch (error) {
-      await ctx.runMutation(internal.walkthroughs.discardUpload, args);
-      throw error;
+    // The RIFF chunk must fit the file, and the samples must fit the RIFF chunk.
+    if (!header || header.riffEnd > blob.size || header.dataOffset + header.dataBytes > header.riffEnd) {
+      refuse("The audio track is not a PCM WAV file.");
     }
+    const ceiling = wavDurationCeiling({
+      maxSecondsAtCapture: context.maxSecondsAtCapture!,
+      declaredDurationSec: context.durationSec!,
+      measuredDurationSec: context.measuredDurationSec,
+      retainVideoClip: context.retainVideoClip!,
+    });
+    if (header.durationSec > ceiling) refuse("The audio runs longer than this walkthrough allows.");
+    return ctx.runMutation(internal.walkthroughs.recordAudio, { ...args, durationSec: header.durationSec });
   },
 });
 
 /** Only when the person opted in. Otherwise the original never leaves the device. */
 export const stageClip = mutation({
-  args: { walkthroughId: v.id("walkthroughs"), storageId: v.id("_storage") },
+  // The clip is never served or promoted, and hashing a 4K original on a phone
+  // means holding all of it in memory, so the checksum is verified when sent.
+  args: { walkthroughId: v.id("walkthroughs"), storageId: v.id("_storage"), sizeBytes: v.number(), sha256: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const { walkthrough } = await requireUploading(ctx, args.walkthroughId);
+    requireHexDigest(args.sha256, "Clip");
     if (!walkthrough.retainVideoClip) refuse("This walkthrough does not keep its original clip.");
     const previous = await existingAsset(ctx, walkthrough._id, "clip", 1);
     if (previous) {
@@ -417,7 +420,7 @@ export const stageClip = mutation({
     const { limitsFor } = await import("./usageLimits");
     const info = await limitsFor(ctx, walkthrough.householdId);
     const cap = info.override?.maxFileBytes?.video ?? info.site?.maxFileBytes?.video ?? siteDefaults.video;
-    const blob = await requireFreshBlob(ctx, args.storageId, ["video/mp4", "video/quicktime", "video/webm"], cap);
+    const blob = await admitBlob(ctx, walkthrough, args.storageId, { types: ["video/mp4", "video/quicktime", "video/webm"], maxBytes: cap }, { sizeBytes: args.sizeBytes, sha256: args.sha256 });
     const now = Date.now();
     return ctx.db.insert("walkthroughAssets", {
       ...assetBase(walkthrough, now),
@@ -469,6 +472,7 @@ async function webUrl(assetId: Id<"walkthroughAssets">, variant: WalkthroughStag
 export const gallery = query({
   args: { householdId: v.id("households"), moveId: v.id("moves"), urlEpoch: v.optional(v.number()) },
   handler: async (ctx, args) => {
+    await requirePersonConnectionManagement(ctx);
     const policy = await requireMovePermission(ctx, args.householdId, args.moveId, "inventory:read");
     const userId = personOf(policy);
     const now = Date.now();
@@ -532,6 +536,7 @@ export const gallery = query({
 export const keepTargets = query({
   args: { householdId: v.id("households"), moveId: v.id("moves") },
   handler: async (ctx, args) => {
+    await requirePersonConnectionManagement(ctx);
     await requireMovePermission(ctx, args.householdId, args.moveId, "inventory:edit");
     const move = await ctx.db.get(args.moveId);
     if (!move || move.householdId !== args.householdId) refuse("That move is not available.");
@@ -760,47 +765,56 @@ export const drainBlobReleases = internalMutation({
 });
 
 /**
- * Account erasure: release the person's staging and scrub their transcripts.
- * Kept and dropped rows stay behind as history, so both phases walk a cursor
- * (one paginated read per run) instead of re-reading the same first page.
+ * Clears uploads nobody staged: blobs of a walkthrough upload type, more than a
+ * day old, referenced by no walkthrough asset. Only walkthrough upload slots
+ * create typed blobs (internal relay chunks are stored untyped), and the server
+ * picks every blob here itself, so a caller can never aim it at a storage id.
+ */
+export const sweepOrphanUploads = internalMutation({
+  args: { before: v.optional(v.number()), cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args) => {
+    const before = args.before ?? Date.now() - ORPHAN_UPLOAD_AGE_MS;
+    const page = await ctx.db.system.query("_storage")
+      .withIndex("by_creation_time", (q) => q.lt("_creationTime", before))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    let deleted = 0;
+    for (const blob of page.page) {
+      const type = blob.contentType?.split(";")[0].trim().toLowerCase() ?? "";
+      if (!(WALKTHROUGH_UPLOAD_TYPES as readonly string[]).includes(type)) continue;
+      if (await isAttached(ctx, blob._id)) continue;
+      await ctx.storage.delete(blob._id);
+      deleted += 1;
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.walkthroughs.sweepOrphanUploads, { before, cursor: page.continueCursor });
+    return { scanned: page.page.length, deleted, done: page.isDone };
+  },
+});
+
+/**
+ * Account erasure deletes every walkthrough and asset row the person created and
+ * queues every staging blob. Rows are deleted as it goes, so each run starts at
+ * the front of the index again and nothing is skipped or read twice.
  */
 export const eraseForUser = internalMutation({
-  args: {
-    userId: v.id("users"),
-    phase: v.optional(v.union(v.literal("assets"), v.literal("walkthroughs"))),
-    cursor: v.optional(v.union(v.string(), v.null())),
-  },
+  args: { userId: v.id("users") },
   handler: async (ctx, args) => {
     const now = Date.now();
-    const phase = args.phase ?? "assets";
-    const cursor = args.cursor ?? null;
-    if (phase === "assets") {
-      const page = await ctx.db.query("walkthroughAssets").withIndex("by_creator", (q) => q.eq("createdByUserId", args.userId))
-        .paginate({ cursor, numItems: 200 });
-      let released = 0;
-      for (const asset of page.page) {
-        if (asset.status !== "staged") continue;
-        await releaseAsset(ctx, asset, "erased", now);
-        released += 1;
-      }
-      if (released) await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
-      await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForUser, page.isDone
-        ? { userId: args.userId, phase: "walkthroughs", cursor: null }
-        : { userId: args.userId, phase: "assets", cursor: page.continueCursor });
-      return { phase, released, done: false };
+    const assets = await ctx.db.query("walkthroughAssets").withIndex("by_creator", (q) => q.eq("createdByUserId", args.userId)).take(200);
+    for (const asset of assets) {
+      // Kept and dropped rows were released already; re-queueing is a no-op for blobs that are gone.
+      await enqueueBlobRelease(ctx, blobsOf(asset), now);
+      await ctx.db.delete(asset._id);
     }
-    const page = await ctx.db.query("walkthroughs").withIndex("by_creator", (q) => q.eq("createdByUserId", args.userId))
-      .paginate({ cursor, numItems: 100 });
-    let scrubbed = 0;
-    for (const walkthrough of page.page) {
-      if (walkthrough.state === "expired" && !walkthrough.transcript.length && !walkthrough.chapterLabels.length) continue;
-      await ctx.db.patch(walkthrough._id, { state: "expired", transcript: [], chapterLabels: [], expiresAt: Math.min(walkthrough.expiresAt, now), updatedAt: now });
-      scrubbed += 1;
-    }
-    if (!page.isDone) {
-      await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForUser, { userId: args.userId, phase: "walkthroughs", cursor: page.continueCursor });
-    }
-    return { phase, scrubbed, done: page.isDone };
+    // Walkthrough rows go only once their assets are gone.
+    // Small pages: a walkthrough row can carry a long transcript.
+    const walkthroughs = assets.length < 200
+      ? await ctx.db.query("walkthroughs").withIndex("by_creator", (q) => q.eq("createdByUserId", args.userId)).take(25)
+      : [];
+    for (const walkthrough of walkthroughs) await ctx.db.delete(walkthrough._id);
+    if (assets.length) await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
+    const more = assets.length === 200 || walkthroughs.length === 25;
+    if (more) await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForUser, args);
+    return { erasedAssets: assets.length, erasedWalkthroughs: walkthroughs.length, done: !more };
   },
 });
 

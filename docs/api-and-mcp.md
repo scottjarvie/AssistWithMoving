@@ -1883,7 +1883,7 @@ canonical media upload request shapes, caps and retries.
 | `get_move_records` | `moving.context.read` | Hydrate up to 25 selected records with role-filtered detail. |
 | `check_cpsc_recalls` | `moving.context.read` | Look up public U.S. CPSC recalls for one household product keyword. |
 | `get_evidence_media` | `moving.evidence.read` | Return selected private move photos as native MCP image content. |
-| `walkthrough_get_triage` | `moving.evidence.read` | Read one of the caller's own Talk While You Walk captures: transcript, room chapters, numbered contact sheets, audio and a cursor page of frame summaries. Media are 15-minute first-party relay URLs. |
+| `walkthrough_get_triage` | `moving.evidence.read` | Read one of the caller's own Talk While You Walk captures: transcript, room chapters, numbered contact sheets, audio and a cursor page of frame summaries. Media are 10-minute first-party relay URLs. |
 | `walkthrough_get_frames` | `moving.evidence.read` | Return still and 4K label-detail crop relay URLs for chosen frame numbers, with `unavailableFrameNumbers` for kept, dropped or expired frames. |
 | `begin_media_upload` | `moving.work.write` | Start an upload session for one private original. |
 | `begin_media_upload_batch` | `moving.work.write` | Start upload sessions for a batch of private originals. |

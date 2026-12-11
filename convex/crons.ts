@@ -44,5 +44,6 @@ crons.daily("refresh admin dashboard totals", { hourUTC: 0, minuteUTC: 10 }, int
 // Talk While You Walk: release frames still staged after seven days. Kept
 // frames are ordinary move photos and are never reached by this sweep.
 crons.daily("expire unpicked walkthrough staging", { hourUTC: 3, minuteUTC: 20 }, internal.walkthroughs.sweepExpiredStaging, {});
+crons.daily("clear unclaimed walkthrough uploads", { hourUTC: 3, minuteUTC: 40 }, internal.walkthroughs.sweepOrphanUploads, {});
 
 export default crons;

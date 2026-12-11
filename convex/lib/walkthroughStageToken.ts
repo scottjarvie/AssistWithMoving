@@ -15,8 +15,9 @@ export type WalkthroughStageClaims =
   | { p: "mcp"; a: string; v: WalkthroughStageVariant; s: string; i: string; c: string; e: number };
 
 /** An AI fetches soon after reading the payload; a person's gallery stays open longer. */
-export const MCP_STAGE_URL_TTL_MS = 15 * 60_000;
-export const WEB_STAGE_URL_TTL_MS = 30 * 60_000;
+/** Relay links never outlive ten minutes; callers ask again for fresh ones. */
+export const MCP_STAGE_URL_TTL_MS = 10 * 60_000;
+export const WEB_STAGE_URL_TTL_MS = 10 * 60_000;
 const MAX_TOKEN_CHARS = 2_048;
 const VARIANTS = new Set<WalkthroughStageVariant>(["still", "crop", "sheet", "audio"]);
 

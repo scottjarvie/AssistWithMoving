@@ -1,11 +1,14 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { resolveWalkthroughAllowance, parseWavHeader, wavDurationCeiling } from "../../convex/lib/walkthroughPolicy";
-import { readWalkthroughStageToken, signWalkthroughStageToken } from "../../convex/lib/walkthroughStageToken";
+import { matchesStagedMagic, resolveWalkthroughAllowance, parseWavHeader, sha256Hex, wavDurationCeiling } from "../../convex/lib/walkthroughPolicy";
+import {
+  MCP_STAGE_URL_TTL_MS, WEB_STAGE_URL_TTL_MS, readWalkthroughStageToken, signWalkthroughStageToken,
+} from "../../convex/lib/walkthroughStageToken";
 import { STATELESS_MOVING_TOOL_NAMES } from "../../convex/httpRoutes/mcp";
 import { scopeForTool } from "../../convex/lib/aiGrants";
 import { accessFixture } from "../helpers/ai-access";
@@ -54,6 +57,15 @@ async function walkFixture() {
     await (ctx.db as unknown as { patch(id: string, value: object): Promise<void> }).patch(id, { contentType: blob.type });
     return id;
   });
+  /** Stores a blob and returns what the client declares for it: exact size and SHA-256 hex. */
+  const upload = async (blob: Blob) => {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    return { storageId: await store(blob), sizeBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+  };
+  const cropUpload = async (blob: Blob) => {
+    const { storageId, sizeBytes, sha256 } = await upload(blob);
+    return { cropStorageId: storageId, cropSizeBytes: sizeBytes, cropSha256: sha256 };
+  };
   async function stage(options: { frames?: number; durationSec?: number; retainVideoClip?: boolean; person?: typeof f.person } = {}) {
     const person = options.person ?? f.person;
     const frames = options.frames ?? 3;
@@ -65,19 +77,19 @@ async function walkFixture() {
     for (let frameNumber = 1; frameNumber <= frames; frameNumber += 1) {
       await person.mutation(api.walkthroughs.stageFrame, {
         walkthroughId, frameNumber, timestampSec: frameNumber * 3, sharpnessScore: 40, isManualSnap: frameNumber === 2,
-        chapterNumber: frameNumber * 3 >= 6 ? 2 : 1, width: 1600, height: 1200, storageId: await store(jpeg()),
-        ...(frameNumber === 2 ? { cropStorageId: await store(jpeg()), cropBox: { x: 10, y: 10, width: 800, height: 600 } } : {}),
+        chapterNumber: frameNumber * 3 >= 6 ? 2 : 1, width: 1600, height: 1200, ...await upload(jpeg()),
+        ...(frameNumber === 2 ? { ...await cropUpload(jpeg()), cropBox: { x: 10, y: 10, width: 800, height: 600 } } : {}),
       });
     }
     await person.mutation(api.walkthroughs.stageSheet, {
-      walkthroughId, sheetNumber: 1, width: 1800, height: 1080, storageId: await store(jpeg()),
+      walkthroughId, sheetNumber: 1, width: 1800, height: 1080, ...await upload(jpeg()),
       tiles: [{ frameNumber: 1, x: 0, y: 0, width: 300, height: 200, label: "#01" }],
     });
     await person.mutation(api.walkthroughs.finishStaging, { walkthroughId });
     return walkthroughId;
   }
   const assets = (walkthroughId: Id<"walkthroughs">) => f.t.run((ctx) => ctx.db.query("walkthroughAssets").withIndex("by_walkthrough_kind_number", (q) => q.eq("walkthroughId", walkthroughId)).collect());
-  return { ...f, scope, store, stage, assets };
+  return { ...f, scope, store, upload, cropUpload, stage, assets };
 }
 
 describe("walkthrough allowance", () => {
@@ -111,23 +123,23 @@ describe("WAV ceiling", () => {
     expect(parseWavHeader(new Uint8Array(64))).toBeNull();
   });
 
-  it("caps a retained clip's audio at min(allowance + tolerance, max(measured, declared)) + 0.1", () => {
-    expect(wavDurationCeiling({ maxSecondsAtCapture: 15, declaredDurationSec: 10, measuredDurationSec: 11, retainVideoClip: true })).toBeCloseTo(11.1);
-    expect(wavDurationCeiling({ maxSecondsAtCapture: 15, declaredDurationSec: 10, measuredDurationSec: 40, retainVideoClip: true })).toBeCloseTo(15.6);
-    expect(wavDurationCeiling({ maxSecondsAtCapture: 15, declaredDurationSec: 10, retainVideoClip: false })).toBeCloseTo(15.6);
+  it("caps a retained clip's audio at min(allowance, max(measured, declared) + tolerance), tolerance 0.5 s", () => {
+    expect(wavDurationCeiling({ maxSecondsAtCapture: 15, declaredDurationSec: 10, measuredDurationSec: 11, retainVideoClip: true })).toBeCloseTo(11.5);
+    expect(wavDurationCeiling({ maxSecondsAtCapture: 15, declaredDurationSec: 10, measuredDurationSec: 40, retainVideoClip: true })).toBeCloseTo(15.5);
+    expect(wavDurationCeiling({ maxSecondsAtCapture: 15, declaredDurationSec: 10, retainVideoClip: false })).toBeCloseTo(15.5);
   });
 
-  it("rejects and deletes audio longer than the walkthrough allows", async () => {
+  it("refuses audio longer than the walkthrough allows and never deletes the caller's blob", async () => {
     const f = await walkFixture();
     const { walkthroughId } = await f.person.mutation(api.walkthroughs.beginStaging, {
       ...f.scope, source: "import", durationSec: 10, measuredDurationSec: 10, chapterMarksSec: [], chapterLabels: [], voicePauseMarksSec: [],
       transcript: [], retainVideoClip: true, expectedFrames: 0, expectedSheets: 0,
     });
-    const long = await f.store(new Blob([wav(13)], { type: "audio/wav" }));
-    await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, storageId: long })).rejects.toThrow(/longer than this walkthrough allows/);
-    expect(await f.t.run((ctx) => ctx.db.system.get(long))).toBeNull();
-    const fits = await f.store(new Blob([wav(10)], { type: "audio/wav" }));
-    await f.person.action(api.walkthroughs.stageAudio, { walkthroughId, storageId: fits });
+    const long = await f.upload(new Blob([wav(13)], { type: "audio/wav" }));
+    await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, ...long })).rejects.toThrow(/longer than this walkthrough allows/);
+    expect(await f.t.run((ctx) => ctx.db.system.get(long.storageId))).not.toBeNull();
+    const fits = await f.upload(new Blob([wav(10.4)], { type: "audio/wav" }));
+    await f.person.action(api.walkthroughs.stageAudio, { walkthroughId, ...fits });
     expect((await f.assets(walkthroughId)).filter((asset) => asset.kind === "audio")).toHaveLength(1);
   });
 
@@ -137,8 +149,8 @@ describe("WAV ceiling", () => {
       ...f.scope, source: "import", durationSec: 10, chapterMarksSec: [], chapterLabels: [], voicePauseMarksSec: [],
       transcript: [], retainVideoClip: false, expectedFrames: 0, expectedSheets: 0,
     });
-    const clip = await f.store(new Blob([new Uint8Array(32)], { type: "video/mp4" }));
-    await expect(f.person.mutation(api.walkthroughs.stageClip, { walkthroughId, storageId: clip })).rejects.toThrow(/does not keep its original clip/);
+    const clip = await f.upload(new Blob([new Uint8Array(32)], { type: "video/mp4" }));
+    await expect(f.person.mutation(api.walkthroughs.stageClip, { walkthroughId, ...clip })).rejects.toThrow(/does not keep its original clip/);
   });
 });
 
@@ -153,6 +165,14 @@ describe("relay tokens", () => {
     expect(await readWalkthroughStageToken(token, now, "another-secret")).toBeNull();
     const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
     expect(Object.keys(claims).sort()).toEqual(["a", "e", "p", "u", "v"]);
+  });
+
+  it("live for at most ten minutes, and the page re-signs well inside that", () => {
+    expect(MCP_STAGE_URL_TTL_MS).toBeLessThanOrEqual(10 * 60_000);
+    expect(WEB_STAGE_URL_TTL_MS).toBeLessThanOrEqual(10 * 60_000);
+    const epoch = /const URL_EPOCH_MS = (\d+) \* 60_000;/.exec(readFileSync("src/components/walkthrough/walkthrough-page.tsx", "utf8"));
+    expect(epoch).not.toBeNull();
+    expect(Number(epoch![1]) * 60_000).toBeLessThan(WEB_STAGE_URL_TTL_MS);
   });
 });
 
@@ -177,6 +197,11 @@ describe("Rescue Gallery and relay", () => {
     expect(await other.query(internal.walkthroughRelay.resolveStageFetch, { token })).toBeNull();
     // Another person on the same move still cannot open somebody else's staging.
     await expect(other.query(api.walkthroughs.gallery, f.scope)).rejects.toThrow();
+    // The walker's own account, but not through a website session (an OAuth or API token), gets nothing.
+    const tokenOnly = f.t.withIdentity({ ...nativeWebsiteIdentity("awl-owner"), sid: undefined });
+    expect(await tokenOnly.query(internal.walkthroughRelay.resolveStageFetch, { token })).toBeNull();
+    await expect(tokenOnly.query(api.walkthroughs.gallery, f.scope)).rejects.toThrow();
+    await expect(tokenOnly.query(api.walkthroughs.capturePolicy, f.scope)).rejects.toThrow();
 
     // A disabled account loses access at fetch time.
     await f.t.run((ctx) => ctx.db.patch(f.userId, { status: "disabled" }));
@@ -186,6 +211,28 @@ describe("Rescue Gallery and relay", () => {
     // Dropping the frame closes its URL immediately.
     await f.person.mutation(api.walkthroughs.dismissFrames, { walkthroughId, frameNumbers: [2] });
     expect(await f.person.query(internal.walkthroughRelay.resolveStageFetch, { token })).toBeNull();
+  });
+
+  it("serves only bytes that really are a JPEG or a WAV", async () => {
+    expect(matchesStagedMagic("image/jpeg", new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe(true);
+    expect(matchesStagedMagic("image/jpeg", new TextEncoder().encode("<svg onload"))).toBe(false);
+    expect(matchesStagedMagic("audio/wav", wav(1).slice(0, 12))).toBe(true);
+    expect(matchesStagedMagic("audio/wav", new TextEncoder().encode("RIFF\0\0\0\0AVI "))).toBe(false);
+    const f = await walkFixture();
+    const { walkthroughId } = await f.person.mutation(api.walkthroughs.beginStaging, {
+      ...f.scope, source: "import", durationSec: 10, chapterMarksSec: [], chapterLabels: [], voicePauseMarksSec: [],
+      transcript: [], retainVideoClip: false, expectedFrames: 2, expectedSheets: 0,
+    });
+    const frame = { walkthroughId, timestampSec: 1, sharpnessScore: 40, isManualSnap: false, chapterNumber: 1, width: 1600, height: 1200 };
+    await f.person.mutation(api.walkthroughs.stageFrame, { ...frame, frameNumber: 1, ...await f.upload(jpeg()) });
+    await f.person.mutation(api.walkthroughs.stageFrame, { ...frame, frameNumber: 2, ...await f.upload(new Blob(["<svg onload=alert(1)>"], { type: "image/jpeg" })) });
+    await f.person.mutation(api.walkthroughs.finishStaging, { walkthroughId });
+    const frames = (await f.person.query(api.walkthroughs.gallery, f.scope)).walkthroughs[0].frames;
+    const fetchFrame = (frameNumber: number) => f.person.fetch(`/walkthrough-stage?token=${frames.find((entry) => entry.frameNumber === frameNumber)!.stillUrl!.split("/").pop()}`);
+    const real = await fetchFrame(1);
+    expect(real.status).toBe(200);
+    expect(real.headers.get("content-type")).toBe("image/jpeg");
+    expect((await fetchFrame(2)).status).toBe(404);
   });
 
   it("clean up unpicked releases staging now and leaves nothing to fetch", async () => {
@@ -230,15 +277,17 @@ describe("seven-day staging", () => {
     expect(await f.t.run((ctx) => ctx.db.get(walkthroughId))).toMatchObject({ state: "expired", transcript: [] });
   });
 
-  it("account erasure releases staging and scrubs the transcript", async () => {
+  it("account erasure deletes every walkthrough row and releases its blobs", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
     const f = await walkFixture();
     const walkthroughId = await f.stage();
     await f.t.mutation(internal.walkthroughs.eraseForUser, { userId: f.userId });
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect((await f.assets(walkthroughId)).every((asset) => asset.status === "dismissed" && asset.dismissReason === "erased")).toBe(true);
-    expect(await f.t.run((ctx) => ctx.db.get(walkthroughId))).toMatchObject({ state: "expired", transcript: [], chapterLabels: [] });
+    expect(await f.assets(walkthroughId)).toHaveLength(0);
+    expect(await f.t.run((ctx) => ctx.db.get(walkthroughId))).toBeNull();
+    expect(await f.t.run((ctx) => ctx.db.system.query("_storage").collect())).toHaveLength(0);
+    expect(await f.t.run((ctx) => ctx.db.query("walkthroughBlobDeletions").collect())).toHaveLength(0);
   });
 
   it("a purged move takes its walkthrough rows with it", async () => {
@@ -250,68 +299,133 @@ describe("seven-day staging", () => {
   });
 });
 
-describe("audit R1 regressions", () => {
-  async function uploading(f: Awaited<ReturnType<typeof walkFixture>>) {
+describe("upload integrity and cleanup", () => {
+  async function uploading(f: Awaited<ReturnType<typeof walkFixture>>, expectedFrames = 1) {
     const { walkthroughId } = await f.person.mutation(api.walkthroughs.beginStaging, {
       ...f.scope, source: "import", durationSec: 10, measuredDurationSec: 10, chapterMarksSec: [], chapterLabels: [], voicePauseMarksSec: [],
-      transcript: [], retainVideoClip: false, expectedFrames: 1, expectedSheets: 0,
+      transcript: [], retainVideoClip: false, expectedFrames, expectedSheets: 1,
     });
     return walkthroughId;
   }
   const exists = (f: Awaited<ReturnType<typeof walkFixture>>, id: Id<"_storage">) => f.t.run(async (ctx) => Boolean(await ctx.db.system.get(id)));
+  const frameArgs = (walkthroughId: Id<"walkthroughs">, frameNumber = 1) => ({
+    walkthroughId, frameNumber, timestampSec: 1, sharpnessScore: 40, isManualSnap: false, chapterNumber: 1, width: 1600, height: 1200,
+  });
+  const wavBlob = (bytes: Uint8Array<ArrayBuffer>) => new Blob([bytes], { type: "audio/wav" });
+
+  it("checksums are compared as hex, whichever encoding storage reports", () => {
+    const hex = createHash("sha256").update("x").digest("hex");
+    expect(sha256Hex(hex.toUpperCase())).toBe(hex);
+    expect(sha256Hex(createHash("sha256").update("x").digest("base64"))).toBe(hex);
+    expect(sha256Hex("not a digest")).toBeNull();
+  });
+
+  it("refuses a frame, crop, sheet or audio whose size or checksum does not match, and keeps the blob", async () => {
+    const f = await walkFixture();
+    const walkthroughId = await uploading(f);
+    const still = await f.upload(jpeg());
+    await expect(f.person.mutation(api.walkthroughs.stageFrame, { ...frameArgs(walkthroughId), ...still, sizeBytes: still.sizeBytes + 1 })).rejects.toThrow(/declared size/);
+    await expect(f.person.mutation(api.walkthroughs.stageFrame, { ...frameArgs(walkthroughId), ...still, sha256: "0".repeat(64) })).rejects.toThrow(/checksum/);
+    await expect(f.person.mutation(api.walkthroughs.stageFrame, { ...frameArgs(walkthroughId), ...still, sha256: "short" })).rejects.toThrow();
+    const crop = await f.cropUpload(jpeg());
+    const cropBox = { x: 0, y: 0, width: 10, height: 10 };
+    await expect(f.person.mutation(api.walkthroughs.stageFrame, { ...frameArgs(walkthroughId), ...still, ...crop, cropSha256: "f".repeat(64), cropBox })).rejects.toThrow(/checksum/);
+    await expect(f.person.mutation(api.walkthroughs.stageFrame, { ...frameArgs(walkthroughId), ...still, cropStorageId: crop.cropStorageId, cropBox })).rejects.toThrow(/size and checksum/);
+    // A crop must be its own upload, not the still a second time.
+    await expect(f.person.mutation(api.walkthroughs.stageFrame, {
+      ...frameArgs(walkthroughId), ...still, cropStorageId: still.storageId, cropSizeBytes: still.sizeBytes, cropSha256: still.sha256, cropBox,
+    })).rejects.toThrow(/its own upload/);
+    const sheet = await f.upload(jpeg());
+    await expect(f.person.mutation(api.walkthroughs.stageSheet, {
+      walkthroughId, sheetNumber: 1, width: 1800, height: 1080, tiles: [], ...sheet, sizeBytes: 3,
+    })).rejects.toThrow(/declared size/);
+    const audio = await f.upload(wavBlob(wav(2)));
+    await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, ...audio, sha256: "a".repeat(64) })).rejects.toThrow(/checksum/);
+    for (const id of [still.storageId, crop.cropStorageId, sheet.storageId, audio.storageId]) expect(await exists(f, id)).toBe(true);
+    expect(await f.assets(walkthroughId)).toHaveLength(0);
+    // The honest declarations go through.
+    await f.person.mutation(api.walkthroughs.stageFrame, { ...frameArgs(walkthroughId), ...still, ...crop, cropBox });
+    await f.person.mutation(api.walkthroughs.stageSheet, { walkthroughId, sheetNumber: 1, width: 1800, height: 1080, tiles: [], ...sheet });
+    await f.person.action(api.walkthroughs.stageAudio, { walkthroughId, ...audio });
+    expect((await f.assets(walkthroughId)).map((asset) => asset.kind).sort()).toEqual(["audio", "frame", "sheet"]);
+  });
 
   it("stageAudio never deletes a blob that is already attached, and stays idempotent", async () => {
     const f = await walkFixture();
     const walkthroughId = await uploading(f);
-    const frameBlob = await f.store(jpeg());
-    await f.person.mutation(api.walkthroughs.stageFrame, {
-      walkthroughId, frameNumber: 1, timestampSec: 1, sharpnessScore: 40, isManualSnap: false, chapterNumber: 1, width: 1600, height: 1200, storageId: frameBlob,
-    });
+    const frameBlob = await f.upload(jpeg());
+    await f.person.mutation(api.walkthroughs.stageFrame, { ...frameArgs(walkthroughId), ...frameBlob });
     // Another walkthrough's staged frame, passed off as audio.
     const other = await f.stage();
     const otherStill = (await f.assets(other)).find((asset) => asset.kind === "frame")!.storageId;
-    for (const storageId of [frameBlob, otherStill]) {
-      await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, storageId })).rejects.toThrow(/already attached/);
+    for (const storageId of [frameBlob.storageId, otherStill]) {
+      await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, storageId, sizeBytes: 10, sha256: frameBlob.sha256 })).rejects.toThrow(/already attached/);
       expect(await exists(f, storageId)).toBe(true);
     }
     expect((await f.assets(walkthroughId)).map((asset) => asset.kind)).toEqual(["frame"]);
     // A retry of the same audio returns the asset it already made.
-    const audio = await f.store(new Blob([wav(10)], { type: "audio/wav" }));
-    const first = await f.person.action(api.walkthroughs.stageAudio, { walkthroughId, storageId: audio });
-    expect(await f.person.action(api.walkthroughs.stageAudio, { walkthroughId, storageId: audio })).toBe(first);
-    expect(await exists(f, audio)).toBe(true);
+    const audio = await f.upload(wavBlob(wav(10)));
+    const first = await f.person.action(api.walkthroughs.stageAudio, { walkthroughId, ...audio });
+    expect(await f.person.action(api.walkthroughs.stageAudio, { walkthroughId, ...audio })).toBe(first);
+    expect(await exists(f, audio.storageId)).toBe(true);
   });
 
-  it("stageAudio deletes an oversize WAV behind a forged short data chunk, and a truncated one", async () => {
+  it("stageAudio refuses forged, truncated and out-of-bounds WAVs without deleting them", async () => {
     const f = await walkFixture();
     const walkthroughId = await uploading(f);
     // A two-second header in front of ~20 s of bytes: under the duration ceiling, over the size cap.
     const padded = new Uint8Array(700_000);
     padded.set(wav(2));
-    const forged = await f.store(new Blob([padded], { type: "audio/wav" }));
-    await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, storageId: forged })).rejects.toThrow(/longer than this walkthrough allows/);
-    expect(await exists(f, forged)).toBe(false);
     // A header that claims more samples than the file holds.
-    const truncated = await f.store(new Blob([wav(10).slice(0, 50_000)], { type: "audio/wav" }));
-    await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, storageId: truncated })).rejects.toThrow(/not a PCM WAV/);
-    expect(await exists(f, truncated)).toBe(false);
-    // Wrong type from this walk's own upload slot is cleaned up too.
-    const notAudio = await f.store(jpeg());
-    await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, storageId: notAudio })).rejects.toThrow(/not a PCM WAV/);
-    expect(await exists(f, notAudio)).toBe(false);
-    expect(parseWavHeader(wav(2))).toMatchObject({ dataOffset: 44, dataBytes: 64_000 });
+    const truncated = wav(10).slice(0, 50_000);
+    // RIFF size larger than the file.
+    const riffOverrun = wav(2);
+    new DataView(riffOverrun.buffer).setUint32(4, 0xfff0_0000, true);
+    // A data chunk that runs past the end of its RIFF container.
+    const dataOverrun = wav(2);
+    new DataView(dataOverrun.buffer).setUint32(4, 36 + 1_000, true);
+    const refused: Id<"_storage">[] = [];
+    for (const [bytes, reason] of [[padded, /too large|longer than/], [truncated, /not a PCM WAV/], [riffOverrun, /not a PCM WAV/], [dataOverrun, /not a PCM WAV/]] as const) {
+      const blob = await f.upload(wavBlob(bytes));
+      await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, ...blob })).rejects.toThrow(reason);
+      refused.push(blob.storageId);
+    }
+    const notAudio = await f.upload(jpeg());
+    await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, ...notAudio })).rejects.toThrow(/wrong file type/);
+    for (const id of [...refused, notAudio.storageId]) expect(await exists(f, id)).toBe(true);
+    expect(parseWavHeader(wav(2))).toMatchObject({ dataOffset: 44, dataBytes: 64_000, riffEnd: 64_044 });
   });
 
-  it("stageAudio leaves untyped blobs and blobs older than the walkthrough alone", async () => {
+  it("refuses untyped blobs and blobs older than the walkthrough, and leaves them alone", async () => {
     const f = await walkFixture();
-    const older = await f.store(new Blob([wav(30)], { type: "audio/wav" }));
+    const older = await f.upload(wavBlob(wav(3)));
+    const olderStill = await f.upload(jpeg());
     vi.setSystemTime(Date.now() + 60_000);
     const walkthroughId = await uploading(f);
-    const untyped = await f.t.run((ctx) => ctx.storage.store(new Blob([wav(30)])));
-    for (const storageId of [older, untyped]) {
-      await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, storageId })).rejects.toThrow();
-      expect(await exists(f, storageId)).toBe(true);
-    }
+    await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, ...older })).rejects.toThrow(/older than this walkthrough/);
+    await expect(f.person.mutation(api.walkthroughs.stageFrame, { ...frameArgs(walkthroughId), ...olderStill })).rejects.toThrow(/older than this walkthrough/);
+    const untyped = await f.t.run((ctx) => ctx.storage.store(new Blob([wav(3)])));
+    await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, storageId: untyped, sizeBytes: older.sizeBytes, sha256: older.sha256 })).rejects.toThrow(/wrong file type/);
+    for (const id of [older.storageId, olderStill.storageId, untyped]) expect(await exists(f, id)).toBe(true);
+  });
+
+  it("the orphan sweep clears only day-old unattached walkthrough uploads", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
+    const f = await walkFixture();
+    const orphan = await f.store(jpeg());
+    const orphanWav = await f.store(wavBlob(wav(1)));
+    const internalChunk = await f.t.run((ctx) => ctx.storage.store(new Blob([new Uint8Array([1, 2, 3])])));
+    const otherType = await f.store(new Blob(["%PDF-1.7"], { type: "application/pdf" }));
+    const walkthroughId = await f.stage();
+    const attached = (await f.assets(walkthroughId)).flatMap((asset) => [asset.storageId, ...(asset.cropStorageId ? [asset.cropStorageId] : [])]);
+    vi.setSystemTime(Date.now() + 25 * 60 * 60_000);
+    const recent = await f.store(jpeg());
+    await f.t.mutation(internal.walkthroughs.sweepOrphanUploads, {});
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await exists(f, orphan)).toBe(false);
+    expect(await exists(f, orphanWav)).toBe(false);
+    for (const id of [internalChunk, otherType, recent, ...attached]) expect(await exists(f, id)).toBe(true);
   });
 
   it("keeping frames drains their staging copies, and the sweep drains anything left queued", async () => {
@@ -347,7 +461,7 @@ describe("audit R1 regressions", () => {
     expect(await exists(f, waiting.storageId)).toBe(true);
   });
 
-  it("account erasure walks past historical rows and past a hundred walkthroughs", async () => {
+  it("account erasure pages through hundreds of assets and dozens of walkthroughs, deleting them all", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
     const f = await walkFixture();
@@ -361,15 +475,15 @@ describe("audit R1 regressions", () => {
       const asset = fresh(template);
       for (let i = 0; i < 230; i += 1) await ctx.db.insert("walkthroughAssets", { ...asset, number: 100 + i, status: "dismissed" });
       const walk = fresh(walkTemplate);
-      for (let i = 0; i < 105; i += 1) await ctx.db.insert("walkthroughs", { ...walk, state: "expired", transcript: [{ startSec: 0, endSec: 1, text: "private words" }] });
+      for (let i = 0; i < 60; i += 1) await ctx.db.insert("walkthroughs", { ...walk, state: "expired", transcript: [{ startSec: 0, endSec: 1, text: "private words" }] });
     });
     const live = await f.stage();
     await f.t.mutation(internal.walkthroughs.eraseForUser, { userId: f.userId });
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect((await f.assets(live)).every((asset) => asset.status === "dismissed" && asset.dismissReason === "erased")).toBe(true);
-    const walks = await f.t.run((ctx) => ctx.db.query("walkthroughs").withIndex("by_creator", (q) => q.eq("createdByUserId", f.userId)).collect());
-    expect(walks.length).toBeGreaterThan(105);
-    expect(walks.every((walk) => walk.state === "expired" && walk.transcript.length === 0)).toBe(true);
+    expect(await f.assets(live)).toHaveLength(0);
+    expect(await f.t.run((ctx) => ctx.db.query("walkthroughs").withIndex("by_creator", (q) => q.eq("createdByUserId", f.userId)).collect())).toHaveLength(0);
+    expect(await f.t.run((ctx) => ctx.db.query("walkthroughAssets").withIndex("by_creator", (q) => q.eq("createdByUserId", f.userId)).collect())).toHaveLength(0);
+    expect(await f.t.run((ctx) => ctx.db.system.query("_storage").collect())).toHaveLength(0);
     expect(await f.t.run((ctx) => ctx.db.query("walkthroughBlobDeletions").collect())).toHaveLength(0);
   });
 });

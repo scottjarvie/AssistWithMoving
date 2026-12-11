@@ -14,14 +14,17 @@ export type WalkthroughUploadApi = {
   stageFrame(args: {
     walkthroughId: Id<"walkthroughs">; frameNumber: number; timestampSec: number; sharpnessScore: number;
     isManualSnap: boolean; chapterNumber: number; width: number; height: number; storageId: Id<"_storage">;
-    cropStorageId?: Id<"_storage">; cropBox?: { x: number; y: number; width: number; height: number };
+    sizeBytes: number; sha256: string;
+    cropStorageId?: Id<"_storage">; cropSizeBytes?: number; cropSha256?: string;
+    cropBox?: { x: number; y: number; width: number; height: number };
   }): Promise<unknown>;
   stageSheet(args: {
     walkthroughId: Id<"walkthroughs">; sheetNumber: number; width: number; height: number; storageId: Id<"_storage">;
+    sizeBytes: number; sha256: string;
     tiles: { frameNumber: number; x: number; y: number; width: number; height: number; label: string }[];
   }): Promise<unknown>;
-  stageAudio(args: { walkthroughId: Id<"walkthroughs">; storageId: Id<"_storage"> }): Promise<unknown>;
-  stageClip(args: { walkthroughId: Id<"walkthroughs">; storageId: Id<"_storage"> }): Promise<unknown>;
+  stageAudio(args: { walkthroughId: Id<"walkthroughs">; storageId: Id<"_storage">; sizeBytes: number; sha256: string }): Promise<unknown>;
+  stageClip(args: { walkthroughId: Id<"walkthroughs">; storageId: Id<"_storage">; sizeBytes: number; sha256?: string }): Promise<unknown>;
   finishStaging(args: { walkthroughId: Id<"walkthroughs"> }): Promise<{ frames: number; sheets: number; complete: boolean; expiresAt: number }>;
   abandon?(args: { walkthroughId: Id<"walkthroughs"> }): Promise<unknown>;
 };
@@ -41,6 +44,14 @@ export type UploadProgress = { done: number; total: number };
 
 const PARALLEL = 3;
 const URLS_PER_CALL = 12;
+/** Larger originals are size-checked only: hashing one means holding all of it in phone memory. */
+const CLIP_HASH_LIMIT_BYTES = 64 * 1024 * 1024;
+
+/** The server compares this with the stored blob, so a swapped or truncated upload is refused. */
+async function fingerprint(blob: Blob) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+  return { sizeBytes: blob.size, sha256: Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("") };
+}
 
 async function post(url: string, blob: Blob, type: string, signal?: AbortSignal): Promise<Id<"_storage">> {
   const response = await fetch(url, { method: "POST", headers: { "Content-Type": type }, body: blob, signal });
@@ -112,33 +123,47 @@ export async function uploadWalkthrough(
       const { width, height } = await dimensions(frame.blob);
       const storageId = await post(await nextSlot(), frame.blob, "image/jpeg", signal);
       tick();
-      let crop: { cropStorageId: Id<"_storage">; cropBox: { x: number; y: number; width: number; height: number } } | null = null;
+      let crop: {
+        cropStorageId: Id<"_storage">; cropSizeBytes: number; cropSha256: string;
+        cropBox: { x: number; y: number; width: number; height: number };
+      } | null = null;
       if (frame.detailCrop) {
-        crop = { cropStorageId: await post(await nextSlot(), frame.detailCrop.blob, "image/jpeg", signal), cropBox: frame.detailCrop.box };
+        const cropPrint = await fingerprint(frame.detailCrop.blob);
+        crop = {
+          cropStorageId: await post(await nextSlot(), frame.detailCrop.blob, "image/jpeg", signal),
+          cropSizeBytes: cropPrint.sizeBytes, cropSha256: cropPrint.sha256, cropBox: frame.detailCrop.box,
+        };
         tick();
       }
       await api.stageFrame({
         walkthroughId, frameNumber: frame.frameNumber, timestampSec: frame.timestampSec, sharpnessScore: frame.sharpnessScore,
-        isManualSnap: frame.isManualSnap, chapterNumber: frame.chapterNumber, width, height, storageId, ...(crop ?? {}),
+        isManualSnap: frame.isManualSnap, chapterNumber: frame.chapterNumber, width, height, storageId,
+        ...await fingerprint(frame.blob), ...(crop ?? {}),
       });
     });
     await inPool(bundle.contactSheets, async (sheet) => {
       signal?.throwIfAborted();
       const storageId = await post(await nextSlot(), sheet.blob, "image/jpeg", signal);
-      await api.stageSheet({ walkthroughId, sheetNumber: sheet.sheetNumber, width: sheet.width, height: sheet.height, tiles: sheet.tiles, storageId });
+      await api.stageSheet({
+        walkthroughId, sheetNumber: sheet.sheetNumber, width: sheet.width, height: sheet.height, tiles: sheet.tiles, storageId,
+        ...await fingerprint(sheet.blob),
+      });
       tick();
     });
     if (bundle.audio) {
       signal?.throwIfAborted();
       const storageId = await post(await nextSlot(), bundle.audio.blob, "audio/wav", signal);
-      await api.stageAudio({ walkthroughId, storageId });
+      await api.stageAudio({ walkthroughId, storageId, ...await fingerprint(bundle.audio.blob) });
       tick();
     }
     if (clip) {
       signal?.throwIfAborted();
       const type = clip.type.split(";")[0] || "video/mp4";
       const storageId = await post(await nextSlot(), clip, type, signal);
-      await api.stageClip({ walkthroughId, storageId });
+      await api.stageClip({
+        walkthroughId, storageId,
+        ...(clip.size <= CLIP_HASH_LIMIT_BYTES ? await fingerprint(clip) : { sizeBytes: clip.size }),
+      });
       tick();
     }
     return { walkthroughId, ...await api.finishStaging({ walkthroughId }) };

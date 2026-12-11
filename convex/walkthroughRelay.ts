@@ -18,6 +18,8 @@ import { internalQuery, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireMovePermission, requireSignedInUserActor } from "./lib/permissions";
+import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
+import { matchesStagedMagic } from "./lib/walkthroughPolicy";
 import { isLiveStaged } from "./lib/walkthroughStaging";
 import { readWalkthroughStageToken, type WalkthroughStageVariant } from "./lib/walkthroughStageToken";
 import { requireMcpWalkthrough } from "./mcpWalkthroughs";
@@ -40,6 +42,8 @@ export const resolveStageFetch = internalQuery({
     try {
       if (claims.p === "web") {
         if (claims.u !== asset.createdByUserId) return null;
+        // Gallery links open only with the person's own website session, never an OAuth token.
+        await requirePersonConnectionManagement(ctx);
         const policy = await requireMovePermission(ctx, asset.householdId, asset.moveId, "inventory:read");
         const userId = requireSignedInUserActor(policy.actor).userId;
         const [user, move] = await Promise.all([ctx.db.get(userId), ctx.db.get(asset.moveId)]);
@@ -71,6 +75,10 @@ export async function handleWalkthroughStageFetch(ctx: ActionCtx, request: Reque
     if (!source) return new Response(null, { status: 404, headers });
     const blob = await ctx.storage.get(source.storageId);
     if (!blob) return new Response(null, { status: 404, headers });
+    // Never trust the upload's Content-Type: serve only bytes that really are the kind named.
+    if (!matchesStagedMagic(source.contentType, new Uint8Array(await blob.slice(0, 12).arrayBuffer()))) {
+      return new Response(null, { status: 404, headers });
+    }
     headers.set("Content-Type", source.contentType);
     headers.set("Content-Length", String(blob.size));
     headers.set("Content-Disposition", "inline");
