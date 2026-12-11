@@ -1,15 +1,22 @@
 const prefix = "moving_";
 
+// Tools owned by a shared Assist With kit keep the family-wide name on every
+// site (for example the Feedback Kit's `send_feedback`), so they are listed
+// without the Moving prefix and are never reachable through a prefixed alias.
+export const SHARED_UNPREFIXED_TOOL_NAMES = new Set(["send_feedback"]);
+
 // The transport publishes one name while the registry, scope checks and
 // receipts continue to use the original name for both forms of a call.
 export function listedMovingToolName(name) {
-  return `${prefix}${name}`;
+  return SHARED_UNPREFIXED_TOOL_NAMES.has(name) ? name : `${prefix}${name}`;
 }
 
 export function normalizeMovingToolCall(message) {
   const name = message?.params?.name;
   if (message?.method !== "tools/call" || typeof name !== "string" || !name.startsWith(prefix)) return message;
-  return { ...message, params: { ...message.params, name: name.slice(prefix.length) } };
+  const original = name.slice(prefix.length);
+  if (SHARED_UNPREFIXED_TOOL_NAMES.has(original)) return message;
+  return { ...message, params: { ...message.params, name: original } };
 }
 
 const uploadAliases = new Set(["upload_photo", "upload_image", "upload_photos", "upload_images"]);

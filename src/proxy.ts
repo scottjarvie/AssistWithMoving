@@ -34,7 +34,11 @@ const hostedProxy = clerkMiddleware(async (auth, request) => {
 });
 
 export default function proxy(request: NextRequest, event: NextFetchEvent) {
-  return localPublicAuthEnabled() ? localLiveProxy(request) : hostedProxy(request, event);
+  if (localPublicAuthEnabled()) return localLiveProxy(request);
+  if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && /^\/api\/feedback(?:\/|$)/.test(request.nextUrl.pathname)) {
+    return NextResponse.next({ headers: { "Cache-Control": "private, no-store" } });
+  }
+  return hostedProxy(request, event);
 }
 
 export const config = {

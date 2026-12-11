@@ -12,7 +12,7 @@ import { tools as legacyTools } from "../../convex/mcp";
 import { effectiveLegacyScopeForTool } from "../../convex/lib/mcpLegacyGrantGate";
 import { findUnguardedExports } from "../../convex/lib/adminCommandCenter/convexGuard";
 import { registerTools } from "../../mcp-server/assistwithmoving-mcp.mjs";
-import { listMovingToolNames } from "../../shared/moving-mcp-tool-names.mjs";
+import { listMovingToolNames, listedMovingToolName } from "../../shared/moving-mcp-tool-names.mjs";
 import story from "../../src/lib/admin/siteStory.json";
 import config from "../../site-story.config.json";
 import { nativeWebsiteIdentity } from "../helpers/website-session";
@@ -132,6 +132,7 @@ describe("Moving Admin Command Center", () => {
   it("keeps the new functions guarded and the site inventory in parity with app routes and MCP", () => {
     expect(findUnguardedExports(source("convex/adminCommandCenter.ts"), "requireAdmin")).toEqual([]);
     const routes = readdirSync("src/app", { recursive: true, encoding: "utf8" })
+      .map((file) => file.replaceAll("\\", "/"))
       .filter((file) => /(?:^|\/)page\.tsx?$/.test(file))
       .map((file) => "/" + file.split("/").slice(0, -1).filter((segment) => !segment.startsWith("(")).join("/"))
       .sort();
@@ -140,7 +141,7 @@ describe("Moving Admin Command Center", () => {
     registerTools({ registerTool: (name: string) => apiTools.push({ name }) }, {});
     const apiNames = listMovingToolNames({ result: { tools: apiTools } }, true).result.tools.map(({ name }: { name: string }) => name);
     const expected = [...new Set([
-      ...STATELESS_MOVING_TOOL_NAMES.map((name) => `moving_${name}`),
+      ...STATELESS_MOVING_TOOL_NAMES.map((name) => listedMovingToolName(name)),
       ...legacyTools.filter(({ name }) => effectiveLegacyScopeForTool(name)).map(({ name }) => `moving_${name}`),
       ...apiNames,
     ])].sort();

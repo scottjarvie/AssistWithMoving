@@ -118,8 +118,8 @@ export const movingFaqs: Faq[] = [
         . It shows the current intake status for the whole family. When intake
         is open, use it for questions, bug reports, or privacy requests about
         your move. When intake is closed, the desk cannot accept or save
-        requests. There is no support email address, and none is planned —
-        Assist With Moving does not run a mailbox.
+        requests. Assist With Moving runs no mailbox of its own; the Support page
+        on this site writes to the same desk.
       </>
     ),
   },

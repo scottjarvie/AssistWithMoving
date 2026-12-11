@@ -22,6 +22,7 @@ import { api } from "../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { FamilySurface } from "@/components/family-surface";
+import { AccountFeedbackItem } from "@/components/feedback/moving-feedback";
 
 const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
@@ -132,7 +133,7 @@ function AccountContents({ close, verifyAdmin, isAdmin, displayName, email, erro
           <Link href="/ai" onClick={close}>AI setup guide<ArrowRight aria-hidden="true" /></Link>
         </div>
       </div>
-      <div className="account-links account-settings"><Link href="/settings" onClick={close}><Settings aria-hidden="true" />Settings</Link></div>
+      <div className="account-links account-settings"><Link href="/settings" onClick={close}><Settings aria-hidden="true" />Settings</Link><AccountFeedbackItem /></div>
       {showAdmin && <div className="account-links account-role"><Link href="/admin" prefetch={false} onClick={close}><ShieldAlert aria-hidden="true" />Admin</Link></div>}
       {error && <div role="alert" className="account-feedback">Could not sign out. <button type="button" onClick={() => void exit()} disabled={busy}>Retry</button></div>}
       <div className="account-exit"><button type="button" onClick={() => void exit()} disabled={busy}><LogOut aria-hidden="true" />{busy ? "Signing out…" : "Sign out"}</button></div>

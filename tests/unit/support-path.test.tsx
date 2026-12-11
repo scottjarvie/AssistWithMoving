@@ -35,7 +35,13 @@ const publicCopySources = [
   "public/llms.txt",
   "public/llms-full.txt",
   "public/ai.txt",
+  "src/components/feedback/feedback-page.tsx",
 ];
+
+// The one address any public copy may show: the shared Assist With Life desk,
+// as the Feedback Kit's fallback when a form cannot send. Moving runs no
+// mailbox of its own.
+const SHARED_DESK_ADDRESS = "support@assistwithlife.com";
 
 describe("support path", () => {
   afterEach(cleanup);
@@ -65,7 +71,7 @@ describe("support path", () => {
     expect(paragraph).toHaveTextContent(
       /when intake is open, use it for a privacy question, data request/i,
     );
-    expect(paragraph).toHaveTextContent(/direct email contact is not available/i);
+    expect(paragraph).toHaveTextContent(/runs no mailbox of its own/i);
     expect(paragraph).toHaveTextContent(
       /account-level export and deletion controls also live in your settings once you are signed in/i,
     );
@@ -85,36 +91,35 @@ describe("support path", () => {
     expect(new URL(supportDeskUrl()).searchParams.get("page")).toBeNull();
   });
 
-  it("puts the support desk on every public page through the shared footer", () => {
-    render(<PublicFooter />);
+  it("puts the support desk, Support and Feedback on every public page through the shared footer", () => {
+    const { container } = render(<PublicFooter />);
 
-    const links = screen.getAllByRole("link", {
-      name: new RegExp(`Support|${supportDesk.name}`),
-    });
-    expect(links.length).toBeGreaterThan(0);
-    for (const link of links) {
-      expect(link).toHaveAttribute("href", supportDeskUrl("home"));
-      // The desk is another site, so it must not route through App Router.
-      expect(link).not.toHaveAttribute("data-next-link");
+    const desk = screen.getByRole("link", { name: supportDesk.name });
+    expect(desk).toHaveAttribute("href", supportDeskUrl("home"));
+    // The desk is another site, so it must not route through App Router.
+    expect(desk).not.toHaveAttribute("data-next-link");
+    for (const link of screen.getAllByRole("link", { name: "Support" })) {
+      expect(link).toHaveAttribute("href", "/support");
     }
-    expect(
-      screen.getByText(/no support email address/i),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Feedback" })).toHaveAttribute("href", "/feedback");
+    expect(container).toHaveTextContent(/runs no mailbox of its own/i);
   });
 
-  it("publishes no contact mailbox anywhere in public copy", () => {
+  it("publishes no Moving mailbox, only the shared desk address", () => {
     for (const relativePath of publicCopySources) {
       const source = readFileSync(path.join(repoRoot, relativePath), "utf8");
-      expect(
-        source,
-        `${relativePath} must not publish a mailto: link`,
-      ).not.toMatch(/mailto:/i);
-      expect(
-        source,
-        `${relativePath} must not publish a contact address`,
-      ).not.toMatch(
-        /(support|contact|privacy|hello|help|info)@[a-z0-9.-]+\.[a-z]{2,}/i,
-      );
+      const mailtos = [...source.matchAll(/mailto:(?:\$\{([A-Z_]+)\}|([^"'`\s)]+))/gi)]
+        .map((match) => match[2] ?? match[1]);
+      for (const target of mailtos) {
+        expect(
+          ["FEEDBACK_SUPPORT_EMAIL", SHARED_DESK_ADDRESS],
+          `${relativePath} may only link mailto: to the shared desk`,
+        ).toContain(target);
+      }
+      const addresses = [...source.matchAll(/\b(?:support|contact|privacy|hello|help|info)@[a-z0-9.-]+\.[a-z]{2,}/gi)]
+        .map((match) => match[0].toLowerCase())
+        .filter((address) => address !== SHARED_DESK_ADDRESS);
+      expect(addresses, `${relativePath} must not publish another address`).toEqual([]);
     }
   });
 });

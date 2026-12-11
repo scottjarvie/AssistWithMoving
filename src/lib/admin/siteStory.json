@@ -424,6 +424,7 @@
     "/claims-inventory",
     "/faq",
     "/features",
+    "/feedback",
     "/mcp/guide",
     "/pcs-moving",
     "/privacy",
@@ -434,6 +435,7 @@
     "/sign-in/[[...sign-in]]",
     "/sign-up/[[...sign-up]]",
     "/suggestions",
+    "/support",
     "/terms",
     "/updates"
   ],
@@ -848,6 +850,9 @@
     },
     {
       "name": "moving_withdraw_queue_suggestion"
+    },
+    {
+      "name": "send_feedback"
     }
   ],
   "proGates": [

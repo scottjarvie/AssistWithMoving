@@ -7,3 +7,7 @@
 # Keep the vendored connector modules byte-identical on every checkout.
 convex/lib/mcpConnector/contract.ts text eol=lf
 convex/lib/mcpConnector/mediaRead.ts text eol=lf
+
+# Keep the synced Assist With Feedback Kit byte-identical on every checkout.
+src/components/feedbackKit/** text eol=lf
+convex/lib/feedbackKit/** text eol=lf

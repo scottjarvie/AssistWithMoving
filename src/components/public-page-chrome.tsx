@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { BrandMark } from "@/components/brand-mark";
+import { FooterFeedbackLink } from "@/components/feedback/moving-feedback";
 import { PublicMobileNav } from "@/components/public-nav";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -184,8 +185,11 @@ export function PublicFooter({ compact = false }: { compact?: boolean }) {
             >
               {supportDesk.name}
             </a>
-            . There is no support email address — {product.name} does not run a
-            mailbox.
+            . {product.name} runs no mailbox of its own: write to the desk from{" "}
+            <Link href="/support" className="text-foreground underline underline-offset-4 hover:text-primary">
+              Support
+            </Link>{" "}
+            or Feedback on this site.
           </p>
           </>}
         </div>
@@ -198,9 +202,10 @@ export function PublicFooter({ compact = false }: { compact?: boolean }) {
           <Link href="/terms" className="hover:text-foreground">
             Terms
           </Link>
-          <a href={supportDeskUrl("home")} className="hover:text-foreground">
+          <FooterFeedbackLink className="hover:text-foreground" />
+          <Link href="/support" className="hover:text-foreground">
             Support
-          </a>
+          </Link>
         </div>
       </div>
       </div>

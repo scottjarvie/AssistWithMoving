@@ -138,7 +138,8 @@
     "moving_walkthrough_get_frames",
     "moving_walkthrough_get_triage",
     "moving_walkthrough_promote_keepers",
-    "moving_withdraw_queue_suggestion"
+    "moving_withdraw_queue_suggestion",
+    "send_feedback"
   ],
   "proGates": [
     {
