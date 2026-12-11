@@ -859,17 +859,34 @@ export const eraseForMove = internalMutation({
   handler: async (ctx, args) => {
     const now = Date.now();
     const walkthroughs = await ctx.db.query("walkthroughs").withIndex("by_move_created", (q) => q.eq("moveId", args.moveId)).take(ERASE_WALKTHROUGH_PAGE);
+    let erasedAssets = 0;
+    let erasedWalkthroughs = 0;
+    let more = false;
     for (const walkthrough of walkthroughs) {
-      for (const asset of await assetsOf(ctx, walkthrough._id)) {
+      const budget = ERASE_ASSET_PAGE - erasedAssets;
+      if (budget <= 0) {
+        more = true;
+        break;
+      }
+      const assets = await ctx.db.query("walkthroughAssets")
+        .withIndex("by_walkthrough_kind_number", (q) => q.eq("walkthroughId", walkthrough._id))
+        .take(budget + 1);
+      const batch = assets.slice(0, budget);
+      for (const asset of batch) {
         if (asset.status === "staged") await enqueueBlobRelease(ctx, blobsOf(asset), now);
         await ctx.db.delete(asset._id);
       }
+      erasedAssets += batch.length;
+      if (assets.length > budget) {
+        more = true;
+        break;
+      }
       await ctx.db.delete(walkthrough._id);
+      erasedWalkthroughs += 1;
     }
-    if (walkthroughs.length) {
-      await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
-      if (walkthroughs.length === ERASE_WALKTHROUGH_PAGE) await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForMove, args);
-    }
-    return { erased: walkthroughs.length };
+    if (!more && walkthroughs.length === ERASE_WALKTHROUGH_PAGE) more = true;
+    if (erasedAssets) await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
+    if (more) await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForMove, args);
+    return { erased: erasedWalkthroughs, erasedAssets, done: !more };
   },
 });

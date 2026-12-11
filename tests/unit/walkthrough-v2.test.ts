@@ -644,4 +644,31 @@ describe("R4 upload integrity and promotion sniffing", () => {
       }),
     ).rejects.toThrow(/not a valid JPEG/);
   });
+
+  it("bounds eraseForMove to <=100 assets and <=10 walkthroughs per run and drains everything", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
+    const f = await walkFixture();
+    const seedId = await f.stage({ frames: 1 });
+    await f.t.run(async (ctx) => {
+      const walkTemplate = (await ctx.db.get(seedId))!;
+      const assetTemplate = (await ctx.db.query("walkthroughAssets").withIndex("by_walkthrough_kind_number", (q) => q.eq("walkthroughId", seedId)).first())!;
+      const { _id: _wid, _creationTime: _wc, ...walkFields } = walkTemplate;
+      const { _id: _aid, _creationTime: _ac, ...assetFields } = assetTemplate;
+      for (let w = 0; w < 11; w += 1) {
+        const wid = await ctx.db.insert("walkthroughs", walkFields);
+        for (let a = 0; a < 15; a += 1) {
+          await ctx.db.insert("walkthroughAssets", { ...assetFields, walkthroughId: wid, number: a + 1, status: "dismissed" });
+        }
+      }
+    });
+    const first = await f.t.mutation(internal.walkthroughs.eraseForMove, { moveId: f.moveId });
+    expect(first.erasedAssets).toBeLessThanOrEqual(100);
+    expect(first.erased).toBeLessThanOrEqual(10);
+    expect(first.done).toBe(false);
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await f.t.run((ctx) => ctx.db.query("walkthroughs").withIndex("by_move_created", (q) => q.eq("moveId", f.moveId)).collect())).toHaveLength(0);
+    expect(await f.t.run((ctx) => ctx.db.query("walkthroughAssets").collect())).toHaveLength(0);
+    vi.useRealTimers();
+  });
 });
