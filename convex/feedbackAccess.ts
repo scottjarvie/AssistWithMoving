@@ -1,5 +1,6 @@
-import { internalQuery } from "./_generated/server";
+import { internalQuery, query } from "./_generated/server";
 import { mcpError, mcpPrincipalValidator, requireMcpGrant } from "./lib/mcpGrantAccess";
+import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
 import { isClerkSubjectDeleted, isDeletedUser } from "./lib/proPassAccess";
 
 function refuseInactiveAccount(): never {
@@ -27,5 +28,28 @@ export const verifySender = internalQuery({
       refuseInactiveAccount();
     }
     return { subject: user.clerkUserId };
+  },
+});
+
+/**
+ * Live account and erasure check for signed-in web feedback submissions.
+ * Requires a native website session and refuses tombstoned, deleted or disabled accounts.
+ */
+export const webSenderStatus = query({
+  args: {},
+  handler: async (ctx): Promise<{ status: "active"; subject: string } | { status: "inactive" }> => {
+    await requirePersonConnectionManagement(ctx);
+    const identity = await ctx.auth.getUserIdentity();
+    const subject = identity?.subject;
+    if (!subject || !/^user_[A-Za-z0-9]+$/.test(subject)) return { status: "inactive" };
+    if (await isClerkSubjectDeleted(ctx, subject)) return { status: "inactive" };
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", subject))
+      .unique();
+    if (user && (user.status !== "active" || await isDeletedUser(ctx, user))) {
+      return { status: "inactive" };
+    }
+    return { status: "active", subject };
   },
 });

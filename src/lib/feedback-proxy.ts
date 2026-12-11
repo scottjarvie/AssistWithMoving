@@ -11,10 +11,18 @@ import { submitFeedbackToHub } from "../../convex/lib/feedbackKit/feedbackMcp";
 import {
   FEEDBACK_PRODUCT_ID,
   FEEDBACK_ROUTE_KEYS,
+  FEEDBACK_SUPPORT_EMAIL,
   FEEDBACK_UNAVAILABLE,
   feedbackHubOrigin,
   feedbackHubSecret,
 } from "../../shared/feedback";
+import {
+  hasOAuthSessionMarkers,
+  MOVING_LOCAL_LIVE_ORIGINS,
+  MOVING_LOCAL_SANDBOX_ORIGINS,
+  MOVING_WEBSITE_ORIGINS,
+  websiteAuthorizedParty,
+} from "../../shared/person-session";
 
 /**
  * The same-origin proxy behind Moving's feedback forms.
@@ -27,7 +35,116 @@ import {
 export type FeedbackSender =
   | { kind: "anonymous" }
   | { kind: "person"; subject: string }
+  | { kind: "inactive" }
   | { kind: "unavailable" };
+
+export type FeedbackAuthSession = {
+  isAuthenticated: boolean;
+  userId?: string | null;
+  sessionId?: string | null;
+  sessionClaims?: Record<string, unknown> | null;
+  getToken?: (options?: { template?: string }) => Promise<string | null>;
+};
+
+export type ResolveWebFeedbackSenderDeps = {
+  getSession: () => Promise<FeedbackAuthSession>;
+  checkMovingAccount: (token: string) => Promise<{ status: "active"; subject: string } | { status: "inactive" }>;
+  fetchImpl?: typeof fetch;
+  env?: Record<string, string | undefined>;
+  localPublicAuth?: boolean;
+};
+
+const CLERK_VERIFY_TIMEOUT_MS = 3_500;
+const WEBSITE_ALLOWED_ORIGINS = [
+  ...MOVING_WEBSITE_ORIGINS,
+  ...MOVING_LOCAL_LIVE_ORIGINS,
+  ...MOVING_LOCAL_SANDBOX_ORIGINS,
+];
+
+async function liveClerkUserAndSession(
+  subject: string,
+  sessionId: string,
+  env: Record<string, string | undefined>,
+  fetchImpl: typeof fetch,
+): Promise<"active" | "inactive" | "unavailable"> {
+  const secret = env.CLERK_SECRET_KEY?.trim();
+  if (!secret || !/^user_[A-Za-z0-9]+$/.test(subject) || !/^sess_[A-Za-z0-9]+$/.test(sessionId)) {
+    return "unavailable";
+  }
+  const headers = { Authorization: `Bearer ${secret}` };
+  try {
+    const [userRes, sessionRes] = await Promise.all([
+      fetchImpl(`https://api.clerk.com/v1/users/${encodeURIComponent(subject)}`, {
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(CLERK_VERIFY_TIMEOUT_MS),
+      }),
+      fetchImpl(`https://api.clerk.com/v1/sessions/${encodeURIComponent(sessionId)}`, {
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(CLERK_VERIFY_TIMEOUT_MS),
+      }),
+    ]);
+    if (userRes.status === 404 || sessionRes.status === 404) return "inactive";
+    if (!userRes.ok || !sessionRes.ok) return "unavailable";
+    const user = (await userRes.json()) as { id?: unknown; banned?: unknown; locked?: unknown; deleted?: unknown; erased?: unknown };
+    const session = (await sessionRes.json()) as { id?: unknown; user_id?: unknown; status?: unknown };
+    if (user?.id !== subject || session?.id !== sessionId) return "unavailable";
+    if (user.banned !== false || user.locked !== false || user.deleted || user.erased) return "inactive";
+    if (session.user_id !== subject || session.status !== "active") return "inactive";
+    return "active";
+  } catch {
+    return "unavailable";
+  }
+}
+
+/**
+ * Resolves the web feedback sender fail-closed:
+ * - Signed-out visitors send anonymously.
+ * - Signed-in sessions must pass native website-session proof (non-pending,
+ *   non-OAuth, allowed azp), live Clerk user + session verification, and live
+ *   Moving account/erasure verification before a Clerk user id is attached.
+ */
+export async function resolveWebFeedbackSender(deps: ResolveWebFeedbackSenderDeps): Promise<FeedbackSender> {
+  const env = deps.env ?? process.env;
+  if (!env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || deps.localPublicAuth) return { kind: "anonymous" };
+  try {
+    const session = await deps.getSession();
+    if (!session.isAuthenticated) return { kind: "anonymous" };
+    if (
+      !session.userId?.startsWith("user_")
+      || !session.sessionId?.startsWith("sess_")
+      || !session.sessionClaims
+      || session.sessionClaims.sts === "pending"
+      || hasOAuthSessionMarkers(session.sessionClaims)
+      || !websiteAuthorizedParty(session.sessionClaims.azp, WEBSITE_ALLOWED_ORIGINS)
+    ) {
+      return { kind: "inactive" };
+    }
+
+    const clerkState = await liveClerkUserAndSession(
+      session.userId,
+      session.sessionId,
+      env,
+      deps.fetchImpl ?? fetch,
+    );
+    if (clerkState === "inactive") return { kind: "inactive" };
+    if (clerkState === "unavailable") return { kind: "unavailable" };
+
+    if (!env.NEXT_PUBLIC_CONVEX_URL || !session.getToken) return { kind: "unavailable" };
+    const token = session.sessionClaims.aud === "convex"
+      ? await session.getToken()
+      : await session.getToken({ template: "convex" });
+    if (!token) return { kind: "unavailable" };
+
+    const account = await deps.checkMovingAccount(token);
+    if (account.status === "inactive") return { kind: "inactive" };
+    if (account.status !== "active" || account.subject !== session.userId) return { kind: "unavailable" };
+    return { kind: "person", subject: account.subject };
+  } catch {
+    return { kind: "unavailable" };
+  }
+}
 
 export type FeedbackProxyDeps = {
   /** Resolves the signed-in person from the verified server session only. */
@@ -142,6 +259,9 @@ export async function handleFeedbackPost(request: Request, deps: FeedbackProxyDe
     sender = await deps.resolveSender();
   } catch {
     sender = { kind: "unavailable" };
+  }
+  if (sender.kind === "inactive") {
+    return reply({ message: `This Assist With Moving account is not active. Send feedback to ${FEEDBACK_SUPPORT_EMAIL}.` }, 403);
   }
   if (sender.kind === "unavailable") return unavailable();
 

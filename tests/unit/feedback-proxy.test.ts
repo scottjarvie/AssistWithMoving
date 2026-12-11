@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FEEDBACK_MAX_BYTES, verifyFeedbackSignature } from "../../src/components/feedbackKit/contract";
-import { FeedbackRateLimiter, handleFeedbackPost, trustedIngressSource } from "../../src/lib/feedback-proxy";
+import {
+  FeedbackRateLimiter,
+  handleFeedbackPost,
+  resolveWebFeedbackSender,
+  trustedIngressSource,
+  type FeedbackAuthSession,
+} from "../../src/lib/feedback-proxy";
 import { FEEDBACK_SUPPORT_EMAIL, feedbackHubOrigin, feedbackHubSecret } from "../../shared/feedback";
 
 const ORIGIN = "https://movingmanifest.com";
@@ -215,5 +221,135 @@ describe("feedback hub configuration", () => {
     expect(feedbackHubOrigin({ FEEDBACK_HUB_URL: "https://hub.example/other" })).toBeNull();
     expect(feedbackHubOrigin({ FEEDBACK_HUB_URL: "https://hub.example/?x=1" })).toBeNull();
     expect(feedbackHubOrigin({ FEEDBACK_HUB_URL: "not a url" })).toBeNull();
+  });
+});
+
+describe("web feedback live account and session verification", () => {
+  const WEB_ENV = {
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_moving",
+    CLERK_SECRET_KEY: "sk_test_moving",
+    NEXT_PUBLIC_CONVEX_URL: "https://moving.convex.cloud",
+  };
+  const baseSession = (overrides: Partial<FeedbackAuthSession> = {}): FeedbackAuthSession => ({
+    isAuthenticated: true,
+    userId: "user_active123",
+    sessionId: "sess_active123",
+    sessionClaims: { sid: "sess_active123", azp: "https://www.movingmanifest.com" },
+    getToken: async () => "convex-jwt-token",
+    ...overrides,
+  });
+  const clerkFetch = (options: {
+    userStatus?: number;
+    userBody?: Record<string, unknown>;
+    sessionStatus?: number;
+    sessionBody?: Record<string, unknown>;
+  } = {}): typeof fetch =>
+    (async (input) => {
+      const url = String(input);
+      if (url.includes("/v1/users/")) {
+        return new Response(
+          JSON.stringify(options.userBody ?? { id: "user_active123", banned: false, locked: false }),
+          { status: options.userStatus ?? 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.includes("/v1/sessions/")) {
+        return new Response(
+          JSON.stringify(options.sessionBody ?? { id: "sess_active123", user_id: "user_active123", status: "active" }),
+          { status: options.sessionStatus ?? 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      throw new Error(`unexpected URL ${url}`);
+    }) as typeof fetch;
+
+  it("returns anonymous for signed-out visitors and verified person for active accounts", async () => {
+    expect(await resolveWebFeedbackSender({
+      env: WEB_ENV,
+      getSession: async () => ({ isAuthenticated: false }),
+      checkMovingAccount: async () => { throw new Error("should not query Convex when signed out"); },
+    })).toEqual({ kind: "anonymous" });
+
+    expect(await resolveWebFeedbackSender({
+      env: WEB_ENV,
+      getSession: async () => baseSession(),
+      fetchImpl: clerkFetch(),
+      checkMovingAccount: async (token) => {
+        expect(token).toBe("convex-jwt-token");
+        return { status: "active", subject: "user_active123" };
+      },
+    })).toEqual({ kind: "person", subject: "user_active123" });
+  });
+
+  it.each([
+    ["pending session", { sessionClaims: { sid: "sess_active123", sts: "pending" } }],
+    ["OAuth session marker", { sessionClaims: { sid: "sess_active123", client_id: "ai_client" } }],
+    ["foreign authorized party", { sessionClaims: { sid: "sess_active123", azp: "https://evil.example" } }],
+  ])("refuses %s as inactive before contacting Clerk or Convex", async (_label, overrides) => {
+    const checkMovingAccount = vi.fn();
+    const fetchImpl = vi.fn();
+    expect(await resolveWebFeedbackSender({
+      env: WEB_ENV,
+      getSession: async () => baseSession(overrides),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      checkMovingAccount,
+    })).toEqual({ kind: "inactive" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(checkMovingAccount).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["banned Clerk user", { userBody: { id: "user_active123", banned: true, locked: false } }],
+    ["locked Clerk user", { userBody: { id: "user_active123", banned: false, locked: true } }],
+    ["deleted Clerk user", { userStatus: 404, userBody: {} }],
+    ["revoked Clerk session", { sessionBody: { id: "sess_active123", user_id: "user_active123", status: "revoked" } }],
+    ["missing Clerk session", { sessionStatus: 404, sessionBody: {} }],
+  ])("fails closed as inactive on %s", async (_label, clerkOpts) => {
+    const checkMovingAccount = vi.fn();
+    expect(await resolveWebFeedbackSender({
+      env: WEB_ENV,
+      getSession: async () => baseSession(),
+      fetchImpl: clerkFetch(clerkOpts),
+      checkMovingAccount,
+    })).toEqual({ kind: "inactive" });
+    expect(checkMovingAccount).not.toHaveBeenCalled();
+  });
+
+  it("fails closed as inactive when Moving Convex reports erased or disabled account, and returns 403 from POST", async () => {
+    expect(await resolveWebFeedbackSender({
+      env: WEB_ENV,
+      getSession: async () => baseSession(),
+      fetchImpl: clerkFetch(),
+      checkMovingAccount: async () => ({ status: "inactive" }),
+    })).toEqual({ kind: "inactive" });
+
+    const hub = captureHub();
+    const res = await handleFeedbackPost(post(MESSAGE), {
+      resolveSender: async () => ({ kind: "inactive" }),
+      env: ENV,
+      limiter: new FeedbackRateLimiter(),
+    });
+    expect(res.status).toBe(403);
+    expect(hub).toHaveLength(0);
+  });
+
+  it("fails closed as unavailable when Clerk or Convex verification is down or unconfigured", async () => {
+    expect(await resolveWebFeedbackSender({
+      env: { ...WEB_ENV, CLERK_SECRET_KEY: undefined },
+      getSession: async () => baseSession(),
+      checkMovingAccount: async () => ({ status: "active", subject: "user_active123" }),
+    })).toEqual({ kind: "unavailable" });
+
+    expect(await resolveWebFeedbackSender({
+      env: WEB_ENV,
+      getSession: async () => baseSession(),
+      fetchImpl: clerkFetch({ userStatus: 503 }),
+      checkMovingAccount: async () => ({ status: "active", subject: "user_active123" }),
+    })).toEqual({ kind: "unavailable" });
+
+    expect(await resolveWebFeedbackSender({
+      env: WEB_ENV,
+      getSession: async () => baseSession(),
+      fetchImpl: clerkFetch(),
+      checkMovingAccount: async () => { throw new Error("Convex timeout"); },
+    })).toEqual({ kind: "unavailable" });
   });
 });

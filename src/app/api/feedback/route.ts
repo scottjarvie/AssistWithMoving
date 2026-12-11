@@ -1,23 +1,19 @@
 import { auth } from "@clerk/nextjs/server";
+import { fetchQuery } from "convex/nextjs";
 
-import { handleFeedbackPost, type FeedbackSender } from "@/lib/feedback-proxy";
+import { handleFeedbackPost, resolveWebFeedbackSender, type FeedbackAuthSession } from "@/lib/feedback-proxy";
 import { localPublicAuthEnabled } from "@/lib/localLiveAuth";
-import { hasOAuthSessionMarkers } from "../../../../shared/person-session";
+import { api } from "../../../../convex/_generated/api";
 
 // The sender is read from the verified Clerk website session on this server,
-// never from the request body. An AI's OAuth token is not a person session.
-async function resolveSender(): Promise<FeedbackSender> {
-  if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || localPublicAuthEnabled()) return { kind: "anonymous" };
-  try {
-    const session = await auth({ acceptsToken: "session_token" });
-    if (!session.isAuthenticated || !session.userId?.startsWith("user_") || !session.sessionId?.startsWith("sess_")
-        || !session.sessionClaims || hasOAuthSessionMarkers(session.sessionClaims)) {
-      return { kind: "anonymous" };
-    }
-    return { kind: "person", subject: session.userId };
-  } catch {
-    return { kind: "unavailable" };
-  }
+// checked live against Clerk and Moving's account/erasure state, and never
+// taken from the request body.
+function resolveSender() {
+  return resolveWebFeedbackSender({
+    localPublicAuth: localPublicAuthEnabled(),
+    getSession: () => auth({ acceptsToken: "session_token" }) as Promise<FeedbackAuthSession>,
+    checkMovingAccount: (token) => fetchQuery(api.feedbackAccess.webSenderStatus, {}, { token }),
+  });
 }
 
 export function POST(request: Request) {

@@ -2274,7 +2274,7 @@ on-page forms at `/feedback` and `/support`. Each shows the shared
 support@assistwithlife.com fallback. The synced copies live in
 `src/components/feedbackKit` and `convex/lib/feedbackKit`; never edit them in
 place. Check them with
-`node <AssistWithLife>/scripts/sync-feedback-kit.mjs <this checkout> --dest src/components/feedbackKit --check`
+`node <AssistWithLife>/scripts/sync-feedback-kit.mjs <this checkout> --dest src/components/feedbackKit --convex-dest convex/lib/feedbackKit --check`
 (the offline checksum test is `tests/unit/feedback-kit-sync.test.ts`).
 
 The forms post JSON to the same-origin proxy `POST /api/feedback`

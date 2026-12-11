@@ -3,7 +3,7 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { convexTest } from "convex-test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { internal } from "../../convex/_generated/api";
+import { api, internal } from "../../convex/_generated/api";
 import { liveClerkAccount } from "../../convex/feedbackHub";
 import { createMovingServer, STATELESS_MOVING_TOOL_NAMES } from "../../convex/httpRoutes/mcp";
 import { MOVING_TOOL_SCOPES, movingScopes } from "../../convex/lib/aiGrants";
@@ -261,5 +261,25 @@ describe("send_feedback delivery", () => {
     const { t } = await seedAccount();
     upstreams({ hub: { status: 429, body: {} } });
     await expect(t.action(feedback, { principal, ...INPUT })).rejects.toThrow("feedback_rate_limited");
+  });
+
+  it("webSenderStatus enforces native website session and refuses disabled or erased accounts", async () => {
+    const { t, userId } = await seedAccount();
+    const person = t.withIdentity({ subject: principal.subject, sid: "sess_web_ok", azp: "https://www.movingmanifest.com" } as any);
+    expect(await person.query(api.feedbackAccess.webSenderStatus, {})).toEqual({ status: "active", subject: principal.subject });
+
+    const oauth = t.withIdentity({ subject: principal.subject, sid: "sess_web_ok", client_id: "ai_client" } as any);
+    await expect(oauth.query(api.feedbackAccess.webSenderStatus, {})).rejects.toThrow();
+
+    await t.run((ctx) => ctx.db.patch(userId, { status: "disabled" }));
+    expect(await person.query(api.feedbackAccess.webSenderStatus, {})).toEqual({ status: "inactive" });
+
+    await t.run((ctx) => ctx.db.patch(userId, { status: "active" }));
+    await t.run(async (ctx) => {
+      await ctx.db.insert("accountDeletionTombstones", {
+        userId, deletedAt: Date.now(), source: "moving", subjectDigest: await clerkSubjectDigest(principal.subject),
+      });
+    });
+    expect(await person.query(api.feedbackAccess.webSenderStatus, {})).toEqual({ status: "inactive" });
   });
 });
