@@ -570,3 +570,78 @@ describe("source hygiene", () => {
     }
   });
 });
+
+describe("R4 upload integrity and promotion sniffing", () => {
+  it("requires SHA-256 on clips up to 64 MiB and re-verifies fingerprints on same-ID retries", async () => {
+    const f = await walkFixture();
+    const { walkthroughId } = await f.person.mutation(api.walkthroughs.beginStaging, {
+      ...f.scope, source: "import", durationSec: 10, measuredDurationSec: 10, chapterMarksSec: [], chapterLabels: [], voicePauseMarksSec: [],
+      transcript: [], retainVideoClip: true, expectedFrames: 1, expectedSheets: 1,
+    });
+    const frame = await f.upload(jpeg());
+    const sheet = await f.upload(jpeg());
+    const audio = await f.upload(new Blob([wav(2)], { type: "audio/wav" }));
+    const clip = await f.upload(new Blob([new Uint8Array(64)], { type: "video/mp4" }));
+    const wrongHash = "0".repeat(64);
+
+    // Clip <= 64 MiB must include SHA-256.
+    await expect(
+      f.person.mutation(api.walkthroughs.stageClip, { walkthroughId, storageId: clip.storageId, sizeBytes: clip.sizeBytes }),
+    ).rejects.toThrow(/checksum is required/);
+    const clipId = await f.person.mutation(api.walkthroughs.stageClip, { walkthroughId, ...clip });
+    expect(await f.person.mutation(api.walkthroughs.stageClip, { walkthroughId, ...clip })).toBe(clipId);
+    await expect(
+      f.person.mutation(api.walkthroughs.stageClip, { walkthroughId, ...clip, sha256: wrongHash }),
+    ).rejects.toThrow(/does not match its checksum/);
+
+    const frameArgs = {
+      walkthroughId, frameNumber: 1, timestampSec: 1, sharpnessScore: 40, isManualSnap: false, chapterNumber: 1, width: 800, height: 600, ...frame,
+    };
+    const frameId = await f.person.mutation(api.walkthroughs.stageFrame, frameArgs);
+    expect(await f.person.mutation(api.walkthroughs.stageFrame, frameArgs)).toBe(frameId);
+    await expect(f.person.mutation(api.walkthroughs.stageFrame, { ...frameArgs, sha256: wrongHash })).rejects.toThrow(/does not match its checksum/);
+
+    const sheetArgs = {
+      walkthroughId, sheetNumber: 1, width: 1800, height: 1080, tiles: [{ frameNumber: 1, x: 0, y: 0, width: 300, height: 200, label: "#01" }], ...sheet,
+    };
+    const sheetId = await f.person.mutation(api.walkthroughs.stageSheet, sheetArgs);
+    expect(await f.person.mutation(api.walkthroughs.stageSheet, sheetArgs)).toBe(sheetId);
+    await expect(f.person.mutation(api.walkthroughs.stageSheet, { ...sheetArgs, sizeBytes: sheet.sizeBytes + 1 })).rejects.toThrow(/does not match its declared size/);
+
+    const audioId = await f.person.action(api.walkthroughs.stageAudio, { walkthroughId, ...audio });
+    expect(await f.person.action(api.walkthroughs.stageAudio, { walkthroughId, ...audio })).toBe(audioId);
+    await expect(f.person.action(api.walkthroughs.stageAudio, { walkthroughId, ...audio, sha256: wrongHash })).rejects.toThrow(/does not match its checksum/);
+  });
+
+  it("refuses spoofed non-JPEG bytes on both web and MCP keeper promotion", async () => {
+    const f = await walkFixture();
+    const { walkthroughId } = await f.person.mutation(api.walkthroughs.beginStaging, {
+      ...f.scope, source: "import", durationSec: 10, chapterMarksSec: [], chapterLabels: [], voicePauseMarksSec: [],
+      transcript: [], retainVideoClip: false, expectedFrames: 1, expectedSheets: 1,
+    });
+    const fakeJpeg = await f.upload(new Blob([new TextEncoder().encode("<html>not a jpeg</html>")], { type: "image/jpeg" }));
+    await f.person.mutation(api.walkthroughs.stageFrame, {
+      walkthroughId, frameNumber: 1, timestampSec: 1, sharpnessScore: 40, isManualSnap: false, chapterNumber: 1, width: 800, height: 600, ...fakeJpeg,
+    });
+    await f.person.mutation(api.walkthroughs.stageSheet, {
+      walkthroughId, sheetNumber: 1, width: 1800, height: 1080, tiles: [{ frameNumber: 1, x: 0, y: 0, width: 300, height: 200, label: "#01" }], ...await f.upload(jpeg()),
+    });
+    await f.person.mutation(api.walkthroughs.finishStaging, { walkthroughId });
+
+    await expect(
+      f.person.action(api.walkthroughs.keepFrames, {
+        walkthroughId,
+        keepers: [{ frameNumber: 1, recordId: f.moveId }],
+      }),
+    ).rejects.toThrow(/not a valid JPEG/);
+
+    await f.connect();
+    const principal = { issuer: ISSUER, subject: "awl-owner", clientId: "ai-one" };
+    await expect(
+      f.t.action(internal.mcpWalkthroughs.promote, {
+        principal,
+        args: { walkthroughId, keepers: [{ frameNumber: 1, recordId: f.moveId }] },
+      }),
+    ).rejects.toThrow(/not a valid JPEG/);
+  });
+});

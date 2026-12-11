@@ -20,6 +20,7 @@ import {
   validateWalkthroughDismissStaging, validateWalkthroughGetFrames, validateWalkthroughGetTriage, validateWalkthroughPromoteKeepers,
 } from "./lib/walkthroughV2/walkthroughV2Lifecycle";
 import { alignedFrames, assetsOf, chapterLabel, commitKeeperPromotion, isLiveStaged, planPromotionCopies, type KeptPhotos } from "./lib/walkthroughStaging";
+import { matchesStagedMagic } from "./lib/walkthroughPolicy";
 import { MCP_STAGE_URL_TTL_MS, signWalkthroughStageToken, walkthroughStagePath, type WalkthroughStageVariant } from "./lib/walkthroughStageToken";
 import { dismissStaged } from "./walkthroughs";
 
@@ -218,6 +219,9 @@ export const promote = internalAction({
         const blob = await ctx.storage.get(source.storageId);
         if (!blob) throw new ConvexError({ code: "NOT_FOUND", message: `Frame #${copy.frameNumber} is no longer in staging.` });
         const bytes = new Uint8Array(await blob.arrayBuffer());
+        if (!matchesStagedMagic("image/jpeg", bytes)) {
+          throw new ConvexError({ code: "INVALID_MEDIA", message: `Frame #${copy.frameNumber} is not a valid JPEG image.` });
+        }
         const digest = await crypto.subtle.digest("SHA-256", bytes);
         const sha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
         const finished = await ingestAiUploadBytes(ctx, principal, plan.moveId, {

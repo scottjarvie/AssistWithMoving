@@ -27,7 +27,7 @@ import {
 import {
   WALKTHROUGH_DURATION_TOLERANCE_SEC, WALKTHROUGH_MAX_CHAPTERS, WALKTHROUGH_MAX_IMAGE_BYTES,
   WALKTHROUGH_MAX_OPEN_PER_PERSON, WALKTHROUGH_MAX_SEGMENT_CHARS, WALKTHROUGH_MAX_SHEET_BYTES,
-  WALKTHROUGH_MAX_TRANSCRIPT_SEGMENTS, maxWavBytes, parseWavHeader, sha256Hex, walkthroughAllowanceFor, wavDurationCeiling,
+  WALKTHROUGH_MAX_TRANSCRIPT_SEGMENTS, matchesStagedMagic, maxWavBytes, parseWavHeader, sha256Hex, walkthroughAllowanceFor, wavDurationCeiling,
 } from "./lib/walkthroughPolicy";
 import {
   alignedFrames, assetsOf, blobsOf, chapterLabel, commitKeeperPromotion, enqueueBlobRelease,
@@ -80,9 +80,20 @@ async function requireUploading(ctx: MutationCtx, walkthroughId: Id<"walkthrough
 
 type Declared = { sizeBytes: number; sha256?: string };
 const ORPHAN_UPLOAD_AGE_MS = 24 * 60 * 60_000;
+const CLIP_CHECKSUM_REQUIRED_BYTES = 64 * 1024 * 1024;
+const ERASE_ASSET_PAGE = 100;
+const ERASE_WALKTHROUGH_PAGE = 10;
 
 function requireHexDigest(value: string | undefined, label: string) {
   if (value !== undefined && !/^[0-9a-f]{64}$/i.test(value)) refuse(`${label} checksum must be a hex SHA-256.`);
+}
+
+async function verifyDeclaredBlob(ctx: Ctx, storageId: Id<"_storage">, declared: Declared) {
+  const blob = await ctx.db.system.get(storageId);
+  if (!blob) refuse("That upload did not arrive. Try again.");
+  if (!Number.isInteger(declared.sizeBytes) || declared.sizeBytes !== blob.size) refuse("That upload does not match its declared size.");
+  if (declared.sha256 !== undefined && sha256Hex(blob.sha256) !== declared.sha256.toLowerCase()) refuse("That upload does not match its checksum.");
+  return blob;
 }
 
 /** Every content type a walkthrough upload slot may carry. The orphan sweep keys on these. */
@@ -269,7 +280,14 @@ export const stageFrame = mutation({
     if (!Number.isInteger(args.frameNumber) || args.frameNumber < 1 || args.frameNumber > Math.max(walkthrough.expectedFrames, 1)) refuse("Frame number is out of range.");
     const previous = await existingAsset(ctx, walkthrough._id, "frame", args.frameNumber);
     if (previous) {
-      if (previous.storageId === args.storageId) return previous._id;
+      if (previous.storageId === args.storageId && previous.cropStorageId === args.cropStorageId) {
+        await verifyDeclaredBlob(ctx, args.storageId, { sizeBytes: args.sizeBytes, sha256: args.sha256 });
+        if (args.cropStorageId) {
+          if (args.cropSizeBytes === undefined || args.cropSha256 === undefined) refuse("A detail crop needs its size and checksum.");
+          await verifyDeclaredBlob(ctx, args.cropStorageId, { sizeBytes: args.cropSizeBytes, sha256: args.cropSha256 });
+        }
+        return previous._id;
+      }
       refuse(`Frame #${args.frameNumber} is already saved.`);
     }
     finite(args.timestampSec, "Frame time", 0, walkthrough.durationSec + WALKTHROUGH_DURATION_TOLERANCE_SEC);
@@ -315,7 +333,10 @@ export const stageSheet = mutation({
     if (!Number.isInteger(args.sheetNumber) || args.sheetNumber < 1 || args.sheetNumber > Math.max(walkthrough.expectedSheets, 1)) refuse("Sheet number is out of range.");
     const previous = await existingAsset(ctx, walkthrough._id, "sheet", args.sheetNumber);
     if (previous) {
-      if (previous.storageId === args.storageId) return previous._id;
+      if (previous.storageId === args.storageId) {
+        await verifyDeclaredBlob(ctx, args.storageId, { sizeBytes: args.sizeBytes, sha256: args.sha256 });
+        return previous._id;
+      }
       refuse(`Sheet ${args.sheetNumber} is already saved.`);
     }
     if (args.tiles.length > 20) refuse("A contact sheet holds up to 20 frames.");
@@ -343,9 +364,12 @@ export const audioContext = internalQuery({
     await requirePersonConnectionManagement(ctx);
     const { walkthrough } = await requireWalkthrough(ctx, args.walkthroughId, "inventory:edit");
     if (walkthrough.state !== "uploading") refuse("This walkthrough has already been saved.");
-    // A retry of this walkthrough's own audio gets the asset it already made.
+    // A retry of this walkthrough's own audio gets the asset it already made, once verified.
     const previous = await existingAsset(ctx, walkthrough._id, "audio", 1);
-    if (previous?.storageId === args.storageId) return { alreadyStaged: previous._id };
+    if (previous?.storageId === args.storageId) {
+      await verifyDeclaredBlob(ctx, args.storageId, args);
+      return { alreadyStaged: previous._id };
+    }
     await admitBlob(ctx, walkthrough, args.storageId, { types: WAV_TYPES, maxBytes: maxWavBytes(walkthrough.maxSecondsAtCapture) }, args);
     return {
       alreadyStaged: null,
@@ -363,7 +387,10 @@ export const recordAudio = internalMutation({
     const { walkthrough } = await requireUploading(ctx, args.walkthroughId);
     const previous = await existingAsset(ctx, walkthrough._id, "audio", 1);
     if (previous) {
-      if (previous.storageId === args.storageId) return previous._id;
+      if (previous.storageId === args.storageId) {
+        await verifyDeclaredBlob(ctx, args.storageId, args);
+        return previous._id;
+      }
       refuse("The audio track is already saved.");
     }
     const blob = await admitBlob(ctx, walkthrough, args.storageId, { types: WAV_TYPES, maxBytes: maxWavBytes(walkthrough.maxSecondsAtCapture) }, args);
@@ -405,16 +432,23 @@ export const stageAudio = action({
 
 /** Only when the person opted in. Otherwise the original never leaves the device. */
 export const stageClip = mutation({
-  // The clip is never served or promoted, and hashing a 4K original on a phone
-  // means holding all of it in memory, so the checksum is verified when sent.
+  // The clip is never served or promoted; SHA-256 is required up to 64 MiB and
+  // verified whenever sent above that so 4K phone originals avoid OOM hashing.
   args: { walkthroughId: v.id("walkthroughs"), storageId: v.id("_storage"), sizeBytes: v.number(), sha256: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const { walkthrough } = await requireUploading(ctx, args.walkthroughId);
     requireHexDigest(args.sha256, "Clip");
     if (!walkthrough.retainVideoClip) refuse("This walkthrough does not keep its original clip.");
+    if (!Number.isInteger(args.sizeBytes) || args.sizeBytes <= 0) refuse("That upload does not match its declared size.");
+    if (args.sizeBytes <= CLIP_CHECKSUM_REQUIRED_BYTES && args.sha256 === undefined) {
+      refuse("Clip checksum is required for uploads up to 64 MiB.");
+    }
     const previous = await existingAsset(ctx, walkthrough._id, "clip", 1);
     if (previous) {
-      if (previous.storageId === args.storageId) return previous._id;
+      if (previous.storageId === args.storageId) {
+        await verifyDeclaredBlob(ctx, args.storageId, { sizeBytes: args.sizeBytes, sha256: args.sha256 });
+        return previous._id;
+      }
       refuse("The original clip is already saved.");
     }
     const { limitsFor } = await import("./usageLimits");
@@ -607,6 +641,7 @@ async function copyAsPersonPhoto(ctx: ActionCtx, args: {
   const blob = await ctx.storage.get(source.storageId);
   if (!blob) throw new ConvexError("That frame is no longer in staging.");
   const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (!matchesStagedMagic("image/jpeg", bytes)) throw new ConvexError("That frame is not a valid JPEG image.");
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const originalHash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   const link = args.copy.target;
@@ -799,20 +834,20 @@ export const eraseForUser = internalMutation({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
     const now = Date.now();
-    const assets = await ctx.db.query("walkthroughAssets").withIndex("by_creator", (q) => q.eq("createdByUserId", args.userId)).take(200);
+    const assets = await ctx.db.query("walkthroughAssets").withIndex("by_creator", (q) => q.eq("createdByUserId", args.userId)).take(ERASE_ASSET_PAGE);
     for (const asset of assets) {
       // Kept and dropped rows were released already; re-queueing is a no-op for blobs that are gone.
       await enqueueBlobRelease(ctx, blobsOf(asset), now);
       await ctx.db.delete(asset._id);
     }
     // Walkthrough rows go only once their assets are gone.
-    // Small pages: a walkthrough row can carry a long transcript.
-    const walkthroughs = assets.length < 200
-      ? await ctx.db.query("walkthroughs").withIndex("by_creator", (q) => q.eq("createdByUserId", args.userId)).take(25)
+    // 10 rows × max transcript stays safely under Convex's 16 MiB transaction read cap.
+    const walkthroughs = assets.length < ERASE_ASSET_PAGE
+      ? await ctx.db.query("walkthroughs").withIndex("by_creator", (q) => q.eq("createdByUserId", args.userId)).take(ERASE_WALKTHROUGH_PAGE)
       : [];
     for (const walkthrough of walkthroughs) await ctx.db.delete(walkthrough._id);
     if (assets.length) await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
-    const more = assets.length === 200 || walkthroughs.length === 25;
+    const more = assets.length === ERASE_ASSET_PAGE || walkthroughs.length === ERASE_WALKTHROUGH_PAGE;
     if (more) await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForUser, args);
     return { erasedAssets: assets.length, erasedWalkthroughs: walkthroughs.length, done: !more };
   },
@@ -823,7 +858,7 @@ export const eraseForMove = internalMutation({
   args: { moveId: v.id("moves") },
   handler: async (ctx, args) => {
     const now = Date.now();
-    const walkthroughs = await ctx.db.query("walkthroughs").withIndex("by_move_created", (q) => q.eq("moveId", args.moveId)).take(25);
+    const walkthroughs = await ctx.db.query("walkthroughs").withIndex("by_move_created", (q) => q.eq("moveId", args.moveId)).take(ERASE_WALKTHROUGH_PAGE);
     for (const walkthrough of walkthroughs) {
       for (const asset of await assetsOf(ctx, walkthrough._id)) {
         if (asset.status === "staged") await enqueueBlobRelease(ctx, blobsOf(asset), now);
@@ -833,7 +868,7 @@ export const eraseForMove = internalMutation({
     }
     if (walkthroughs.length) {
       await ctx.scheduler.runAfter(0, internal.walkthroughs.drainBlobReleases, {});
-      if (walkthroughs.length === 25) await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForMove, args);
+      if (walkthroughs.length === ERASE_WALKTHROUGH_PAGE) await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForMove, args);
     }
     return { erased: walkthroughs.length };
   },
