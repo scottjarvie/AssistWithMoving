@@ -113,17 +113,21 @@ export async function resolveWebFeedbackSender(deps: ResolveWebFeedbackSenderDep
   if (!env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || deps.localPublicAuth) return { kind: "unavailable" };
   try {
     const session = await deps.getSession();
-    if (session.sessionStatus === "pending") return { kind: "inactive" };
-    if (!session.isAuthenticated) return { kind: "anonymous" };
     // Clerk JWTs omit `sts` (`sessionStatus: null`) on instances that have not
-    // opted into session tasks; any present non-active status fails closed here,
-    // and liveClerkUserAndSession() below always enforces live `status === "active"`.
+    // opted into session tasks; any present non-active status or pending claim
+    // fails closed before the signed-out fallback, and liveClerkUserAndSession()
+    // below always enforces live `status === "active"`.
+    if (
+      (session.sessionStatus != null && session.sessionStatus !== "active")
+      || session.sessionClaims?.sts === "pending"
+    ) {
+      return { kind: "inactive" };
+    }
+    if (!session.isAuthenticated) return { kind: "anonymous" };
     if (
       !session.userId || !/^user_[A-Za-z0-9]+$/.test(session.userId)
       || !session.sessionId || !/^sess_[A-Za-z0-9]+$/.test(session.sessionId)
       || !session.sessionClaims
-      || (session.sessionStatus != null && session.sessionStatus !== "active")
-      || session.sessionClaims.sts === "pending"
       || hasOAuthSessionMarkers(session.sessionClaims)
       || !websiteAuthorizedParty(session.sessionClaims.azp, WEBSITE_ALLOWED_ORIGINS)
     ) {

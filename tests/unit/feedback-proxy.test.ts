@@ -406,10 +406,16 @@ describe("web feedback live account and session verification", () => {
     expect(mockFetchQuery).not.toHaveBeenCalled();
     expect(hub).toHaveLength(0);
 
-    // 2. Signed-out pending fallback -> 403
-    mockClerkAuth.mockResolvedValueOnce({ isAuthenticated: false, sessionStatus: "pending" });
-    expect((await routePost(routeReq())).status).toBe(403);
-    expect(hub).toHaveLength(0);
+    // 2. Signed-out fallbacks carrying any non-active sessionStatus or pending claim -> 403
+    for (const fallback of [
+      { isAuthenticated: false, sessionStatus: "pending" },
+      { isAuthenticated: false, sessionStatus: "revoked" },
+      { isAuthenticated: false, sessionClaims: { sts: "pending" } },
+    ]) {
+      mockClerkAuth.mockResolvedValueOnce(fallback);
+      expect((await routePost(routeReq())).status).toBe(403);
+      expect(hub).toHaveLength(0);
+    }
 
     // 3. Invalid userId and invalid sessionId -> 403
     for (const overrides of [
