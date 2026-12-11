@@ -11,7 +11,7 @@ import { api } from "../../../../convex/_generated/api";
 function resolveSender() {
   return resolveWebFeedbackSender({
     localPublicAuth: localPublicAuthEnabled(),
-    getSession: () => auth({ acceptsToken: "session_token" }) as Promise<FeedbackAuthSession>,
+    getSession: () => auth({ acceptsToken: "session_token", treatPendingAsSignedOut: false }) as Promise<FeedbackAuthSession>,
     checkMovingAccount: (token) => fetchQuery(api.feedbackAccess.webSenderStatus, {}, { token }),
   });
 }

@@ -47,7 +47,7 @@ export const webSenderStatus = query({
       .query("users")
       .withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", subject))
       .unique();
-    if (user && (user.status !== "active" || await isDeletedUser(ctx, user))) {
+    if (!user || user.status !== "active" || await isDeletedUser(ctx, user)) {
       return { status: "inactive" };
     }
     return { status: "active", subject };

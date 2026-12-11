@@ -263,10 +263,13 @@ describe("send_feedback delivery", () => {
     await expect(t.action(feedback, { principal, ...INPUT })).rejects.toThrow("feedback_rate_limited");
   });
 
-  it("webSenderStatus enforces native website session and refuses disabled or erased accounts", async () => {
+  it("webSenderStatus enforces native website session and refuses missing, disabled, or erased accounts", async () => {
     const { t, userId } = await seedAccount();
     const person = t.withIdentity({ subject: principal.subject, sid: "sess_web_ok", azp: "https://www.movingmanifest.com" } as any);
     expect(await person.query(api.feedbackAccess.webSenderStatus, {})).toEqual({ status: "active", subject: principal.subject });
+
+    const missingUser = t.withIdentity({ subject: "user_noMovingRow123", sid: "sess_web_ok", azp: "https://www.movingmanifest.com" } as any);
+    expect(await missingUser.query(api.feedbackAccess.webSenderStatus, {})).toEqual({ status: "inactive" });
 
     const oauth = t.withIdentity({ subject: principal.subject, sid: "sess_web_ok", client_id: "ai_client" } as any);
     await expect(oauth.query(api.feedbackAccess.webSenderStatus, {})).rejects.toThrow();
@@ -274,10 +277,32 @@ describe("send_feedback delivery", () => {
     await t.run((ctx) => ctx.db.patch(userId, { status: "disabled" }));
     expect(await person.query(api.feedbackAccess.webSenderStatus, {})).toEqual({ status: "inactive" });
 
+    // Tombstone matched only by userId (different subjectDigest).
     await t.run((ctx) => ctx.db.patch(userId, { status: "active" }));
+    const userIdTombstone = await t.run((ctx) =>
+      ctx.db.insert("accountDeletionTombstones", {
+        userId, deletedAt: Date.now(), source: "moving", subjectDigest: "unrelated-subject-digest",
+      }),
+    );
+    expect(await person.query(api.feedbackAccess.webSenderStatus, {})).toEqual({ status: "inactive" });
+
+    // Tombstone matched only by Clerk subjectDigest (different userId).
+    await t.run((ctx) => ctx.db.delete(userIdTombstone));
+    expect(await person.query(api.feedbackAccess.webSenderStatus, {})).toEqual({ status: "active", subject: principal.subject });
+    const now = Date.now();
+    const otherUserId = await t.run((ctx) =>
+      ctx.db.insert("users", {
+        clerkUserId: "user_otherTombstone123",
+        appRole: "member",
+        status: "disabled",
+        createdAt: now,
+        updatedAt: now,
+        lastSeenAt: now,
+      }),
+    );
     await t.run(async (ctx) => {
       await ctx.db.insert("accountDeletionTombstones", {
-        userId, deletedAt: Date.now(), source: "moving", subjectDigest: await clerkSubjectDigest(principal.subject),
+        userId: otherUserId, deletedAt: Date.now(), source: "moving", subjectDigest: await clerkSubjectDigest(principal.subject),
       });
     });
     expect(await person.query(api.feedbackAccess.webSenderStatus, {})).toEqual({ status: "inactive" });

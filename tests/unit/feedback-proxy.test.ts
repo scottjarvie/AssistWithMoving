@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const { mockClerkAuth, mockFetchQuery } = vi.hoisted(() => ({
+  mockClerkAuth: vi.fn(),
+  mockFetchQuery: vi.fn(),
+}));
+
+vi.mock("@clerk/nextjs/server", () => ({ auth: mockClerkAuth }));
+vi.mock("convex/nextjs", () => ({ fetchQuery: mockFetchQuery }));
+
+import { POST as routePost } from "../../src/app/api/feedback/route";
 import { FEEDBACK_MAX_BYTES, verifyFeedbackSignature } from "../../src/components/feedbackKit/contract";
 import {
   FeedbackRateLimiter,
@@ -34,7 +43,12 @@ function captureHub(status = 201, body: unknown = { ticketNumber: "AWL-1042" }) 
 
 const anonymous = async () => ({ kind: "anonymous" as const });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  mockClerkAuth.mockReset();
+  mockFetchQuery.mockReset();
+});
 
 describe("/api/feedback proxy", () => {
   it("refuses cross-site, missing-origin and cross-site fetch-metadata requests before reading the body", async () => {
@@ -280,7 +294,14 @@ describe("web feedback live account and session verification", () => {
   });
 
   it.each([
-    ["pending session", { sessionClaims: { sid: "sess_active123", sts: "pending" } }],
+    ["pending session claim", { sessionClaims: { sid: "sess_active123", sts: "pending" } }],
+    ["pending sessionStatus (authenticated)", { sessionStatus: "pending" }],
+    ["pending sessionStatus (signed-out fallback)", { isAuthenticated: false, sessionStatus: "pending" }],
+    ["non-active sessionStatus", { sessionStatus: "revoked" }],
+    ["invalid userId prefix", { userId: "other_123" }],
+    ["invalid userId characters", { userId: "user_bad/id" }],
+    ["invalid sessionId prefix", { sessionId: "other_123" }],
+    ["invalid sessionId characters", { sessionId: "sess_bad/id" }],
     ["OAuth session marker", { sessionClaims: { sid: "sess_active123", client_id: "ai_client" } }],
     ["foreign authorized party", { sessionClaims: { sid: "sess_active123", azp: "https://evil.example" } }],
   ])("refuses %s as inactive before contacting Clerk or Convex", async (_label, overrides) => {
@@ -299,7 +320,9 @@ describe("web feedback live account and session verification", () => {
   it.each([
     ["banned Clerk user", { userBody: { id: "user_active123", banned: true, locked: false } }],
     ["locked Clerk user", { userBody: { id: "user_active123", banned: false, locked: true } }],
-    ["deleted Clerk user", { userStatus: 404, userBody: {} }],
+    ["deleted flag on Clerk user", { userBody: { id: "user_active123", banned: false, locked: false, deleted: true } }],
+    ["erased flag on Clerk user", { userBody: { id: "user_active123", banned: false, locked: false, erased: true } }],
+    ["deleted Clerk user (404)", { userStatus: 404, userBody: {} }],
     ["revoked Clerk session", { sessionBody: { id: "sess_active123", user_id: "user_active123", status: "revoked" } }],
     ["missing Clerk session", { sessionStatus: 404, sessionBody: {} }],
   ])("fails closed as inactive on %s", async (_label, clerkOpts) => {
@@ -311,6 +334,53 @@ describe("web feedback live account and session verification", () => {
       checkMovingAccount,
     })).toEqual({ kind: "inactive" });
     expect(checkMovingAccount).not.toHaveBeenCalled();
+  });
+
+  it("fails closed as unavailable when Clerk publishable key is missing or local public-auth mode is enabled", async () => {
+    const getSession = vi.fn(async () => baseSession());
+    const checkMovingAccount = vi.fn();
+
+    expect(await resolveWebFeedbackSender({
+      env: { ...WEB_ENV, NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: undefined },
+      getSession,
+      checkMovingAccount,
+    })).toEqual({ kind: "unavailable" });
+
+    expect(await resolveWebFeedbackSender({
+      env: WEB_ENV,
+      localPublicAuth: true,
+      getSession,
+      checkMovingAccount,
+    })).toEqual({ kind: "unavailable" });
+
+    expect(getSession).not.toHaveBeenCalled();
+    expect(checkMovingAccount).not.toHaveBeenCalled();
+  });
+
+  it("route POST calls Clerk auth with treatPendingAsSignedOut: false and refuses pending sessions with 403", async () => {
+    vi.stubEnv("FEEDBACK_HUB_SHARED_SECRET", SECRET);
+    vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_test_moving");
+    vi.stubEnv("CLERK_SECRET_KEY", "sk_test_moving");
+    vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", "https://moving.convex.cloud");
+    vi.stubEnv("LOCAL_LIVE_PUBLIC_AUTH", "");
+    vi.stubEnv("LOCAL_SANDBOX_PUBLIC_AUTH", "");
+    const hub = captureHub();
+    mockClerkAuth.mockResolvedValue({
+      isAuthenticated: true,
+      userId: "user_pending123",
+      sessionId: "sess_pending123",
+      sessionStatus: "pending",
+      sessionClaims: { sid: "sess_pending123", sts: "pending", azp: "https://www.movingmanifest.com" },
+    });
+
+    const res = await routePost(post(MESSAGE));
+    expect(mockClerkAuth).toHaveBeenCalledWith({
+      acceptsToken: "session_token",
+      treatPendingAsSignedOut: false,
+    });
+    expect(res.status).toBe(403);
+    expect(mockFetchQuery).not.toHaveBeenCalled();
+    expect(hub).toHaveLength(0);
   });
 
   it("fails closed as inactive when Moving Convex reports erased or disabled account, and returns 403 from POST", async () => {

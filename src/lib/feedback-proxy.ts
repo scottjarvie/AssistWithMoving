@@ -42,6 +42,7 @@ export type FeedbackAuthSession = {
   isAuthenticated: boolean;
   userId?: string | null;
   sessionId?: string | null;
+  sessionStatus?: string | null;
   sessionClaims?: Record<string, unknown> | null;
   getToken?: (options?: { template?: string }) => Promise<string | null>;
 };
@@ -100,21 +101,25 @@ async function liveClerkUserAndSession(
 
 /**
  * Resolves the web feedback sender fail-closed:
+ * - Unconfigured Clerk or local public-auth mode returns unavailable (503).
  * - Signed-out visitors send anonymously.
- * - Signed-in sessions must pass native website-session proof (non-pending,
- *   non-OAuth, allowed azp), live Clerk user + session verification, and live
- *   Moving account/erasure verification before a Clerk user id is attached.
+ * - Pending sessions and signed-in sessions must pass native website-session
+ *   proof (strict Clerk IDs, active status, non-pending, non-OAuth, allowed
+ *   azp), live Clerk user + session verification, and live Moving account and
+ *   erasure verification before a Clerk user id is attached.
  */
 export async function resolveWebFeedbackSender(deps: ResolveWebFeedbackSenderDeps): Promise<FeedbackSender> {
   const env = deps.env ?? process.env;
-  if (!env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || deps.localPublicAuth) return { kind: "anonymous" };
+  if (!env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || deps.localPublicAuth) return { kind: "unavailable" };
   try {
     const session = await deps.getSession();
+    if (session.sessionStatus === "pending") return { kind: "inactive" };
     if (!session.isAuthenticated) return { kind: "anonymous" };
     if (
-      !session.userId?.startsWith("user_")
-      || !session.sessionId?.startsWith("sess_")
+      !session.userId || !/^user_[A-Za-z0-9]+$/.test(session.userId)
+      || !session.sessionId || !/^sess_[A-Za-z0-9]+$/.test(session.sessionId)
       || !session.sessionClaims
+      || (session.sessionStatus != null && session.sessionStatus !== "active")
       || session.sessionClaims.sts === "pending"
       || hasOAuthSessionMarkers(session.sessionClaims)
       || !websiteAuthorizedParty(session.sessionClaims.azp, WEBSITE_ALLOWED_ORIGINS)

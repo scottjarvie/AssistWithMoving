@@ -2287,13 +2287,16 @@ retry-stable `submissionId`; `sourceRouteKey` must be `feedback`, `support` or
 `sourceProductId` and `submissionChannel` are discarded. A filled honeypot gets
 a quiet success and is never forwarded. Each ingress source gets 30 messages
 per 15 minutes per instance, keyed only by Vercel's own
-`x-vercel-forwarded-for` (other hosts share one bucket). The sender comes only
-from the verified Clerk website session (`clerk` provider and user id; OAuth
-sessions count as signed out). Moving then hardcodes
-`sourceProductId: "assist-with-moving"` and `submissionChannel: "web"` and signs
-with HMAC-SHA256. A missing or short secret, an unreadable session, or a hub
-failure returns a generic `503` with the support@assistwithlife.com fallback;
-no secret or internal error is ever returned.
+`x-vercel-forwarded-for` (other hosts share one bucket). The sender comes only from the verified Clerk website session (`clerk` provider
+and user id), checked live against Clerk and Moving's active-account and
+erasure state; signed-out visitors send anonymously, while pending, OAuth,
+non-native, disabled, banned, locked, missing, or erased accounts fail closed
+with `403`. Moving then hardcodes `sourceProductId: "assist-with-moving"` and
+`submissionChannel: "web"` and signs with HMAC-SHA256. A missing or short
+secret, unconfigured Clerk or Convex auth, local public-auth mode, an
+unreadable session, or a hub failure returns a generic `503` with the
+support@assistwithlife.com fallback; no secret or internal error is ever
+returned.
 
 Configuration, server-only and never `NEXT_PUBLIC_`: set the same
 `FEEDBACK_HUB_SHARED_SECRET` (at least 32 characters) on Vercel and on the
