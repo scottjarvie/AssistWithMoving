@@ -11,3 +11,7 @@ convex/lib/mcpConnector/mediaRead.ts text eol=lf
 # Keep the synced Assist With Feedback Kit byte-identical on every checkout.
 src/components/feedbackKit/** text eol=lf
 convex/lib/feedbackKit/** text eol=lf
+
+# Keep the synced Assist With Queue 2.0 kit byte-identical on every checkout.
+src/components/queue2Kit/** text eol=lf
+convex/lib/queue2Kit/** text eol=lf

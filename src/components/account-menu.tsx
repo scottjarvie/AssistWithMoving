@@ -16,7 +16,7 @@ import {
   ShieldAlert,
   UserPlus,
 } from "lucide-react";
-import { useAction, useConvexAuth } from "convex/react";
+import { useAction, useConvexAuth, useMutation } from "convex/react";
 
 import { api } from "../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,25 @@ import { FamilySurface } from "@/components/family-surface";
 import { AccountFeedbackItem } from "@/components/feedback/moving-feedback";
 
 const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+const STOP_WATCH_TIMEOUT_MS = 2500;
+
+/**
+ * Signing out ends any running "Watch my queue" lease first. A failed or slow
+ * stop never blocks sign-out: it is bounded and its errors are swallowed.
+ */
+export async function stopQueueWatchThenSignOut(
+  stopWatch: () => Promise<unknown>,
+  signOut: () => Promise<unknown>,
+  timeoutMs = STOP_WATCH_TIMEOUT_MS,
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.resolve().then(stopWatch).catch(() => undefined),
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs); }),
+  ]);
+  if (timer !== undefined) clearTimeout(timer);
+  return signOut();
+}
 
 // The single account surface in the top bar. Folds the old standalone Settings
 // button and the AI-connection entry point into one menu, with "Connect your AI
@@ -49,6 +68,7 @@ function EnabledAccountMenu() {
   const { signOut } = useClerk();
   const { isAuthenticated } = useConvexAuth();
   const checkAdmin = useAction(api.adminCommandCenter.viewerIsAdmin);
+  const stopQueueWatch = useMutation(api.queuePulse.stopWatch);
 
   if (!isLoaded) {
     return (
@@ -86,7 +106,7 @@ function EnabledAccountMenu() {
   const displayName =
     user?.fullName ?? user?.username ?? user?.primaryEmailAddress?.emailAddress;
 
-  return <SignedInAccountSurface avatarUrl={avatarUrl} initial={initial} displayName={displayName} email={user?.primaryEmailAddress?.emailAddress} isAdmin={false} verifyAdmin={isAuthenticated ? checkAdmin : undefined} signOut={() => signOut({ redirectUrl: "/" })} />;
+  return <SignedInAccountSurface avatarUrl={avatarUrl} initial={initial} displayName={displayName} email={user?.primaryEmailAddress?.emailAddress} isAdmin={false} verifyAdmin={isAuthenticated ? checkAdmin : undefined} signOut={() => stopQueueWatchThenSignOut(() => stopQueueWatch({}), () => signOut({ redirectUrl: "/" }))} />;
 }
 
 export function SignedInAccountSurface({ avatarUrl, initial, displayName, email, isAdmin, verifyAdmin, signOut }: {

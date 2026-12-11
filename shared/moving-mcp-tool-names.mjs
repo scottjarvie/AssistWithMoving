@@ -1,9 +1,10 @@
 const prefix = "moving_";
 
 // Tools owned by a shared Assist With kit keep the family-wide name on every
-// site (for example the Feedback Kit's `send_feedback`), so they are listed
+// site (the Feedback Kit's `send_feedback`, the Queue 2.0 kit's
+// `queue_pulse`), so they are listed
 // without the Moving prefix and are never reachable through a prefixed alias.
-export const SHARED_UNPREFIXED_TOOL_NAMES = new Set(["send_feedback"]);
+export const SHARED_UNPREFIXED_TOOL_NAMES = new Set(["send_feedback", "queue_pulse"]);
 
 // The transport publishes one name while the registry, scope checks and
 // receipts continue to use the original name for both forms of a call.

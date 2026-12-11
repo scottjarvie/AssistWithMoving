@@ -64,9 +64,12 @@ it.each([
   ];
   for (const state of states) {
     const instructions = movingConnectorInstructions(door, state);
-    // The shared Feedback Kit tool keeps its upstream name, as on every Assist site.
+    // Shared kit tools (Feedback Kit send_feedback, Queue 2.0 queue_pulse) keep
+    // their upstream names, as on every Assist site.
     assertConnectorContract(instructions, checks, tools.filter(name => !SHARED_UNPREFIXED_TOOL_NAMES.has(name)), "moving");
-    assertConnectorContract(instructions, checks, tools.filter(name => SHARED_UNPREFIXED_TOOL_NAMES.has(name)), "send");
+    for (const name of tools.filter(name => SHARED_UNPREFIXED_TOOL_NAMES.has(name))) {
+      assertConnectorContract(instructions, checks, [name], name.split("_")[0]);
+    }
     expect(instructions).toContain(firstCall);
     for (const rule of workflowRules) expect(instructions).toContain(rule);
     expect(instructions.split("\n\n")[2]).toMatch(/^This connection is [^.]+\.$/);

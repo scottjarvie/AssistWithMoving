@@ -220,6 +220,7 @@ export const MOVING_TOOL_SCOPES: Readonly<Record<string, MovingScope>> = {
   release_queue_work: "moving.queue.work",
   ask_queue_question: "moving.queue.work",
   complete_queue_work: "moving.queue.work",
+  queue_pulse: "moving.queue.work",
   archive_move_records: "moving.archive",
 };
 

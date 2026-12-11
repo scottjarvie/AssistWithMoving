@@ -19,6 +19,9 @@ vi.mock("@/components/account-menu", () => ({
 vi.mock("@/components/mobile-capture-action", () => ({
   MobileCaptureAction: () => <button type="button">Add</button>,
 }));
+vi.mock("@/components/shell-quick-capture", () => ({
+  ShellQuickCapture: () => <button type="button">Add to Queue</button>,
+}));
 vi.mock("@/components/move-switcher", () => ({
   MoveSwitcher: () => (
     <button type="button">A deliberately long current move title</button>

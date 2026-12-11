@@ -1784,8 +1784,9 @@ maintainer-only local stdio server. All four are described below.
 `tools/list` publishes names with the `moving_` prefix. Existing unprefixed
 names still work in `tools/call`, including the unlisted API-key photo upload
 aliases. The examples below use those compatible names. The one exception is
-`send_feedback`, the shared Assist With Feedback Kit tool: it keeps its
-family-wide name in `tools/list`, and `moving_send_feedback` is not an alias
+`send_feedback`, the shared Assist With Feedback Kit tool, and `queue_pulse`, the
+shared Queue 2.0 kit tool: they keep their family-wide names in `tools/list`, and
+`moving_send_feedback` / `moving_queue_pulse` are not aliases
 (`shared/moving-mcp-tool-names.mjs`).
 
 Maintainers running live synthetic proof must use
@@ -1907,6 +1908,7 @@ canonical media upload request shapes, caps and retries.
 | `release_queue_work` | `moving.queue.work` | Hand a claimed handoff back to Waiting for your AI with a durable reason, without pretending it is finished. |
 | `ask_queue_question` | `moving.queue.work` | Raise the **Needs your input** flag with one specific smallest question (state unchanged), releasing the claim instead of guessing. |
 | `complete_queue_work` | `moving.queue.work` | Mark a claimed handoff **Done** with its result summary and references. |
+| `queue_pulse` | `moving.queue.work` | Shared Queue 2.0 kit tool (listed unprefixed). Read the compact pulse for the person's active **Watch my queue** lease. Read-only: zero writes, zero scheduler calls. |
 | `archive_move_records` | `moving.archive` | Reversibly archive or restore belongings, boxes, rooms, or planning records, with a per-record result. Never permanently deletes. |
 
 The five scopes keep read, private-evidence read, write, Queue work, and
@@ -1947,6 +1949,48 @@ usual `GRANT_*` codes, `INVALID_INPUT`, `feedback_rate_limited`, and
 backend unreachable, or the hub failed), whose message carries the
 support@assistwithlife.com fallback. The legacy door, the API-key door and stdio
 do not list it.
+
+**Queue pulse and Watch my queue (`queue_pulse`).** From the shared Assist With
+Queue 2.0 Stage 0 kit (`shared/queue2-kit-upstream.json` pins AssistWithLife
+`49509363b2d1a84192f7be08bbe5d4905b745816`, #198; copies in
+`convex/lib/queue2Kit/` and `src/components/queue2Kit/` are synced, never
+hand-edited, and checksum-tested by `tests/unit/queue2-kit-sync.test.ts`).
+Registered only on this canonical door, under `moving.queue.work`. The `/mcp`
+handler answers a single `tools/call` for `queue_pulse` right after OAuth and
+client-identity verification, before the connection touch, the SDK tool layer,
+grant-use receipts, telemetry and every audit or activity write: a pulse read
+runs only Convex queries (`aiGrants.grantsForPrincipal`, `queuePulse.readForMcp`).
+Input is `{}` or `{ "watchHandle": "..." }`. The text body is at most 93 UTF-8
+bytes: `{"v":2,"seq":…,"p":…,"n":…,"t":…}` on success, otherwise
+`{"v":2,"error":"…"}` (`unauthorized`, `stopped`, `expired`, `not_ready`,
+`lane_unavailable`) with `isError: true`. `p` counts accepted requests Waiting
+on AI without the Needs your input flag; `n` counts flagged requests in any
+live state; `seq` advances on every watch-relevant change; `t` is the last
+change in Unix seconds.
+
+The person starts a 15- or 30-minute watch from the signed-in shell's **Add to
+Queue** sheet (`queuePulse.startWatch`). It binds to exactly one active,
+recorded, client-bound OAuth grant that holds `moving.queue.work` on all moves:
+one eligible grant binds automatically, more than one requires choosing, none
+refuses. API keys, the website session, legacy-unidentified clients and
+first-contact connections that have not been finalized are never eligible.
+`readForMcp` fails closed unless the lease's `watchGrantId` and `watchClientId`
+equal the caller's current grant and client, and its recorded authority
+revision is unchanged. Pausing, revoking, narrowing, limit changes, forgetting
+(person or AI `reduce_connection`) stop only the watch bound to that grant;
+signing out stops any active watch. The website reads the same pulse at
+`GET /api/queue/pulse` (Clerk website session only; `Cache-Control: private,
+no-store`; `401 {"v":2,"error":"unauthorized"}` for a missing, pending,
+non-active or impersonated session).
+
+The projection lives in `queuePulseCounters` (one row per owner, `by_owner`).
+Every canonical `queueItems` write — enqueue, claim, release and lease expiry,
+complete, cancel and item expiry, reopen and restore, accept/dismiss/withdraw,
+edit, Needs your input raise and answer, archive, audio attachment, move purge
+— folds its transaction-local before and after images in the same transaction
+(`convex/lib/queuePulseProjection.ts`). A counter underflow never fails the
+person's write: the row turns `ready: false`, `seq` advances, and one bounded
+`queuePulse.backfillStep` is scheduled while a watch is active.
 
 **U.S. CPSC recall checks.** Use `moving_check_cpsc_recalls` on demand with
 `{"keyword":"space heater"}`. Send only a 2–80 character household product

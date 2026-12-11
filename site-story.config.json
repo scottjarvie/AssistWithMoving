@@ -139,6 +139,7 @@
     "moving_walkthrough_get_triage",
     "moving_walkthrough_promote_keepers",
     "moving_withdraw_queue_suggestion",
+    "queue_pulse",
     "send_feedback"
   ],
   "proGates": [

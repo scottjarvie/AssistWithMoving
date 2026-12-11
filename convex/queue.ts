@@ -6,6 +6,7 @@ import {
 } from "./lib/queueService";
 import { captureNeedsInput, queueIsWork, queueNeedsInput } from "./lib/queue";
 import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
+import { patchQueueItem } from "./lib/queuePulseProjection";
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 
@@ -1230,7 +1231,7 @@ export const attachAudio = mutation({
     const policy = await requireMovePermission(ctx, args.householdId, args.moveId, "inventory:read");
     const photo = await ctx.db.get(args.photoId);
     if (!photo || photo.householdId !== item.householdId || photo.moveId !== item.moveId || photo.archivedAt || photo.mediaKind !== "audio" || !canViewPhotoAssets(photo, policy.visibility)) throw new ConvexError("Audio attachment not found.");
-    await ctx.db.patch(item._id, { attachmentPhotoIds: [...new Set([...(item.attachmentPhotoIds ?? []), photo._id])], updatedAt: Date.now(), version: item.version + 1 });
+    await patchQueueItem(ctx, item._id, { attachmentPhotoIds: [...new Set([...(item.attachmentPhotoIds ?? []), photo._id])], updatedAt: Date.now(), version: item.version + 1 });
     return item._id;
   },
 });

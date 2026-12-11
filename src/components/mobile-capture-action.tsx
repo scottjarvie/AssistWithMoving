@@ -18,8 +18,9 @@ import {
 
 // Add entry point. In the mobile bottom bar it's the last cell (a big green
 // "+"); in the desktop left sidebar it's a full-width "Add" button. Either way it
-// opens the same sheet with the three add choices ("Add to Queue" is the default
-// for the active move).
+// opens the same sheet with the three add choices. "Capture photos & notes" feeds
+// the inventory capture inbox for the active move; the one-tap Queue ask for an
+// AI lives separately in the shell header (ShellQuickCapture).
 export function MobileCaptureAction({
   variant = "mobile",
 }: {
@@ -88,14 +89,14 @@ export function MobileCaptureAction({
           <SheetHeader>
             <SheetTitle>Add</SheetTitle>
             <SheetDescription>
-              Drop it in the queue for your AI agent, or add a movable unit or
-              item by hand.
+              Capture photos and notes for your AI agent to sort, or add a
+              movable unit or item by hand.
             </SheetDescription>
           </SheetHeader>
           <div className="grid gap-2 px-4 pb-2">
             <Button type="button" size="lg" onClick={openCapture}>
               <Inbox aria-hidden="true" />
-              Add to Queue
+              Capture photos &amp; notes
             </Button>
             <Button
               type="button"
@@ -125,7 +126,7 @@ export function MobileCaptureAction({
           className="max-h-[85vh] overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+1rem)]"
         >
           <SheetHeader>
-            <SheetTitle>Add to Queue</SheetTitle>
+            <SheetTitle>Capture photos &amp; notes</SheetTitle>
             <SheetDescription>
               Photos, voice notes, and directions for your connected agent.
             </SheetDescription>
