@@ -1,3 +1,4 @@
+import { NextRequest, type NextFetchEvent } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { mockClerkAuth, mockFetchQuery } = vi.hoisted(() => ({
@@ -5,10 +6,14 @@ const { mockClerkAuth, mockFetchQuery } = vi.hoisted(() => ({
   mockFetchQuery: vi.fn(),
 }));
 
-vi.mock("@clerk/nextjs/server", () => ({ auth: mockClerkAuth }));
+vi.mock("@clerk/nextjs/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@clerk/nextjs/server")>();
+  return { ...actual, auth: mockClerkAuth };
+});
 vi.mock("convex/nextjs", () => ({ fetchQuery: mockFetchQuery }));
 
 import { POST as routePost } from "../../src/app/api/feedback/route";
+import proxy from "../../src/proxy";
 import { FEEDBACK_MAX_BYTES, verifyFeedbackSignature } from "../../src/components/feedbackKit/contract";
 import {
   FeedbackRateLimiter,
@@ -357,29 +362,117 @@ describe("web feedback live account and session verification", () => {
     expect(checkMovingAccount).not.toHaveBeenCalled();
   });
 
-  it("route POST calls Clerk auth with treatPendingAsSignedOut: false and refuses pending sessions with 403", async () => {
-    vi.stubEnv("FEEDBACK_HUB_SHARED_SECRET", SECRET);
-    vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_test_moving");
-    vi.stubEnv("CLERK_SECRET_KEY", "sk_test_moving");
-    vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", "https://moving.convex.cloud");
-    vi.stubEnv("LOCAL_LIVE_PUBLIC_AUTH", "");
-    vi.stubEnv("LOCAL_SANDBOX_PUBLIC_AUTH", "");
-    const hub = captureHub();
-    mockClerkAuth.mockResolvedValue({
-      isAuthenticated: true,
+  it("route POST calls Clerk auth with treatPendingAsSignedOut: false and refuses pending, invalid, OAuth, and deleted/erased accounts with 403 and zero hub delivery", async () => {
+    const stubRouteEnv = (overrides: Record<string, string> = {}) => {
+      vi.stubEnv("FEEDBACK_HUB_SHARED_SECRET", SECRET);
+      vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_test_moving");
+      vi.stubEnv("CLERK_SECRET_KEY", "sk_test_moving");
+      vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", "https://moving.convex.cloud");
+      vi.stubEnv("LOCAL_LIVE_PUBLIC_AUTH", "");
+      vi.stubEnv("LOCAL_SANDBOX_PUBLIC_AUTH", "");
+      vi.stubEnv("VERCEL", "1");
+      for (const [k, v] of Object.entries(overrides)) vi.stubEnv(k, v);
+    };
+    let ipCounter = 1;
+    const routeReq = (headers: Record<string, string> = {}) =>
+      post(MESSAGE, { "x-vercel-forwarded-for": `198.51.100.${ipCounter++}`, ...headers });
+
+    const stubFetch = (clerkOpts: Parameters<typeof clerkFetch>[0] = {}) => {
+      const hubCalls: string[] = [];
+      const clerk = clerkFetch(clerkOpts);
+      vi.stubGlobal("fetch", vi.fn(async (input: URL | string, init?: RequestInit) => {
+        const href = String(input);
+        if (href.startsWith("https://api.clerk.com/")) return clerk(input, init);
+        hubCalls.push(href);
+        return Response.json({ ticketNumber: "AWL-9999" }, { status: 201 });
+      }));
+      return hubCalls;
+    };
+
+    // 1. Authenticated pending session -> 403, auth called with treatPendingAsSignedOut: false
+    stubRouteEnv();
+    let hub = stubFetch();
+    mockClerkAuth.mockResolvedValueOnce(baseSession({
       userId: "user_pending123",
       sessionId: "sess_pending123",
       sessionStatus: "pending",
       sessionClaims: { sid: "sess_pending123", sts: "pending", azp: "https://www.movingmanifest.com" },
-    });
-
-    const res = await routePost(post(MESSAGE));
+    }));
+    expect((await routePost(routeReq())).status).toBe(403);
     expect(mockClerkAuth).toHaveBeenCalledWith({
       acceptsToken: "session_token",
       treatPendingAsSignedOut: false,
     });
-    expect(res.status).toBe(403);
     expect(mockFetchQuery).not.toHaveBeenCalled();
+    expect(hub).toHaveLength(0);
+
+    // 2. Signed-out pending fallback -> 403
+    mockClerkAuth.mockResolvedValueOnce({ isAuthenticated: false, sessionStatus: "pending" });
+    expect((await routePost(routeReq())).status).toBe(403);
+    expect(hub).toHaveLength(0);
+
+    // 3. Invalid userId and invalid sessionId -> 403
+    for (const overrides of [
+      { userId: "user_bad/id" },
+      { userId: "other_123" },
+      { sessionId: "sess_bad/id" },
+      { sessionId: "other_123" },
+    ]) {
+      mockClerkAuth.mockResolvedValueOnce(baseSession(overrides));
+      expect((await routePost(routeReq())).status).toBe(403);
+      expect(hub).toHaveLength(0);
+    }
+
+    // 4. Missing sessionStatus (Clerk JWT without sts) still fails closed if live Clerk session is pending -> 403
+    hub = stubFetch({ sessionBody: { id: "sess_active123", user_id: "user_active123", status: "pending" } });
+    mockClerkAuth.mockResolvedValueOnce(baseSession({ sessionStatus: null }));
+    expect((await routePost(routeReq())).status).toBe(403);
+    expect(mockFetchQuery).not.toHaveBeenCalled();
+    expect(hub).toHaveLength(0);
+
+    // 5. Clerk user deleted: true and erased: true flags -> 403
+    for (const flag of [{ deleted: true }, { erased: true }]) {
+      hub = stubFetch({ userBody: { id: "user_active123", banned: false, locked: false, ...flag } });
+      mockClerkAuth.mockResolvedValueOnce(baseSession({ sessionStatus: "active" }));
+      expect((await routePost(routeReq())).status).toBe(403);
+      expect(mockFetchQuery).not.toHaveBeenCalled();
+      expect(hub).toHaveLength(0);
+    }
+
+    // 6. OAuth bearer Authorization header -> 403 without calling Clerk or hub
+    mockClerkAuth.mockReset();
+    hub = stubFetch();
+    expect((await routePost(routeReq({ authorization: "Bearer oat_secret_token" }))).status).toBe(403);
+    expect(mockClerkAuth).not.toHaveBeenCalled();
+    expect(hub).toHaveLength(0);
+
+    // 7. Missing NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: middleware does not throw and route returns 503
+    vi.unstubAllEnvs();
+    stubRouteEnv({ NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "" });
+    hub = stubFetch();
+    const mwResponse = await proxy(
+      new NextRequest(`${ORIGIN}/api/feedback`, { method: "POST" }),
+      {} as NextFetchEvent,
+    );
+    expect(mwResponse?.status).toBe(200);
+    expect((await routePost(routeReq())).status).toBe(503);
+    expect(mockClerkAuth).not.toHaveBeenCalled();
+    expect(hub).toHaveLength(0);
+
+    // 8. Local public-auth mode -> route returns 503 with zero Clerk or hub calls
+    vi.unstubAllEnvs();
+    stubRouteEnv({
+      NODE_ENV: "development",
+      LOCAL_DEVELOPMENT_MODE: "sandbox",
+      VERCEL: "",
+      CI: "",
+      CLERK_SECRET_KEY: "",
+      CONVEX_DEPLOYMENT: "dev:grateful-jaguar-369",
+      NEXT_PUBLIC_CONVEX_URL: "https://grateful-jaguar-369.convex.cloud",
+    });
+    hub = stubFetch();
+    expect((await routePost(routeReq())).status).toBe(503);
+    expect(mockClerkAuth).not.toHaveBeenCalled();
     expect(hub).toHaveLength(0);
   });
 

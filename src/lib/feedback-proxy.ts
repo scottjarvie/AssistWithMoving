@@ -115,6 +115,9 @@ export async function resolveWebFeedbackSender(deps: ResolveWebFeedbackSenderDep
     const session = await deps.getSession();
     if (session.sessionStatus === "pending") return { kind: "inactive" };
     if (!session.isAuthenticated) return { kind: "anonymous" };
+    // Clerk JWTs omit `sts` (`sessionStatus: null`) on instances that have not
+    // opted into session tasks; any present non-active status fails closed here,
+    // and liveClerkUserAndSession() below always enforces live `status === "active"`.
     if (
       !session.userId || !/^user_[A-Za-z0-9]+$/.test(session.userId)
       || !session.sessionId || !/^sess_[A-Za-z0-9]+$/.test(session.sessionId)
@@ -218,6 +221,12 @@ export async function handleFeedbackPost(request: Request, deps: FeedbackProxyDe
   const env = deps.env ?? process.env;
   if (!sameOrigin(request)) {
     return reply({ message: "Send feedback from the Assist With Moving feedback form." }, 403);
+  }
+  if (request.headers.has("authorization")) {
+    return reply(
+      { message: `Use the website feedback form or the MCP send_feedback tool. Feedback can also go to ${FEEDBACK_SUPPORT_EMAIL}.` },
+      403,
+    );
   }
   const contentType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   if (contentType !== "application/json") {
