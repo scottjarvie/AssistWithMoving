@@ -232,7 +232,7 @@ export function buildPcsReadinessChecklist(
         ? "Orders or reference number is recorded in the owner packet."
         : "Orders/reference number is not recorded.",
       action:
-        "Add the reference if it is useful for your transportation office packet; keep sensitive numbers out of recipient-safe exports unless needed.",
+        "The owner packet can include this reference for the transportation office. Recipient-safe PCS packets omit it.",
     },
     {
       key: "weight-allowance",

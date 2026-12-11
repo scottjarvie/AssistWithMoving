@@ -572,8 +572,8 @@ export function getApiCapabilities() {
     guidance: [
       "Call get_api_context first to inspect scopes and move restrictions.",
       "Prefer dryRun on write tools before bulk imports, load assignment changes, and scoped sharing.",
-      "Use move-restricted API keys for local agents whenever possible.",
-      "Do not put API keys or raw share tokens in prompts, screenshots, logs, issues, or exported docs.",
+      "A move-restricted key limits access to the selected move and the key's permitted actions.",
+      "Moving uses API keys to authenticate API calls. A raw share token grants access to the share it was issued for while the link is active.",
     ],
   };
 }

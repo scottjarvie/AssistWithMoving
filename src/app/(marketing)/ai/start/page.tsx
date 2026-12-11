@@ -146,15 +146,13 @@ export default function AiStartPage() {
           <div className="rounded-md border border-border p-4">
             <div className="flex items-center gap-2 text-sm font-medium">
               <ShieldAlert className="size-4 text-primary" aria-hidden="true" />
-              Use the key carefully
+              What a fallback key can access
             </div>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              A fallback key can read and change your move data according to
-              its powers and the same carried connection limits. Only paste it
-              into an AI you trust when the canonical connection is not
-              available. Do not put keys in public chats, screenshots, issues,
-              or documents. You can revoke connections and keys later in
-              Settings.
+              A fallback key lets a client without OAuth read or change move
+              data within the key’s permissions and any carried API-key limits.
+              Moving applies OAuth limits separately. Settings shows each key’s
+              permissions and lets you revoke keys and connections.
             </p>
             <Link
               href="/ai"

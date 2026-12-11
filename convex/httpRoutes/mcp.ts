@@ -684,7 +684,7 @@ export function createMovingServer(
     // Shared-kit tools publish their upstream name, description and schema
     // byte-for-byte, so the Moving publishing extension is not added to them.
     if (config.annotations?.readOnlyHint === false && !SHARED_KIT_TOOLS.has(name)) {
-      config = { ...config, inputSchema: config.inputSchema.extend({ acknowledgeContactDetails: z.object({ emails: z.number().int().nonnegative(), phones: z.number().int().nonnegative(), addresses: z.number().int().nonnegative() }).optional(), restorePrivately: z.boolean().optional() }), description: config.description + " For shared records, remove secrets and private personal details. Keep business contacts. Acknowledge exact batch contact counts. Use restorePrivately to revoke affected links on restore." };
+      config = { ...config, inputSchema: config.inputSchema.extend({ acknowledgeContactDetails: z.object({ emails: z.number().int().nonnegative(), phones: z.number().int().nonnegative(), addresses: z.number().int().nonnegative() }).optional(), restorePrivately: z.boolean().optional() }), description: config.description + " For shared records, Moving refuses detected secrets and requires acknowledgeContactDetails to match the exact batch counts when contact details are detected. The counts can be included on the first call. On restore, restorePrivately revokes affected links." };
     }
     // Reuse published JSON Schema definitions while retaining Zod validation.
     if (name === "save_complete_result") {

@@ -1095,7 +1095,7 @@
     "/moves/{moveId}/share-links": {
       "post": {
         "summary": "Publish a scoped share link",
-        "description": "Check the actual outgoing packet. Secrets refuse with category and location. Contact details produce one counted summary. Acknowledge counts exactly matching the whole batch, including on the first call. Business contact details are expected; remove the person’s own private details.",
+        "description": "Moving checks the outgoing packet. Detected secrets block publishing and the error identifies the category and location. Detected business and personal contact details produce one counted summary. The acknowledgement counts must match the whole batch and can be included on the first call.",
         "parameters": [
           {
             "name": "moveId",
