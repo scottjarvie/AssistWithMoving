@@ -149,7 +149,7 @@ const aiConnectionTasks = [
     value: "create",
     label: "Create key",
     description:
-      "Pick the assistant job, copy the image handoff, then create one key for that trusted tool.",
+      "Pick the assistant job, copy the image handoff, then create a key with those permissions.",
   },
   {
     value: "connections",
@@ -312,7 +312,7 @@ export function ApiKeyManager({
       try {
         await navigator.clipboard.writeText(result.rawKey);
         setMessage(
-          "AI connection created and copied. Paste the key into your trusted assistant now.",
+          "AI connection created. The key is on your clipboard.",
         );
       } catch {
         setMessage(
@@ -763,7 +763,7 @@ export function ApiKeyManager({
             </div>
             <p className="text-xs text-muted-foreground">
               {moveRestrictionId === "all"
-                ? "Good for trusted setup work across the household."
+                ? "Covers setup work across the household."
                 : apiKeyRestrictionLabel(
                     moveRestrictionId,
                     moveTitleById.get(moveRestrictionId),
@@ -786,8 +786,7 @@ export function ApiKeyManager({
             Create key
           </Button>
           <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
-            This creates one secret. Only paste it into an assistant or tool you
-            trust, because it can do the job you selected above.
+            This creates one secret with the permissions you selected above.
           </p>
         </div>
       </section>
@@ -884,7 +883,7 @@ export function ApiKeyManager({
             <CardDescription className="mt-2 max-w-3xl leading-6">
               {setupMode
                 ? "You are signed in. Create one key, copy it, and paste it into the AI assistant you trust."
-                : "Give a trusted assistant a key so it can help with your household, moves, inventory, photos, and existing household context. Invitations stay website-only. You can revoke access any time."}
+                : "This key can access your household, moves, inventory, photos, and existing household context. Invitations stay website-only. You can revoke the key any time."}
             </CardDescription>
           </div>
           <Badge variant="outline">

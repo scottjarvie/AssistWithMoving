@@ -33,9 +33,9 @@ curl https://movingmanifest.com/api/v1/moves \
   -H "Authorization: Bearer mmk_replace_with_a_scoped_api_key"
 ```
 
-Never put API keys in browser JavaScript, screenshots, issue text, logs, or MCP
-config examples. Create separate keys per integration and revoke keys that are
-no longer needed.
+The API authenticates requests using the key in the `Authorization` header.
+Examples use a placeholder. Settings lets you create and revoke keys for
+individual integrations.
 
 ## Scopes
 
@@ -1741,8 +1741,8 @@ secrets are detected, and contact matches never cross line boundaries.
 Emails, phones and street addresses produce one counted
 summary. Supply `acknowledgeContactDetails: { emails: 12, phones: 30, addresses: 8 }`
 with counts exactly equal to what was found for the whole batch. It is accepted on the
-first call too. Business contact details are expected; remove only the person's
-own private details. Unpublishing needs only an active grant and current move access, even with zero
+first call too. The acknowledgement applies to business and personal contact
+details alike. Unpublishing needs only an active grant and current move access, even with zero
 powers; it never requires exports/create. The AI or person can revoke the link to unpublish, with
 attributed history. The HTTP/stdio `create_share_link` and `revoke_share_link`
 tools expose this existing publication path; OAuth catalogs remain unchanged.

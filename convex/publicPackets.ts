@@ -74,7 +74,7 @@ export const getForShareLink = internalQuery({
     try {
       checkPublishedSecrets(packet);
     } catch {
-      return { status: "unavailable" as const, reason: "This shared packet is unavailable because its current content could not pass the publishing check. Ask the owner to remove private information or unpublish it.", shareLink: publicShareLinkMetadata({ ...args, label: undefined }) };
+      return { status: "unavailable" as const, reason: "This shared packet is unavailable because its current content did not pass Moving’s publishing check. The owner can edit the packet or unpublish the link.", shareLink: publicShareLinkMetadata({ ...args, label: undefined }) };
     }
     return packet;
   },

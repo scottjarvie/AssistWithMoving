@@ -124,7 +124,7 @@ describe("ApiKeyManager task tabs", () => {
     );
     expect(
       screen.getByText(
-        "Pick the assistant job, copy the image handoff, then create one key for that trusted tool.",
+        "Pick the assistant job, copy the image handoff, then create a key with those permissions.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("Create a new AI connection")).toBeInTheDocument();

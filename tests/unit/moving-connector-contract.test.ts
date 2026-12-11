@@ -23,7 +23,7 @@ const authority = [
 ];
 const workflowRules = [
   "counts exactly equal to what was found for the whole batch, including on the first call",
-  "Business contact details are expected",
+  "These counts include business and personal contacts.",
   "restorePrivately:true to revoke affected links",
   "Reopening never makes a person-reviewed suggestion withdrawable",
   "Never archive a flagged item to hide its question",

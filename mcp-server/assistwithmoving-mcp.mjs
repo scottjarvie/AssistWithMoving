@@ -2597,7 +2597,7 @@ export function registerTools(target, apiConfig, options = {}) {
   registerTool(target, "create_share_link", {
     title: "Create share link",
     description:
-      "Publish a scoped documentation share link. Remove secrets and the person’s own private contact details first. Business contact details are expected. The site returns one summary with counts; send acknowledgeContactDetails: {emails, phones, addresses} exactly matching the whole batch, including on the first call. Secrets always refuse. The raw token is returned only once in the create response; store it carefully.",
+      "Publish a scoped documentation share link. Moving refuses detected secrets and returns one counted summary for detected business and personal contacts. acknowledgeContactDetails: {emails, phones, addresses} must match the whole batch and can be included on the first call. The create response returns the raw token once.",
     inputSchema: {
       moveId: z.string(),
       documentationProfileId: z.string().optional(),
@@ -2648,7 +2648,7 @@ function registerTool(target, name, config) {
     name,
     {
       title: config.title,
-      description: apiToolAccess[name]?.websiteOnly ? "Website-only. Household invitations stay website-only. The person must use https://movingmanifest.com/settings/ai." : config.description + (config.annotations?.readOnlyHint === false ? " Changes reachable by a share link are publishing. Remove secrets and the person’s own private details; business contacts are expected. acknowledgeContactDetails must exactly match the batch counts, including on the first call. restorePrivately:true revokes affected links for a private restore." : ""),
+      description: apiToolAccess[name]?.websiteOnly ? "Website-only. Household invitations stay website-only. The person must use https://movingmanifest.com/settings/ai." : config.description + (config.annotations?.readOnlyHint === false ? " Changes reachable by a share link are publishing. Moving refuses detected secrets and requires acknowledgeContactDetails to match the exact batch counts when contact details are detected. The counts can be included on the first call. restorePrivately:true revokes affected links for a private restore." : ""),
       inputSchema: config.annotations?.readOnlyHint === false ? { ...config.inputSchema, acknowledgeContactDetails: z.object({ emails: z.number().int().nonnegative(), phones: z.number().int().nonnegative(), addresses: z.number().int().nonnegative() }).optional(), restorePrivately: z.boolean().optional() } : config.inputSchema,
       annotations: config.annotations,
     },

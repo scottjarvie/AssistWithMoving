@@ -56,6 +56,6 @@ export function checkPublishing(content: unknown, acknowledgement?: unknown): Co
   const counts = checkPublishedSecrets(content);
   const ack = acknowledgement && typeof acknowledgement === "object" ? acknowledgement as Record<string, unknown> : {};
   const covered = (Object.keys(counts) as Array<keyof ContactCounts>).every(key => typeof ack[key] === "number" && Number.isSafeInteger(ack[key]) && ack[key] === counts[key]);
-  if ((Object.values(counts).some(Boolean) || acknowledgement !== undefined) && !covered) throw new Error(`This contains ${counts.emails} email addresses, ${counts.phones} phone numbers and ${counts.addresses} street addresses. Publish anyway? Send acknowledgeContactDetails: ${JSON.stringify(counts)} with the exact counts for the whole batch (also accepted on the first call). Business contact details are expected; remove only the person's own private details.`);
+  if ((Object.values(counts).some(Boolean) || acknowledgement !== undefined) && !covered) throw new Error(`This contains ${counts.emails} email addresses, ${counts.phones} phone numbers and ${counts.addresses} street addresses. Publish anyway? Send acknowledgeContactDetails: ${JSON.stringify(counts)} with the exact counts for the whole batch (also accepted on the first call). These counts include business and personal contacts. You can edit the content before publishing.`);
   return counts;
 }

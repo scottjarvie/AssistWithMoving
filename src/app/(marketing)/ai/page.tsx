@@ -142,10 +142,10 @@ const examplePrompts = [
 ];
 
 const safetyRules = [
-  "Public pages are safe for your AI to read.",
+  "Moving’s public pages are available without signing in.",
   "Private move data needs your connected AI’s active grant, or a scoped key you created.",
   "A grant is re-read on every call, so revoking it refuses the next one instead of waiting for a token to expire.",
-  "A key is like a temporary password. Only paste it into an AI you trust, and revoke or rotate it in Settings.",
+  "A fallback key acts like a password with the permissions you selected. Settings lets you revoke or rotate it.",
   "A Queue note records intent. It does not start an AI, and it never widens what that AI may do.",
 ];
 
@@ -196,7 +196,7 @@ const connectionTruth = [
   {
     status: "Current",
     title: "Scoped helper key",
-    copy: "The separate API-key catalog is available today for headless or non-OAuth tools. Create a key only for an AI you trust, then revoke it when it is no longer needed.",
+    copy: "The separate API-key catalog supports headless tools and clients without OAuth. Each key has its own permissions and can be revoked in Settings.",
   },
   {
     status: "Current",
