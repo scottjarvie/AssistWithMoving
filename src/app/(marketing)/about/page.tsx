@@ -123,8 +123,9 @@ export default function AboutPage() {
               </a>
               . It is the shared desk for every Assist With product. Check whether
               submissions are open before preparing a request; when intake is
-              closed, the desk cannot accept or save reports. Direct email contact
-              is not available — there is no support mailbox, and none is planned.
+              closed, the desk cannot accept or save reports. Assist With Moving runs
+              no mailbox of its own; the Support page on this site writes to the
+              same desk.
             </p>
           </div>
         </div>

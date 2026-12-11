@@ -62,7 +62,7 @@ const canonicalToolCatalog = [
   {
     scope: "moving.work.write",
     label: "Save the work you asked for",
-    copy: "Move context, inventory, decisions, estimates, plan sections, source checks, walkthrough frames you want kept, and one complete reviewed result. Replay-safe, so a retry corrects instead of duplicating.",
+    copy: "Move context, inventory, decisions, estimates, plan sections, source checks, walkthrough frames you want kept, and one complete reviewed result. Replay-safe, so a retry corrects instead of duplicating. Feedback you ask it to send goes to the Assist With Life support desk, as a new ticket each time.",
     tools: [
       "begin_media_upload",
       "begin_media_upload_batch",
@@ -74,6 +74,7 @@ const canonicalToolCatalog = [
       "save_inventory",
       "save_planning_record",
       "save_complete_result",
+      "send_feedback",
     ],
   },
   {

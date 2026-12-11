@@ -36,8 +36,8 @@ export default function FaqPage() {
             want to see how your assistant connects or how packets stay scoped
             to each recipient, those are the best next reads. If the answer is
             not written down anywhere, check the {supportDesk.name} for its
-            current intake status before preparing a request. There is no
-            support email address to write to instead.
+            current intake status before preparing a request. The Support page
+            on this site sends a message to the same desk.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <a

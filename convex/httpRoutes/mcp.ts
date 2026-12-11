@@ -38,6 +38,7 @@ import {
   resolveClientIdentity,
   type ResolvedClientIdentity,
 } from "../lib/mcpClientIdentity";
+import { sendFeedbackTool } from "../lib/feedbackKit/feedbackMcp";
 
 /**
  * The canonical catalog. A tool appears to a connected AI only when the
@@ -64,6 +65,7 @@ export const STATELESS_MOVING_TOOL_NAMES = [
   "save_inventory",
   "save_planning_record",
   "save_complete_result",
+  "send_feedback",
   "add_queue_item",
   "list_queue_suggestions",
   "withdraw_queue_suggestion",
@@ -74,6 +76,9 @@ export const STATELESS_MOVING_TOOL_NAMES = [
   "complete_queue_work",
   "archive_move_records",
 ] as const;
+
+/** Tools whose contract is owned by a shared Assist With kit, not by Moving. */
+const SHARED_KIT_TOOLS: ReadonlySet<string> = new Set([sendFeedbackTool.name]);
 
 const SERVER_NAME = "assistwithmoving";
 const SERVER_VERSION = "0.4.0";
@@ -616,7 +621,9 @@ export function createMovingServer(
   ) {
     const scope = scopeForTool(name);
     if (!scope || !granted.has(scope)) return;
-    if (config.annotations?.readOnlyHint === false) {
+    // Shared-kit tools publish their upstream name, description and schema
+    // byte-for-byte, so the Moving publishing extension is not added to them.
+    if (config.annotations?.readOnlyHint === false && !SHARED_KIT_TOOLS.has(name)) {
       config = { ...config, inputSchema: config.inputSchema.extend({ acknowledgeContactDetails: z.object({ emails: z.number().int().nonnegative(), phones: z.number().int().nonnegative(), addresses: z.number().int().nonnegative() }).optional(), restorePrivately: z.boolean().optional() }), description: config.description + " For shared records, remove secrets and private personal details. Keep business contacts. Acknowledge exact batch contact counts. Use restorePrivately to revoke affected links on restore." };
     }
     // Reuse published JSON Schema definitions while retaining Zod validation.
@@ -1156,6 +1163,48 @@ export function createMovingServer(
       }
     },
   );
+
+  // The shared Feedback Kit tool. Its listed name, description and JSON
+  // Schema are the kit's own (`sendFeedbackTool`); Zod still validates every
+  // call and refuses unknown keys. The action derives the sender from the
+  // verified principal and re-checks the grant and account on every call.
+  {
+    const { kind, message, replyEmail } = sendFeedbackTool.inputSchema.properties;
+    const feedbackInput = z
+      .object({
+        kind: z.enum(kind.enum),
+        message: z.string().min(message.minLength).max(message.maxLength),
+        replyEmail: z.string().max(replyEmail.maxLength).optional(),
+      })
+      .strict();
+    const standard = feedbackInput["~standard"];
+    registerGranted(
+      "send_feedback",
+      {
+        title: "Send feedback",
+        description: sendFeedbackTool.description,
+        inputSchema: {
+          "~standard": {
+            ...standard,
+            jsonSchema: {
+              ...standard.jsonSchema,
+              input: () => structuredClone(sendFeedbackTool.inputSchema),
+            },
+          },
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      },
+      async (input: { kind: string; message: string; replyEmail?: string }) =>
+        toolResult(
+          await actionCtx.runAction((internal as any).feedbackHub.submitFromMcp, {
+            principal: convexPrincipal(principal),
+            kind: input.kind,
+            message: input.message,
+            ...(input.replyEmail === undefined ? {} : { replyEmail: input.replyEmail }),
+          }),
+        ),
+    );
+  }
 
   registerGranted(
     "add_queue_item",

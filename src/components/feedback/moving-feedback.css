@@ -1,0 +1,85 @@
+/*
+ * Moving's look for the shared Feedback Kit. The synced kit stylesheet
+ * (src/components/feedbackKit/feedback-kit.css) is never edited; these rules
+ * map its variables onto Moving's design tokens, which already follow the
+ * light, .dark and system-dark themes. `html:root` outranks the kit's own
+ * theme selectors whatever order the two stylesheets load in.
+ */
+html:root :is(.feedback-kit, .feedback-dialog) {
+  --feedback-bg: var(--card);
+  --feedback-ink: var(--card-foreground);
+  --feedback-line: var(--edge);
+  --feedback-action: var(--primary);
+  --feedback-action-ink: var(--primary-foreground);
+}
+
+html:root .feedback-kit { max-width: 40rem; font-size: 0.9375rem; line-height: 1.5; }
+html:root .feedback-kit :focus-visible,
+html:root .feedback-dialog :focus-visible,
+html:root .feedback-options input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+html:root .feedback-form legend { font-size: 0.875rem; }
+html:root .feedback-form > fieldset > label { font-size: 0.875rem; }
+html:root .feedback-options span { border-radius: var(--radius); font-size: 0.875rem; }
+html:root .feedback-options span:hover { background: var(--secondary); }
+html:root .feedback-options input:checked + span { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+html:root .feedback-form textarea,
+html:root .feedback-form input[type="email"] { border-radius: var(--radius); background: var(--background); }
+html:root .feedback-send { border-color: var(--primary); border-radius: var(--radius); font-weight: 500; padding-inline: 1.25rem; }
+html:root .feedback-send:hover:enabled { opacity: 0.92; }
+html:root :is(.feedback-muted, .feedback-fallback) { color: var(--muted-foreground); }
+html:root .feedback-fallback a { color: var(--foreground); overflow-wrap: anywhere; }
+html:root .feedback-receipt { border-color: var(--status-ok); }
+html:root .feedback-error { border-color: var(--status-critical); color: var(--status-critical); }
+
+/* The account-menu dialog sits in the top layer above the menu. */
+html:root .feedback-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-color: var(--border);
+  border-radius: calc(var(--radius) * 1.5);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 24px 64px color-mix(in oklch, var(--scrim), transparent 30%);
+  text-align: start;
+}
+html:root .feedback-dialog::backdrop { background: var(--scrim); }
+html:root .feedback-dialog-heading { margin-bottom: 0.75rem; }
+html:root .feedback-dialog-heading h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+html:root .feedback-dialog .feedback-kit { max-width: none; }
+
+/* The trigger as one more account-menu row, matching its neighbours. */
+html:root .account-links .account-feedback-trigger {
+  width: 100%;
+  min-height: 40px;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: start;
+  text-decoration: none;
+}
+html:root .account-links .account-feedback-trigger:hover { background: var(--secondary); }
+html:root .account-links .account-feedback-trigger::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  background: currentColor;
+  -webkit-mask: var(--account-feedback-icon) center / contain no-repeat;
+  mask: var(--account-feedback-icon) center / contain no-repeat;
+}
+html:root .account-links {
+  --account-feedback-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/%3E%3C/svg%3E");
+}
+@media (pointer: coarse) { html:root .account-links .account-feedback-trigger { min-height: 44px; } }
+@media (max-width: 639px) {
+  html:root .account-links .account-feedback-trigger { min-height: 44px; border: 1px solid var(--border); overflow-wrap: anywhere; }
+}
+
+/* The footer link reads like its neighbours. */
+html:root .footer-feedback-link.feedback-link { display: inline; min-height: 0; text-decoration: none; }

@@ -1,8 +1,8 @@
 // Support for Assist With Moving runs through one place: the central Assist
-// With Life support desk. No Assist With site runs a mailbox, and none is
-// planned, so there is no support, contact, or privacy email address to
-// publish anywhere in this product. Public copy should say that plainly rather
-// than leaving people hunting for an address that does not exist.
+// With Life support desk. Moving runs no mailbox of its own. The /support and
+// /feedback forms (the shared Feedback Kit) write to that desk, and the only
+// email address they show is the desk's shared support@assistwithlife.com, as
+// a fallback when a form cannot send. Never publish a Moving mailbox.
 //
 // The desk validates a registered source key, a contract version, and a small
 // page-key allowlist (`assist-with-moving` and the keys below are registered

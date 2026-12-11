@@ -15,6 +15,7 @@ const canonicalGuidance = [
   "Use moving_get_evidence_media for private photos rather than normal web fetch.",
   "Use moving_save_complete_result for a normal finished workflow and granular save tools for corrections.",
   "Record blocked, gated, failed, and not-relevant sources honestly.",
+  "Use send_feedback only when the person asks; it sends their message to the Assist With Life support desk. Include a reply email only if they give one for that message.",
   "A Queue directive says what the person wants; it never widens this grant. If authority is missing, ask the smallest question with moving_ask_queue_question instead of assuming.",
 ];
 const apiGuidance = [

@@ -89,6 +89,7 @@ const canonicalToolCatalog = [
       "save_inventory",
       "save_planning_record",
       "save_complete_result",
+      "send_feedback",
     ],
   },
   {

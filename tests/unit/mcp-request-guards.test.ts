@@ -27,6 +27,7 @@ import { accessFixture } from "../helpers/ai-access";
 import { getFunctionName } from "convex/server";
 import { movingScopes } from "../../convex/lib/aiGrants";
 import { clearClientMetadataCache } from "../../convex/lib/mcpClientIdentity";
+import { listedMovingToolName } from "../../shared/moving-mcp-tool-names.mjs";
 
 const verifyMock = vi.fn();
 
@@ -148,12 +149,12 @@ describe("#220 canonical /mcp metadata grant gate", () => {
     const response = await handleMcpRequestForTests(ctx, listTools());
     expect(response.status).toBe(200);
     expect((await response.json()).result.tools.map((tool: any) => tool.name).sort())
-      .toEqual(STATELESS_MOVING_TOOL_NAMES.map(name => `moving_${name}`).sort());
+      .toEqual(STATELESS_MOVING_TOOL_NAMES.map(listedMovingToolName).sort());
     expect(getFunctionName(ctx.runMutation.mock.calls[0][0])).toBe("aiGrants:touchLegacyConnection");
     expect(ctx.runMutation.mock.calls[0][1]).toMatchObject({ subject: SUBJECT, clientId: CLIENT_ID });
   });
 
-  it("publishes the recall check as the only open-world tool and dispatches it with the verified caller", async () => {
+  it("publishes the recall check and shared send_feedback as the only open-world tools and dispatches the check with the verified caller", async () => {
     let scopes = [...movingScopes];
     const checkResult = { status: "ok", sinceDate: "2016-12-10", totalCount: 0, recalls: [] };
     const ctx = {
@@ -164,7 +165,7 @@ describe("#220 canonical /mcp metadata grant gate", () => {
     const { result } = await (await handleMcpRequestForTests(ctx, listTools())).json();
     const name = "moving_check_cpsc_recalls";
     expect(result.tools.filter((tool: any) => tool.annotations?.openWorldHint === true)
-      .map((tool: any) => tool.name)).toEqual([name]);
+      .map((tool: any) => tool.name).sort()).toEqual([name, "send_feedback"]);
     expect(result.tools.find((tool: any) => tool.name === name).annotations).toEqual({
       readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true,
     });

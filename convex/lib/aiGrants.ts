@@ -211,6 +211,7 @@ export const MOVING_TOOL_SCOPES: Readonly<Record<string, MovingScope>> = {
   save_inventory: "moving.work.write",
   save_planning_record: "moving.work.write",
   save_complete_result: "moving.work.write",
+  send_feedback: "moving.work.write",
   add_queue_item: "moving.queue.work",
   list_queue_suggestions: "moving.queue.work",
   withdraw_queue_suggestion: "moving.queue.work",

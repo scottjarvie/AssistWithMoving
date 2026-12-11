@@ -7,7 +7,7 @@ import { movingConnectorInstructions } from "../../convex/lib/mcpConnector/instr
 import { MCP_CONNECTOR_MEDIA_READ_VERSION } from "../../convex/lib/mcpConnector/mediaRead";
 import { STATELESS_MOVING_TOOL_NAMES } from "../../convex/httpRoutes/mcp";
 import { tools as legacyTools } from "../../convex/mcp";
-import { listedMovingToolName } from "../../shared/moving-mcp-tool-names.mjs";
+import { listedMovingToolName, SHARED_UNPREFIXED_TOOL_NAMES } from "../../shared/moving-mcp-tool-names.mjs";
 import { POST } from "../../src/app/api/mcp/route";
 
 const authority = [
@@ -64,7 +64,9 @@ it.each([
   ];
   for (const state of states) {
     const instructions = movingConnectorInstructions(door, state);
-    assertConnectorContract(instructions, checks, tools, "moving");
+    // The shared Feedback Kit tool keeps its upstream name, as on every Assist site.
+    assertConnectorContract(instructions, checks, tools.filter(name => !SHARED_UNPREFIXED_TOOL_NAMES.has(name)), "moving");
+    assertConnectorContract(instructions, checks, tools.filter(name => SHARED_UNPREFIXED_TOOL_NAMES.has(name)), "send");
     expect(instructions).toContain(firstCall);
     for (const rule of workflowRules) expect(instructions).toContain(rule);
     expect(instructions.split("\n\n")[2]).toMatch(/^This connection is [^.]+\.$/);

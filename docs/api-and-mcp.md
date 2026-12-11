@@ -1783,7 +1783,10 @@ maintainer-only local stdio server. All four are described below.
 
 `tools/list` publishes names with the `moving_` prefix. Existing unprefixed
 names still work in `tools/call`, including the unlisted API-key photo upload
-aliases. The examples below use those compatible names.
+aliases. The examples below use those compatible names. The one exception is
+`send_feedback`, the shared Assist With Feedback Kit tool: it keeps its
+family-wide name in `tools/list`, and `moving_send_feedback` is not an alias
+(`shared/moving-mcp-tool-names.mjs`).
 
 Maintainers running live synthetic proof must use
 [`docs/operations/mcp-production-acceptance.md`](operations/mcp-production-acceptance.md)
@@ -1895,6 +1898,7 @@ canonical media upload request shapes, caps and retries.
 | `save_inventory` | `moving.work.write` | Replay-safe inventory creation and optimistic corrections with estimates, review flags, and source provenance. |
 | `save_planning_record` | `moving.work.write` | Create or optimistically correct a decision, estimate, plan result, or source check. |
 | `save_complete_result` | `moving.work.write` | Preferred happy path: atomically save a readable result and its related locations, inventory, decisions, estimates, plan sections, and source checks. With `completeQueueItem`, finishes the handoff in the same approval when the grant also carries `moving.queue.work`. |
+| `send_feedback` | `moving.work.write` | Shared Feedback Kit tool (listed unprefixed). Send a bug, idea, support request or general feedback the person asked for to the Assist With Life desk and return its `ticketNumber`. Not idempotent: each success is a new ticket. |
 | `add_queue_item` | `moving.queue.work` | Add requested work or an AI work idea with explicit addedBy and operationId. |
 | `list_queue_suggestions` | `moving.queue.work` | Read private ideas, reasons and decisions. |
 | `withdraw_queue_suggestion` | `moving.queue.work` | Withdraw your own unacted-on idea. |
@@ -1921,6 +1925,28 @@ list → claim → (ask the smallest question, raising the Needs your input flag
 under one approval (`convex/mcpQueueWork.ts`). The three lifecycle states are
 **Waiting on AI / AI working / Answered**. **Needs your input** is a flag; raising
 or clearing it leaves the state unchanged.
+
+**Feedback (`send_feedback`).** The tool from the shared Assist With Feedback Kit
+(v1.0.0), registered only on this canonical door. Its name, description and JSON Schema
+are the kit's `sendFeedbackTool` byte-for-byte (`kind`, `message` up to 2,500
+characters, optional `replyEmail`, `additionalProperties: false`), annotated
+`readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: false`,
+`openWorldHint: true`. Unknown keys, including any `sender`, are refused. Every
+call re-reads, and fails closed on: an active grant carrying
+`moving.work.write` (move-limited grants qualify, since feedback names no
+move); an active Moving user that has no deletion tombstone and is not a
+legacy-deleted account (`convex/feedbackAccess.ts`); and Clerk's live record
+for the same subject, which must exist and be neither banned, locked nor
+deleted (`convex/feedbackHub.ts`, using `CLERK_SECRET_KEY`). Moving then sets
+`sender: {provider: "clerk", subject}` from the verified OAuth subject,
+`sourceProductId: "assist-with-moving"`, `submissionChannel: "mcp"` and
+`sourceRouteKey: "mcp"`, signs the body with `FEEDBACK_HUB_SHARED_SECRET` and
+posts it to the Life hub. Refusals: `FORBIDDEN` for an inactive account, the
+usual `GRANT_*` codes, `INVALID_INPUT`, `feedback_rate_limited`, and
+`feedback_unavailable` (secret absent or under 32 characters, Clerk or the
+backend unreachable, or the hub failed), whose message carries the
+support@assistwithlife.com fallback. The legacy door, the API-key door and stdio
+do not list it.
 
 **U.S. CPSC recall checks.** Use `moving_check_cpsc_recalls` on demand with
 `{"keyword":"space heater"}`. Send only a 2–80 character household product
@@ -2238,6 +2264,43 @@ Recommended MCP key scopes depend on the intended agent:
 | Layout Studio helper | `plans/read`, `plans/write`, plus `inventory/read` when placing real items or boxes |
 
 Move-restricted API keys are an optional person choice for headless or non-OAuth agents.
+
+## Feedback forms and `/api/feedback`
+
+The Feedback Kit (synced from Assist With Life, see `scripts/sync-feedback-kit`
+usage in the kit README) adds a Feedback row to the signed-in account menu
+(desktop ledger and phone sheet), a Feedback link in the public footer, and
+on-page forms at `/feedback` and `/support`. Each shows the shared
+support@assistwithlife.com fallback. The synced copies live in
+`src/components/feedbackKit` and `convex/lib/feedbackKit`; never edit them in
+place. Check them with
+`node <AssistWithLife>/scripts/sync-feedback-kit.mjs <this checkout> --dest src/components/feedbackKit --check`
+(the offline checksum test is `tests/unit/feedback-kit-sync.test.ts`).
+
+The forms post JSON to the same-origin proxy `POST /api/feedback`
+(`src/lib/feedback-proxy.ts`). It refuses a missing or foreign `Origin` or a
+`Sec-Fetch-Site` other than `same-origin` (403), any type but
+`application/json` (415), and bodies over 20 KiB, read as a stream (413). It
+copies only `kind`, `message`, `replyEmail`, the honeypot `website` and the
+retry-stable `submissionId`; `sourceRouteKey` must be `feedback`, `support` or
+`account-menu` (anything else becomes `feedback`); browser-supplied `sender`,
+`sourceProductId` and `submissionChannel` are discarded. A filled honeypot gets
+a quiet success and is never forwarded. Each ingress source gets 30 messages
+per 15 minutes per instance, keyed only by Vercel's own
+`x-vercel-forwarded-for` (other hosts share one bucket). The sender comes only
+from the verified Clerk website session (`clerk` provider and user id; OAuth
+sessions count as signed out). Moving then hardcodes
+`sourceProductId: "assist-with-moving"` and `submissionChannel: "web"` and signs
+with HMAC-SHA256. A missing or short secret, an unreadable session, or a hub
+failure returns a generic `503` with the support@assistwithlife.com fallback;
+no secret or internal error is ever returned.
+
+Configuration, server-only and never `NEXT_PUBLIC_`: set the same
+`FEEDBACK_HUB_SHARED_SECRET` (at least 32 characters) on Vercel and on the
+Convex deployment, and on Assist With Life. `FEEDBACK_HUB_URL` optionally
+overrides the hub origin (HTTPS, or `http://localhost` for a local mock);
+anything else is treated as unconfigured. Without the secret both channels stay
+closed and say so.
 
 ## Security Guidance
 

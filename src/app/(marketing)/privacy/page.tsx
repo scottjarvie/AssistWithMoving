@@ -81,9 +81,9 @@ export default function PrivacyPage() {
             , the single desk shared by every Assist With product. When intake is
             open, use it for a privacy question, data request, or concern about
             your move records. When intake is closed, the desk cannot accept or
-            save requests. Direct email contact is not available: Assist With
-            Moving publishes no privacy,
-            support, or contact address, because it does not operate a mailbox.
+            save requests. Assist With Moving runs no mailbox of its own and
+            publishes no privacy or contact address; the Support page on this
+            site writes to the same desk.
             Account-level export and deletion controls also live in your
             settings once you are signed in.
           </p>

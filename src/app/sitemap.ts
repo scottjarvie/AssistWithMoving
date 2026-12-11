@@ -16,6 +16,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ["/updates", 0.6],
     ["/pcs-moving", 0.8],
     ["/claims-inventory", 0.8],
+    ["/support", 0.5],
+    ["/feedback", 0.4],
     ["/privacy", 0.5],
     ["/terms", 0.5],
   ] as const;
