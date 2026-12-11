@@ -1,5 +1,6 @@
 // Canonical stateless OAuth (/mcp) backend for briefs, search, reads and saves.
 import { searchItems, searchBoxes, validateInventoryQuery } from "./lib/inventorySearch";
+import { walkthroughSummaries } from "./mcpWalkthroughs";
 import { summaryFor } from "./usageLimits";
 import { captureNeedsInput, ingestionStatusToQueueState } from "./lib/queue";
 import { queueIsWork, queueNeedsInput, effectiveQueueState, queueWorkFilter } from "./lib/queue";
@@ -546,6 +547,8 @@ export const getMoveBrief = internalQuery({
         floorLevel: space.floorLevel ?? null,
         updatedAt: space.updatedAt,
       })),
+      // The caller's own Talk While You Walk captures still in 7-day staging.
+      walkthroughs: await walkthroughSummaries(ctx, move._id, policy.user._id),
       attention: liveItems
         .filter((item) => item.needsReview)
         .slice(0, 20)

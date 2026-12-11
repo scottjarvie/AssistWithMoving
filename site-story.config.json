@@ -134,6 +134,10 @@
     "moving_upsert_sale_listing",
     "moving_upsert_spaces",
     "moving_upsert_transport",
+    "moving_walkthrough_dismiss_staging",
+    "moving_walkthrough_get_frames",
+    "moving_walkthrough_get_triage",
+    "moving_walkthrough_promote_keepers",
     "moving_withdraw_queue_suggestion"
   ],
   "proGates": [

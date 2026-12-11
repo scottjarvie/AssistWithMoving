@@ -56,18 +56,20 @@ const canonicalToolCatalog = [
   {
     scope: "moving.evidence.read",
     label: "Open the private photos and files for that work",
-    copy: "Returned through Assist With Moving as protected content, never as a storage link. Reading context does not include this.",
-    tools: ["get_evidence_media"],
+    copy: "Returned through Assist With Moving as protected content, never as a storage link, including the frames from a walkthrough you recorded. Reading context does not include this.",
+    tools: ["get_evidence_media", "walkthrough_get_triage", "walkthrough_get_frames"],
   },
   {
     scope: "moving.work.write",
     label: "Save the work you asked for",
-    copy: "Move context, inventory, decisions, estimates, plan sections, source checks, and one complete reviewed result. Replay-safe, so a retry corrects instead of duplicating.",
+    copy: "Move context, inventory, decisions, estimates, plan sections, source checks, walkthrough frames you want kept, and one complete reviewed result. Replay-safe, so a retry corrects instead of duplicating.",
     tools: [
       "begin_media_upload",
       "begin_media_upload_batch",
       "finish_media_upload",
       "upload_media_inline",
+      "walkthrough_promote_keepers",
+      "walkthrough_dismiss_staging",
       "save_move_context",
       "save_inventory",
       "save_planning_record",

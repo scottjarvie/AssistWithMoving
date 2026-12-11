@@ -625,7 +625,13 @@ export const purgePage = internalMutation({
     for (const ownerId of owners) await bumpOwnerRevision(ctx, ownerId);
     if (page.isDone && entry.table === "itemPhotos") await ctx.scheduler.runAfter(0, internal.storageDeletion.sweep, {});
     const table = page.isDone ? args.table + 1 : args.table;
-    if (table === tables.length) { await ctx.db.delete(runId); return null; }
+    if (table === tables.length) {
+      // Walkthrough staging lives outside the closed purge table list; erase it
+      // (and queue its blob releases) once the move's own rows are gone.
+      await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForMove, { moveId: args.moveId });
+      await ctx.db.delete(runId);
+      return null;
+    }
     await ctx.db.patch(runId, { table, cursor: page.isDone ? null : page.continueCursor, updatedAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.moves.purgePage, { runId, automatic });
     return { runId };

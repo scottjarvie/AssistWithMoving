@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ClipboardCheck,
+  Footprints,
   Inbox,
   LayoutDashboard,
   PencilRuler,
@@ -48,6 +49,12 @@ const OPERATION_LINKS: OperationLink[] = [
     segment: "queue",
     label: "Queue",
     icon: Inbox,
+    group: "operations",
+  },
+  {
+    segment: "walkthrough",
+    label: "Walkthrough",
+    icon: Footprints,
     group: "operations",
   },
 ];

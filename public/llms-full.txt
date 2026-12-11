@@ -401,10 +401,14 @@ Canonical tools and the scope each one requires:
 - `get_move_records` — `moving.context.read`
 - `check_cpsc_recalls` — `moving.context.read`
 - `get_evidence_media` — `moving.evidence.read`
+- `walkthrough_get_triage` — `moving.evidence.read`
+- `walkthrough_get_frames` — `moving.evidence.read`
 - `begin_media_upload` — `moving.work.write`
 - `begin_media_upload_batch` — `moving.work.write`
 - `finish_media_upload` — `moving.work.write`
 - `upload_media_inline` — `moving.work.write`
+- `walkthrough_promote_keepers` — `moving.work.write`
+- `walkthrough_dismiss_staging` — `moving.work.write`
 - `save_move_context` — `moving.work.write`
 - `save_inventory` — `moving.work.write`
 - `save_planning_record` — `moving.work.write`

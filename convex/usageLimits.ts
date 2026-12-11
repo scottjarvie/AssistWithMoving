@@ -24,6 +24,7 @@ import type { ProPassRecord } from "./lib/usageLimits/proPasses";
 import { activeProPassForAccount } from "./lib/proPassAccess";
 
 import { siteDefaults } from "./lib/mediaStorage";
+import { WALKTHROUGH_HARD_MAX_SECONDS } from "./lib/walkthroughV2/walkthroughV2Core";
 type Ctx = QueryCtx | MutationCtx;
 const movingProPlan = defineProPlanConfig({
   enforcement: "off",
@@ -338,9 +339,13 @@ export const adminSetLimits = mutation({
     await requirePersonConnectionManagement(ctx);
     const actor = await requireAppAdmin(ctx, args.adminProof);
     if (!args.reason.trim()) throw new ConvexError("A reason is required.");
-    const numeric = Object.fromEntries(Object.entries(args.limits).filter(([key, value]) => key !== "planStoredBytes" && key !== "maxFileBytes" && key !== "voiceNoteMaxSeconds" && value !== null));
+    const numeric = Object.fromEntries(Object.entries(args.limits).filter(([key, value]) => key !== "planStoredBytes" && key !== "maxFileBytes" && key !== "voiceNoteMaxSeconds" && !key.startsWith("walkthrough") && value !== null));
     const errors = [...validateLimits(numeric), ...validatePlanStoredBytes(args.limits.planStoredBytes ?? {}), ...validateFileCaps(args.limits.maxFileBytes ?? {})];
     if (args.limits.voiceNoteMaxSeconds != null && (!Number.isFinite(args.limits.voiceNoteMaxSeconds) || args.limits.voiceNoteMaxSeconds <= 0)) errors.push("Duration must be positive.");
+    for (const key of ["walkthroughFreeMaxSeconds", "walkthroughProMaxSeconds"] as const) {
+      const value = args.limits[key];
+      if (value != null && (!Number.isFinite(value) || value <= 0 || value > WALKTHROUGH_HARD_MAX_SECONDS)) errors.push(`Walkthrough length must be between 1 and ${WALKTHROUGH_HARD_MAX_SECONDS} seconds.`);
+    }
     if (errors.length) throw new ConvexError(errors.join("; "));
     const before = args.ownerId ? await ctx.db.query("usageLimitOverrides").withIndex("by_owner", q => q.eq("ownerId", args.ownerId!)).unique() : await ctx.db.query("usageLimitSettings").withIndex("by_key", q => q.eq("key", "site")).unique();
     const patch = { ...Object.fromEntries(Object.entries(args.limits).map(([key, value]) => [key, value === null ? undefined : (key === "planStoredBytes" || key === "maxFileBytes") ? { ...before?.[key], ...value as Record<string, number> } : value])), ...(args.enforcement !== undefined ? { enforcement: args.enforcement ?? undefined } : {}) };
