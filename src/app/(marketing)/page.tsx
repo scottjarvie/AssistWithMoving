@@ -15,6 +15,7 @@ import {
   IdeasButton,
 } from "@/components/landing/moving-interactions";
 import { MovingFaq } from "@/components/landing/moving-faq";
+import { MovingIcon } from "@/components/icons/MovingIcon";
 import "./home-drawn.css";
 
 const starterPrompt =
@@ -85,8 +86,8 @@ export default function MarketingPage() {
             </details>
             <IdeasButton />
             <div className="moving-reading">
-              <Link href="/pcs-moving">PCS moving →</Link>
-              <Link href="/claims-inventory">Claims inventory →</Link>
+              <Link href="/pcs-moving"><MovingIcon id="moving-checklist" size={20} />PCS moving →</Link>
+              <Link href="/claims-inventory"><MovingIcon id="moving-fragile" size={20} />Claims inventory →</Link>
             </div>
           </section>
         </div>
@@ -94,7 +95,7 @@ export default function MarketingPage() {
         <MovingExamples />
         <section id="connect" className="moving-connect">
           <div>
-            <h2>Connect your AI</h2>
+            <h2><MovingIcon id="ai-connect" size={32} className="moving-connect-mark" />Connect your AI</h2>
             <p>
               Each AI app connects its own way. Start with the setup guide for
               your chosen assistant.
@@ -111,7 +112,7 @@ export default function MarketingPage() {
           <MovingDrawing kind="connect" />
         </section>
         <details className="moving-prompt">
-          <summary>Copy a prompt for your AI</summary>
+          <summary><MovingIcon id="copy-clipboard" size={20} />Copy a prompt for your AI</summary>
           <p>
             Let’s get your AI set up on this:{" "}
             <a href="https://movingmanifest.com/ai">movingmanifest.com/ai</a>

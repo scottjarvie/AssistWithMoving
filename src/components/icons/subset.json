@@ -1,0 +1,15 @@
+{
+  "site": "moving",
+  "ids": [
+    "moving-room",
+    "moving-inventory",
+    "moving-box",
+    "moving-truck",
+    "photo-library",
+    "share-action",
+    "moving-checklist",
+    "moving-fragile",
+    "ai-connect",
+    "copy-clipboard"
+  ]
+}

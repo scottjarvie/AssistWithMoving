@@ -63,6 +63,13 @@ jobs:
         if: steps.scope.outputs.run_full == 'true'
         run: npm run verify:state-publication
 
+      # A few seconds: the synced Assist Icon Pack must match
+      # its v2.0.0 checksums, the shipped subset must be fresh, tones must hold
+      # 3:1, and no code may import the full 380-glyph pack.
+      - name: Verify the icon pack subset
+        if: steps.scope.outputs.run_full == 'true'
+        run: npm run check:icons
+
       - name: Lint
         if: steps.scope.outputs.run_full == 'true'
         run: npm run lint
