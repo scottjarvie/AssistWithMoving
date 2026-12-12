@@ -1,0 +1,261 @@
+/* assist-walkthrough-v2-review-css v2.1.0 sha256:8a260b5d8b65a6bcac978aa15b85ae6c426c1f84cd49954ab1aa67ecdfecd058 */
+/* Synced from assistwithlife shared/walkthrough-v2/walkthrough-review.css. Do not edit here; change it upstream and re-sync. */
+/* WALKTHROUGH_V2_REVIEW_CSS_VERSION = "2.1.0" */
+.wtr,
+.wtr-lightbox {
+  --wtr-surface: var(--walkthrough-surface, var(--surface, Canvas));
+  --wtr-ink: var(--walkthrough-ink, var(--ink, CanvasText));
+  --wtr-muted: var(--walkthrough-muted, var(--ink-soft, color-mix(in srgb, var(--wtr-ink) 68%, transparent)));
+  --wtr-line: var(--walkthrough-line, var(--border, color-mix(in srgb, var(--wtr-ink) 22%, transparent)));
+  --wtr-soft: var(--walkthrough-soft, color-mix(in srgb, var(--wtr-ink) 6%, var(--wtr-surface)));
+  --wtr-action: var(--walkthrough-action, var(--accent, Highlight));
+  --wtr-action-ink: var(--walkthrough-action-ink, var(--accent-ink, HighlightText));
+  --wtr-danger: var(--walkthrough-danger, #b42318);
+  --wtr-radius: var(--walkthrough-radius, 0.75rem);
+  --wtr-focus: var(--walkthrough-focus, var(--wtr-action));
+  color: var(--wtr-ink);
+  font: inherit;
+}
+
+.wtr {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  display: grid;
+  gap: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.wtr *,
+.wtr-lightbox * { box-sizing: border-box; }
+
+.wtr :is(h2, p) { margin: 0; }
+.wtr-head { display: grid; gap: 0.25rem; }
+.wtr-head h2 { font-size: 1.2rem; line-height: 1.25; }
+.wtr-head p,
+.wtr-hint,
+.wtr-status { color: var(--wtr-muted); font-size: 0.9rem; line-height: 1.4; }
+.wtr-status:empty { display: none; }
+.wtr-error { color: var(--wtr-danger); font-weight: 600; }
+
+/* Tiles size to each photo's own shape, so portrait frames show tall with no bars. */
+.wtr-grid {
+  --wtr-min: 9.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--wtr-min)), 1fr));
+  align-items: start;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wtr[data-orientation="portrait"] .wtr-grid { --wtr-min: 6.5rem; }
+
+@media (min-width: 48rem) {
+  .wtr-grid { --wtr-min: 12rem; }
+  .wtr[data-orientation="portrait"] .wtr-grid { --wtr-min: 9rem; }
+}
+
+.wtr-tile {
+  min-inline-size: 0;
+  display: grid;
+  gap: 0.375rem;
+}
+
+.wtr-open {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: var(--wtr-ratio, 4 / 3);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--wtr-line);
+  border-radius: var(--wtr-radius);
+  background: var(--wtr-soft);
+  cursor: zoom-in;
+  color: inherit;
+}
+
+.wtr-open img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.wtr-badge,
+.wtr-tag {
+  position: absolute;
+  inset-inline-start: 0.375rem;
+  max-inline-size: calc(100% - 0.75rem);
+  padding: 0.125rem 0.4rem;
+  border-radius: 999px;
+  background: rgb(10 12 16 / 0.82);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wtr-badge { inset-block-start: 0.375rem; }
+.wtr-tag { inset-block-end: 0.375rem; background: var(--wtr-action); color: var(--wtr-action-ink); }
+
+.wtr-tile[data-removed] .wtr-open { opacity: 0.42; filter: grayscale(1); }
+.wtr-tile[data-removed] .wtr-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(135deg, transparent 0 10px, rgb(0 0 0 / 0.12) 10px 12px);
+}
+
+.wtr-button,
+.wtr-toggle,
+.wtr-icon {
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--wtr-line);
+  border-radius: var(--wtr-radius);
+  background: var(--wtr-surface);
+  color: var(--wtr-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wtr-toggle { inline-size: 100%; padding-inline: 0.5rem; font-size: 0.9rem; }
+.wtr-tile:not([data-removed]) .wtr-toggle { color: var(--wtr-danger); }
+.wtr-primary { border-color: var(--wtr-action); background: var(--wtr-action); color: var(--wtr-action-ink); }
+.wtr-icon { padding: 0; font-size: 1.6rem; line-height: 1; }
+:is(.wtr-button, .wtr-toggle, .wtr-icon):disabled { opacity: 0.5; cursor: not-allowed; }
+
+.wtr :focus-visible,
+.wtr-lightbox :focus-visible { outline: 3px solid var(--wtr-focus); outline-offset: 2px; }
+
+.wtr-pickbar,
+.wtr-actions,
+.wtr-picker-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+
+.wtr-picker {
+  min-inline-size: 0;
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border: 1px solid var(--wtr-line);
+  border-radius: var(--wtr-radius);
+  background: var(--wtr-soft);
+}
+
+.wtr-picker-title { font-weight: 700; }
+
+/* The player takes the video's own size: tall for portrait, wide for landscape. */
+.wtr-player { display: grid; justify-items: center; min-inline-size: 0; }
+.wtr-player video {
+  display: block;
+  inline-size: auto;
+  block-size: auto;
+  max-inline-size: 100%;
+  max-block-size: min(60dvh, 34rem);
+  aspect-ratio: var(--wtr-ratio, auto);
+  border-radius: calc(var(--wtr-radius) - 0.25rem);
+  background: transparent;
+}
+
+.wtr-scrub { display: block; }
+.wtr-scrub input { inline-size: 100%; min-block-size: 2.75rem; margin: 0; accent-color: var(--wtr-action); }
+.wtr-time { min-inline-size: 7.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+
+.wtr-visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Full-screen viewer. The photo keeps its own shape and fits the screen until zoomed. */
+.wtr-lightbox {
+  position: fixed;
+  inset: 0;
+  inline-size: auto;
+  block-size: auto;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgb(8 10 14 / 0.94);
+  color: #fff;
+  overflow: hidden;
+}
+
+.wtr-lightbox[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.wtr-lightbox::backdrop { background: var(--walkthrough-backdrop, rgb(8 10 14 / 0.6)); }
+
+.wtr-lightbox-bar,
+.wtr-lightbox-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: max(0.5rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.5rem max(0.75rem, env(safe-area-inset-left));
+}
+
+.wtr-lightbox-actions {
+  justify-content: center;
+  padding-block: 0.5rem max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.wtr-lightbox-bar p { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
+.wtr-count { margin-inline-start: 0.75rem; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.wtr-lightbox :is(.wtr-icon, .wtr-button) { border-color: rgb(255 255 255 / 0.35); background: rgb(255 255 255 / 0.1); color: #fff; }
+
+.wtr-stage {
+  min-block-size: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 0.75rem;
+  overflow: hidden;
+}
+
+.wtr-zoom {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.wtr-zoom img {
+  display: block;
+  inline-size: auto;
+  block-size: auto;
+  max-inline-size: 100%;
+  max-block-size: calc(100dvh - 8.5rem);
+  aspect-ratio: var(--wtr-ratio, auto);
+  object-fit: contain;
+  border-radius: 0.375rem;
+}
+
+.wtr-stage[data-zoomed] { place-items: start; overflow: auto; overscroll-behavior: contain; }
+.wtr-stage[data-zoomed] .wtr-zoom { max-inline-size: none; max-block-size: none; cursor: zoom-out; }
+.wtr-stage[data-zoomed] .wtr-zoom img { max-inline-size: none; max-block-size: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .wtr-open img { transition: transform 0.18s ease-out; }
+  .wtr-open:hover img { transform: scale(1.03); }
+}

@@ -11,6 +11,7 @@ import {
 } from "../../convex/lib/walkthroughStageToken";
 import { STATELESS_MOVING_TOOL_NAMES } from "../../convex/httpRoutes/mcp";
 import { scopeForTool } from "../../convex/lib/aiGrants";
+import { computeContactSheetPlan } from "../../lib/walkthroughV2/core";
 import { accessFixture } from "../helpers/ai-access";
 import { nativeWebsiteIdentity } from "../helpers/website-session";
 
@@ -66,7 +67,7 @@ async function walkFixture() {
     const { storageId, sizeBytes, sha256 } = await upload(blob);
     return { cropStorageId: storageId, cropSizeBytes: sizeBytes, cropSha256: sha256 };
   };
-  async function stage(options: { frames?: number; durationSec?: number; retainVideoClip?: boolean; person?: typeof f.person } = {}) {
+  async function stage(options: { frames?: number; durationSec?: number; retainVideoClip?: boolean; person?: typeof f.person; portrait?: boolean } = {}) {
     const person = options.person ?? f.person;
     const frames = options.frames ?? 3;
     const { walkthroughId } = await person.mutation(api.walkthroughs.beginStaging, {
@@ -81,10 +82,13 @@ async function walkFixture() {
         ...(frameNumber === 2 ? { ...await cropUpload(jpeg()), cropBox: { x: 10, y: 10, width: 800, height: 600 } } : {}),
       });
     }
-    await person.mutation(api.walkthroughs.stageSheet, {
-      walkthroughId, sheetNumber: 1, width: 1800, height: 1080, ...await upload(jpeg()),
-      tiles: [{ frameNumber: 1, x: 0, y: 0, width: 300, height: 200, label: "#01" }],
-    });
+    const sheet = options.portrait
+      ? computeContactSheetPlan([
+        { frameNumber: 1, timestampSec: 3, isManualSnap: false, chapterNumber: 1 },
+        { frameNumber: 2, timestampSec: 6, isManualSnap: true, chapterNumber: 2 },
+      ], { aspectRatio: 9 / 16 })[0]
+      : { sheetNumber: 1, width: 1800, height: 1080, tiles: [{ frameNumber: 1, x: 0, y: 0, width: 300, height: 200, label: "#01" }] };
+    await person.mutation(api.walkthroughs.stageSheet, { walkthroughId, ...sheet, ...await upload(jpeg()) });
     await person.mutation(api.walkthroughs.finishStaging, { walkthroughId });
     return walkthroughId;
   }
@@ -177,6 +181,20 @@ describe("relay tokens", () => {
 });
 
 describe("Rescue Gallery and relay", () => {
+  it("preserves portrait sheet dimensions and numbered tile positions in the gallery", async () => {
+    const f = await walkFixture();
+    await f.stage({ portrait: true, frames: 2 });
+    const gallery = await f.person.query(api.walkthroughs.gallery, f.scope);
+    expect(gallery.walkthroughs[0].sheets[0]).toMatchObject({
+      width: 1350, height: 1920,
+      tiles: [
+        { frameNumber: 1, x: 0, y: 0, width: 270, height: 480, label: "#01 · 0:03" },
+        { frameNumber: 2, x: 270, y: 0, width: 270, height: 480, label: "#02 · 0:06  ★  CH2" },
+      ],
+      url: expect.stringMatching(/^\/api\/walkthrough-stage\//),
+    });
+  });
+
   it("serves only relay paths, and only to the walker with a live session", async () => {
     const f = await walkFixture();
     const walkthroughId = await f.stage();

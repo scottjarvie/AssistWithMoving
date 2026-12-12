@@ -197,13 +197,13 @@ function WalkthroughCard({ walkthrough, now, selected, onToggle, onSelectSnaps, 
           {walkthrough.sheets.length ? (
             <div>
               <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Layers aria-hidden className="size-3.5" /> Contact sheets</p>
-              <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1">
+              <div className="-mx-4 flex snap-x items-start gap-2 overflow-x-auto px-4 pb-1">
                 {walkthrough.sheets.map((sheet) => (
                   <a key={sheet.sheetNumber} href={sheet.url} target="_blank" rel="noreferrer"
                     className="relative w-44 shrink-0 snap-start overflow-hidden rounded-md border border-border bg-muted sm:w-56">
                     {/* eslint-disable-next-line @next/next/no-img-element -- private, short-lived relay URL; never optimized or cached */}
                     <img src={sheet.url} alt={`Contact sheet ${sheet.sheetNumber}`} loading="lazy"
-                      className="aspect-[5/3] w-full object-cover" width={sheet.width} height={sheet.height} />
+                      className="h-auto w-full" width={sheet.width} height={sheet.height} />
                     <span className="absolute bottom-1 left-1 rounded bg-background/90 px-1.5 py-0.5 font-mono text-[11px]">Sheet {sheet.sheetNumber}</span>
                   </a>
                 ))}
@@ -264,15 +264,17 @@ function WalkthroughCard({ walkthrough, now, selected, onToggle, onSelectSnaps, 
 }
 
 function FrameTile({ frame, selected, onToggle, onLookCloser }: { frame: GalleryFrame; selected: boolean; onToggle: () => void; onLookCloser: () => void }) {
+  const aspectRatio = frame.width && frame.height ? `${frame.width} / ${frame.height}` : "4 / 3";
   return (
     <div className={cn("relative overflow-hidden rounded-md bg-muted outline-offset-2 transition-[outline-color]", selected ? "outline-2 outline-primary" : "outline-2 outline-transparent")}>
       <button type="button" aria-pressed={selected} onClick={onToggle}
         aria-label={`${selected ? "Unpick" : "Pick"} frame ${frame.frameNumber} at ${clock(frame.timestampSec)}${frame.isManualSnap ? ", your snap" : ""}`}
-        className="block w-full">
+        className="block w-full" style={{ aspectRatio }}>
         {frame.stillUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- private, short-lived relay URL; never optimized or cached
-          <img src={frame.stillUrl} alt="" loading="lazy" className={cn("aspect-[4/3] w-full object-cover transition-opacity", selected && "opacity-90")} />
-        ) : <span className="block aspect-[4/3] w-full" />}
+          <img src={frame.stillUrl} alt="" loading="lazy" width={frame.width ?? undefined} height={frame.height ?? undefined}
+            className={cn("h-full w-full object-cover transition-opacity", selected && "opacity-90")} />
+        ) : null}
         <span className="absolute left-1 top-1 rounded bg-background/90 px-1 font-mono text-[11px] leading-4 tabular-nums text-foreground">{frameLabel(frame.frameNumber)}</span>
         {frame.isManualSnap ? (
           <Star aria-hidden className="absolute right-1 top-1 size-3.5 fill-accent text-accent drop-shadow-[0_0_1px_rgb(0_0_0/0.6)]" />
