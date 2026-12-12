@@ -8,6 +8,7 @@
 import type { Metadata } from "next";
 
 import { CopyTextButton } from "@/components/copy-text-button";
+import { HashTargetSettler } from "@/components/hash-target-settler";
 import { MovingExamples } from "@/components/landing/moving-examples";
 import { PublicBand, PublicPageChrome } from "@/components/public-page-chrome";
 import { AiFamilyTabs } from "@/components/ai-family-tabs";
@@ -18,6 +19,9 @@ export const metadata: Metadata = {
   description:
     "Prompts to try with the AI you connected to Assist With Moving: inventory from photos, sale listings, move-day checklists and more.",
 };
+
+/** Sections that `/ai#…` bookmarks and direct links point at. */
+const IDEAS_SECTIONS = ["prompts", "moving-examples"] as const;
 
 const examplePrompts = [
   "Create a move from Nashua, New Hampshire to Tucson, Arizona with my Ram truck, Toyota Tundra, trailer, and moving company shipment.",
@@ -37,6 +41,7 @@ export default function AiIdeasPage() {
       visual={<AiHeroVisual />}
     >
       <div className="mx-auto w-full max-w-4xl space-y-6 px-4 pt-8 sm:px-6 lg:px-8">
+        <HashTargetSettler ids={IDEAS_SECTIONS} />
         <AiFamilyTabs current="ideas" />
         <section id="prompts" aria-labelledby="prompts-title">
           <h2 id="prompts-title" className="manifest-title">
