@@ -16,7 +16,12 @@ import {
 // Clerk session cookie. Anonymous visitors get the plain Sign in link and none
 // of that JavaScript.
 const PublicAccountSession = lazy(() => import("@/components/public-account-session"));
-const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+// The session slot needs both Clerk and a Convex URL (it reads useConvexAuth,
+// which only exists under ConvexProviderWithClerk). Read at call time so the
+// inlined NEXT_PUBLIC_ values are checked exactly as the providers see them.
+function accountProvidersConfigured() {
+  return Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) && Boolean(process.env.NEXT_PUBLIC_CONVEX_URL?.trim());
+}
 
 const signedOut = (
   <Button asChild size="touch" className="hidden lg:inline-flex">
@@ -39,7 +44,7 @@ export function PublicAccount({ providers = true }: { providers?: boolean }) {
   const [loadAccount, setLoadAccount] = useState(false);
 
   useEffect(() => {
-    if (!clerkEnabled || !providers) return;
+    if (!providers || !accountProvidersConfigured()) return;
     const check = () => {
       if (hasClerkSessionHint(document.cookie)) setLoadAccount(true);
     };

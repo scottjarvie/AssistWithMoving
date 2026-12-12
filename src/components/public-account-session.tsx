@@ -7,7 +7,8 @@ import { useConvexAuth } from "convex/react";
 import { ArrowRight } from "lucide-react";
 
 import { AccountMenu } from "@/components/account-menu";
-import { AppProviders } from "@/components/app-providers";
+import { ClerkBoundary } from "@/components/app-providers";
+import { ConvexClientProvider } from "@/components/convex-client-provider";
 import { Button } from "@/components/ui/button";
 import { setPublicSessionVerified } from "@/lib/clerk-session-hint";
 
@@ -37,11 +38,17 @@ function VerifiedPublicAccount({ fallback }: Props) {
   );
 }
 
-/** Loaded on public pages only when the browser carries a Clerk session hint. */
+/**
+ * Loaded on public pages only when the browser carries a Clerk session hint.
+ * Clerk + Convex only, deliberately without AppProviders' Toaster: this
+ * renders inside the header's flex row, so every child it adds is a flex item.
+ */
 export default function PublicAccountSession(props: Props) {
   return (
-    <AppProviders>
-      <VerifiedPublicAccount {...props} />
-    </AppProviders>
+    <ClerkBoundary>
+      <ConvexClientProvider>
+        <VerifiedPublicAccount {...props} />
+      </ConvexClientProvider>
+    </ClerkBoundary>
   );
 }
