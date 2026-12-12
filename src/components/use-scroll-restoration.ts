@@ -3,6 +3,8 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
+import { SCROLL_RESTORE_STORAGE_PREFIX } from "@/lib/moving-account-client-state";
+
 // Window scroll restoration for list pages. When a user opens a detail page from
 // a long list (Movable Units / Spaces & Transport -> a box page) and comes back,
 // the list would otherwise remount at the very top — losing the row they were
@@ -14,7 +16,7 @@ import { useEffect, useRef } from "react";
 // sessionStorage survives the in-app round-trip but resets on a fresh tab.
 export function useScrollRestoration(ready: boolean, scopeKey?: string) {
   const pathname = usePathname();
-  const storageKey = `scroll-restore:${pathname}:${scopeKey ?? ""}`;
+  const storageKey = `${SCROLL_RESTORE_STORAGE_PREFIX}${pathname}:${scopeKey ?? ""}`;
   const restoredRef = useRef(false);
   // Saving is gated OFF until restoration has run. Without this, the browser's
   // scroll-to-top when the list remounts fires a scroll event that overwrites

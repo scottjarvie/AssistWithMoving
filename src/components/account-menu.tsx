@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { FamilySurface } from "@/components/family-surface";
 import { AccountFeedbackItem } from "@/components/feedback/moving-feedback";
+import { clearMovingAccountClientState } from "@/lib/moving-account-client-state";
 
 const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 const STOP_WATCH_TIMEOUT_MS = 2500;
@@ -42,6 +43,7 @@ export async function stopQueueWatchThenSignOut(
     new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs); }),
   ]);
   if (timer !== undefined) clearTimeout(timer);
+  clearMovingAccountClientState();
   return signOut();
 }
 

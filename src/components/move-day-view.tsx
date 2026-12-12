@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useUser } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
 import {
   AlertTriangle,
@@ -175,6 +176,8 @@ export function MoveDayView({
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
 }) {
+  const { user } = useUser();
+  const userId = user?.id;
   const boxes = useQuery(
     api.boxes.listForMove,
     householdId && moveId ? { householdId, moveId } : "skip",
@@ -243,27 +246,29 @@ export function MoveDayView({
   );
   const liveDataReady = boxes !== undefined && resourcesWithZones !== undefined;
   const storedCachedPayload = useMemo(() => {
-    if (!moveId || typeof window === "undefined") {
+    if (!userId || !moveId || typeof window === "undefined") {
       return null;
     }
     try {
       return parseMoveDayCache(
-        window.localStorage.getItem(moveDayCacheKey(moveId)),
+        window.localStorage.getItem(moveDayCacheKey(userId, moveId)),
+        userId,
         moveId,
       );
     } catch {
       return null;
     }
-  }, [moveId]);
+  }, [userId, moveId]);
   const liveCachePayload = useMemo(() => {
-    if (!moveId || !liveDataReady) {
+    if (!userId || !moveId || !liveDataReady) {
       return null;
     }
     return createMoveDayCachePayload({
+      userId,
       moveId,
       boxes: liveChecklistBoxes,
     });
-  }, [liveChecklistBoxes, liveDataReady, moveId]);
+  }, [liveChecklistBoxes, liveDataReady, userId, moveId]);
   const usingCachedBoxes = !liveDataReady && Boolean(storedCachedPayload);
   const displayedChecklistBoxes = useMemo(
     () =>
@@ -388,18 +393,18 @@ export function MoveDayView({
   });
 
   useEffect(() => {
-    if (!moveId || !liveCachePayload) {
+    if (!liveCachePayload) {
       return;
     }
     try {
       window.localStorage.setItem(
-        moveDayCacheKey(moveId),
+        moveDayCacheKey(liveCachePayload.userId, liveCachePayload.moveId),
         JSON.stringify(liveCachePayload),
       );
     } catch {
       // Move Day must keep working even if browser storage is unavailable.
     }
-  }, [liveCachePayload, moveId]);
+  }, [liveCachePayload]);
 
   async function setBoxStatus(
     record: BoxRecord,
