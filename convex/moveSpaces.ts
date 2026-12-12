@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { recordAuditEvent } from "./lib/audit";
 import { AuthenticationRequiredError, AuthorizationError } from "./lib/auth";
 import { readRoomHistory, recordRoomReceipt, roomReceiptBatch } from "./lib/roomHistory";
@@ -16,6 +16,7 @@ import {
   directConvexUserContextRequiredMessage,
   requireMovePermission,
 } from "./lib/permissions";
+import { countSpacePhotos } from "./lib/spacePhotoCount";
 
 const dimensionsValidator = v.object({
   lengthIn: v.optional(v.number()),
@@ -130,25 +131,13 @@ export const listForMove = query({
       .query("moveSpaces")
       .withIndex("by_move_sort", (q) => q.eq("moveId", args.moveId))
       .collect();
-    const photos = await ctx.db
-      .query("itemPhotos")
-      .withIndex("by_move_created", (q) => q.eq("moveId", args.moveId))
-      .collect();
-
-    const photoCounts = new Map<string, number>();
-    for (const photo of photos) {
-      if (!photo.spaceId || photo.archivedAt) continue;
-      photoCounts.set(
-        String(photo.spaceId),
-        (photoCounts.get(String(photo.spaceId)) ?? 0) + 1,
-      );
-    }
-
-    return spaces
+    const matchingSpaces = spaces
       .filter((space) => space.householdId === args.householdId)
       .filter((space) => args.includeArchived || space.status !== "archived")
-      .filter((space) => (args.kind ? space.kind === args.kind : true))
-      .map((space) => ({
+      .filter((space) => (args.kind ? space.kind === args.kind : true));
+
+    return Promise.all(
+      matchingSpaces.map(async (space) => ({
         _id: space._id,
         _creationTime: space._creationTime,
         householdId: space.householdId,
@@ -171,8 +160,48 @@ export const listForMove = query({
         createdAt: space.createdAt,
         updatedAt: space.updatedAt,
         archivedAt: space.archivedAt,
-        photoCount: photoCounts.get(String(space._id)) ?? 0,
-      }));
+        photoCount: space.photoCount ?? (await countSpacePhotos(ctx, space)),
+      })),
+    );
+  },
+});
+
+export const listPickerForMove = query({
+  args: {
+    householdId: v.id("households"),
+    moveId: v.id("moves"),
+  },
+  handler: async (ctx, args) => {
+    await requireMovePermission(ctx, args.householdId, args.moveId, "inventory:read");
+
+    const spaces = await ctx.db
+      .query("moveSpaces")
+      .withIndex("by_move_sort", (q) => q.eq("moveId", args.moveId))
+      .collect();
+
+    return spaces
+      .filter((space) => space.householdId === args.householdId && space.status !== "archived")
+      .map(({ _id, name, kind }) => ({ _id, name, kind }));
+  },
+});
+
+// Call repeatedly with the returned cursor until isDone. The count and its
+// source reads commit together, so concurrent photo writes cannot leave it stale.
+export const backfillPhotoCounts = internalMutation({
+  args: { cursor: v.optional(v.string()), batch: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db.query("moveSpaces").paginate({
+      cursor: args.cursor ?? null,
+      numItems: Math.min(25, Math.max(1, Math.trunc(args.batch ?? 10))),
+    });
+    let patched = 0;
+    for (const space of page.page) {
+      const photoCount = await countSpacePhotos(ctx, space);
+      if (space.photoCount === photoCount) continue;
+      await ctx.db.patch(space._id, { photoCount });
+      patched += 1;
+    }
+    return { patched, isDone: page.isDone, cursor: page.continueCursor };
   },
 });
 
@@ -217,6 +246,7 @@ export const create = mutation({
     await assertSpaceTargets(ctx, args);
     const now = Date.now();
     const spaceId = await ctx.db.insert("moveSpaces", {
+      photoCount: 0,
       householdId: args.householdId,
       moveId: args.moveId,
       kind: args.kind,
@@ -383,6 +413,7 @@ export const upsertBatchForMove = mutation({
         results.push({ action: "updated" as const, spaceId: match._id, name });
       } else {
         const spaceId = await ctx.db.insert("moveSpaces", {
+          photoCount: 0,
           householdId: args.householdId,
           moveId: args.moveId,
           kind: input.kind,

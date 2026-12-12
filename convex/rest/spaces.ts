@@ -63,6 +63,7 @@ export async function routeMoveSpaces(
     const name = requiredBodyString(body.name, "name is required.");
     const kind = parseMoveSpaceKind(body.kind) ?? "custom";
     const spaceId = await ctx.db.insert("moveSpaces", {
+      photoCount: 0,
       householdId: auth.householdId,
       moveId,
       kind,

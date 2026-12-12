@@ -1277,6 +1277,7 @@ async function saveSpaces(
       results.push({ spaceId: existing._id, action: "updated" as const, name, updatedAt: now });
     } else {
       const id = await ctx.db.insert("moveSpaces", {
+        photoCount: 0,
         householdId,
         moveId,
         kind: input.kind ?? "custom",

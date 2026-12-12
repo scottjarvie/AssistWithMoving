@@ -30,8 +30,8 @@ function ContextPicker({
   select: (value: string) => void;
 }) {
   const { householdId, moveId } = target;
-  const rooms = useQuery(api.moveSpaces.listForMove, { householdId, moveId });
-  const boxes = useQuery(api.boxes.listForMove, { householdId, moveId });
+  const rooms = useQuery(api.moveSpaces.listPickerForMove, { householdId, moveId });
+  const boxes = useQuery(api.boxes.listPickerForMove, { householdId, moveId });
   return (
     <select
       aria-label="Capture context"
@@ -56,7 +56,7 @@ function ContextPicker({
         ))}
       </optgroup>
       <optgroup label="Boxes">
-        {boxes?.map(({ box }) => (
+        {boxes?.map((box) => (
           <option key={box._id} value={`Box: ${box.code} (${box._id})`}>
             {box.code}
           </option>

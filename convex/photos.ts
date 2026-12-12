@@ -1,3 +1,4 @@
+import { insertItemPhoto, patchItemPhoto } from "./lib/spacePhotoCount";
 import { adminProofArgs, signAdminProof } from "./lib/adminProof";
 import { adminForbidden, requireAdmin } from "./lib/liveAdmin";
 import { requireAiUploadSession, requireOrdinaryAiUploadCommit, checkAiUploadFile, uploadAuthorizationValidator, uploadBinding, type UploadAuthorization } from "./lib/aiUploadSession";
@@ -2076,7 +2077,7 @@ async function completeSession(ctx: MutationCtx, args: Infer<typeof completeVali
           ? "ready"
           : "pending"
         : undefined;
-    const photoId = await ctx.db.insert("itemPhotos", {
+    const photoId = await insertItemPhoto(ctx, {
       audioKind: session.audioKind,
       audioDurationSeconds: session.audioDurationSeconds,
       audioVersionId: session.audioVersionId,
@@ -2353,7 +2354,7 @@ export const updateEvidence = mutation({
     if (args.aiProcessed !== undefined) patch.aiProcessed = args.aiProcessed;
     if (args.capturedAt !== undefined) patch.capturedAt = args.capturedAt;
 
-    await ctx.db.patch(args.photoId, patch);
+    await patchItemPhoto(ctx, photo, patch);
 
     await recordAuditEvent(ctx, {
       householdId: args.householdId,
@@ -2395,7 +2396,7 @@ export const archive = mutation({
       throw new ConvexError("Photo not found.");
     }
 
-    await ctx.db.patch(args.photoId, {
+    await patchItemPhoto(ctx, photo, {
       archivedAt: Date.now(),
       updatedAt: Date.now(),
     });

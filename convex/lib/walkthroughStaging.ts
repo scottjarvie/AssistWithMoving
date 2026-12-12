@@ -1,6 +1,7 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { patchItemPhoto } from "./spacePhotoCount";
 import {
   WALKTHROUGH_MAX_CANDIDATES, alignTranscriptToCandidates,
   type StagedWalkthroughCandidate, type WalkthroughCandidate, type WalkthroughPromotionRequest,
@@ -150,7 +151,7 @@ export async function commitKeeperPromotion(ctx: MutationCtx, args: {
             throw new ConvexError({ code: "KEEP_INCOMPLETE", message: `Frame #${asset.frameNumber} was not copied yet. Retry the same request.` });
           }
           const isCrop = index > 0;
-          await ctx.db.patch(photoId, {
+          await patchItemPhoto(ctx, photo, {
             ...photoLinkFor(target),
             // AI copies arrive without a caption; never overwrite one a person wrote.
             ...(photo.caption ? {} : { caption: frameCaption(args.walkthrough, frame, isCrop), photoType: isCrop ? types.crop : types.still }),

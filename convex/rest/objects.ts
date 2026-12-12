@@ -6,6 +6,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { authenticateApiKey } from "../lib/apiKeyAuth";
 import { convertItemToBoxCore } from "../boxes";
 import { normalizeOptionalText } from "../lib/moveFields";
+import { patchItemPhoto } from "../lib/spacePhotoCount";
 import {
   bodyRecord as bodyObject,
   paginate,
@@ -328,7 +329,7 @@ export async function routeTopLevelPhoto(
       message: "Provide at least one photo attachment or metadata field.",
     });
   }
-  await ctx.db.patch(photo._id, patch);
+  await patchItemPhoto(ctx, photo, patch);
   const updated = await ctx.db.get(photo._id);
   await auditApiWrite(
     ctx,

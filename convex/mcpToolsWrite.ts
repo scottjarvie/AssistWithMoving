@@ -505,6 +505,7 @@ export const upsertSpaces = aiMutation({
         results.push({ spaceId: String(draft.spaceId), action: "updated" });
       } else {
         const spaceId = await ctx.db.insert("moveSpaces", {
+          photoCount: 0,
           householdId: args.householdId,
           moveId: args.moveId,
           kind: draft.kind ?? "originRoom",

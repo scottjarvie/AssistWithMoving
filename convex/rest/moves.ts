@@ -933,6 +933,7 @@ async function upsertApiMoveSpaceForSetup(
   }
 
   const spaceId = await ctx.db.insert("moveSpaces", {
+    photoCount: 0,
     householdId: auth.householdId,
     moveId,
     kind,
