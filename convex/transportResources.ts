@@ -189,28 +189,28 @@ export const listForMoveWithZones = query({
       "inventory:read",
     );
 
-    const resources = await ctx.db
-      .query("transportResources")
-      .withIndex("by_move_sort", (q) => q.eq("moveId", args.moveId))
-      .collect();
+    const [resources, zones] = await Promise.all([
+      ctx.db
+        .query("transportResources")
+        .withIndex("by_move_sort", (q) => q.eq("moveId", args.moveId))
+        .collect(),
+      ctx.db
+        .query("transportZones")
+        .withIndex("by_move_sort", (q) => q.eq("moveId", args.moveId))
+        .collect(),
+    ]);
 
-    return await Promise.all(
-      resources
-        .filter((resource) => !resource.archivedAt)
-        .map(async (resource) => {
-          const zones = await ctx.db
-            .query("transportZones")
-            .withIndex("by_resource_sort", (q) =>
-              q.eq("resourceId", resource._id),
-            )
-            .collect();
+    const zonesByResource = new Map<Id<"transportResources">, Doc<"transportZones">[]>();
+    for (const zone of zones) {
+      if (zone.archivedAt) continue;
+      const grouped = zonesByResource.get(zone.resourceId);
+      if (grouped) grouped.push(zone);
+      else zonesByResource.set(zone.resourceId, [zone]);
+    }
 
-          return {
-            resource,
-            zones: zones.filter((zone) => !zone.archivedAt),
-          };
-        }),
-    );
+    return resources
+      .filter((resource) => !resource.archivedAt)
+      .map((resource) => ({ resource, zones: zonesByResource.get(resource._id) ?? [] }));
   },
 });
 

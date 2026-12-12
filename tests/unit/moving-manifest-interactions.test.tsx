@@ -1,4 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { getFunctionName } from "convex/server";
+import { useQuery } from "convex/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -7,6 +9,8 @@ import { CaptureBar } from "@/components/capture-bar";
 import { shortTime } from "@/components/ai-stamp";
 import { periodStart } from "@/components/move-progress";
 import { MovingFaq } from "@/components/landing/moving-faq";
+
+vi.mock("convex/react", () => ({ useQuery: vi.fn() }));
 
 function Controls() {
   const state = useManifest();
@@ -22,7 +26,8 @@ function Controls() {
 
 function capture(locked = false) {
   const attach = vi.fn(),
-    setText = vi.fn();
+    setText = vi.fn(),
+    select = vi.fn();
   render(
     <CaptureBar
       target={{
@@ -33,7 +38,7 @@ function capture(locked = false) {
       text=""
       setText={setText}
       context=""
-      select={vi.fn()}
+      select={select}
       attach={attach}
       locked={locked}
       ready={false}
@@ -45,10 +50,13 @@ function capture(locked = false) {
       hasFiles={false}
     />,
   );
-  return { attach, setText, form: screen.getByRole("form") };
+  return { attach, setText, select, form: screen.getByRole("form") };
 }
 
-afterEach(() => window.history.replaceState(null, "", "/"));
+afterEach(() => {
+  window.history.replaceState(null, "", "/");
+  vi.mocked(useQuery).mockReset();
+});
 
 describe("Moving manifest controls", () => {
   it("keeps URL search focused through clear and independent of an active facet", async () => {
@@ -84,6 +92,25 @@ describe("Moving manifest controls", () => {
     fireEvent.click(screen.getByText("Full"));
     fireEvent.focusIn(document.body);
     expect(form.querySelector("[inert]")).toBeNull();
+  });
+  it("loads only picker projections and keeps the capture context values", () => {
+    const names: string[] = [];
+    vi.mocked(useQuery).mockImplementation((...[query, args]) => {
+      expect(args).toEqual({ householdId: "house", moveId: "move" });
+      const name = getFunctionName(query);
+      names.push(name);
+      if (name === "moveSpaces:listPickerForMove") return [{ _id: "room", name: "Kitchen", kind: "originRoom" }];
+      if (name === "boxes:listPickerForMove") return [{ _id: "box", code: "B-001" }];
+      throw new Error(`Unexpected CaptureBar subscription: ${name}`);
+    });
+    const { select } = capture();
+    fireEvent.focus(screen.getByRole("textbox"));
+    fireEvent.click(screen.getByRole("button", { name: "+ Context" }));
+    const picker = screen.getByRole("combobox", { name: "Capture context" });
+    expect(names).toEqual(["moveSpaces:listPickerForMove", "boxes:listPickerForMove"]);
+    expect(screen.getByRole("option", { name: "Kitchen · Origin" })).toHaveValue("Space: Kitchen (originRoom, room)");
+    fireEvent.change(picker, { target: { value: "Box: B-001 (box)" } });
+    expect(select).toHaveBeenCalledWith("Box: B-001 (box)");
   });
   it("handles links, keeps ordinary text drops native, and prevents busy file navigation", () => {
     const { form, setText, attach } = capture(true);

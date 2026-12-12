@@ -1,3 +1,4 @@
+import { insertItemPhoto } from "./lib/spacePhotoCount";
 import { retainPhotoForDeletion, eraseSessions } from "./lib/storageDeletion";
 import { v } from "convex/values";
 
@@ -475,7 +476,7 @@ async function seedPhotoMetadata(
   let count = 0;
   for (const photoType of item.photoTypes ?? []) {
     const privacy = photoPrivacyForType(photoType);
-    await ctx.db.insert("itemPhotos", {
+    await insertItemPhoto(ctx, {
       householdId,
       moveId,
       itemId,

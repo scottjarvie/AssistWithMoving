@@ -1497,6 +1497,7 @@ export default defineSchema({
     floorLevel: v.optional(v.string()),
     sortOrder: v.number(),
     status: moveSpaceStatus,
+    photoCount: v.optional(v.number()),
     transportResourceId: v.optional(v.id("transportResources")),
     transportZoneId: v.optional(v.id("transportZones")),
     linkedPlanEntityId: v.optional(v.id("planEntities")),

@@ -5,6 +5,7 @@ import type { QueryCtx } from "./_generated/server";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { retainPhotoForDeletion } from "./lib/storageDeletion";
+import { deleteItemPhoto } from "./lib/spacePhotoCount";
 import { defaultPhotoUploadCleanupGraceMs, photoStorageRefs, uploadSessionStorageRefs } from "./lib/photoCleanup";
 import { bumpOwnerRevision, removeStoredBytes, releaseUpload, closeUploadReservation } from "./usageLimits";
 
@@ -110,7 +111,8 @@ export const finish = internalMutation({
     // Recount confirmed storage instead of subtracting a duplicated legacy ref.
     await removeStoredBytes(ctx, job.ownerId, 0);
     for (const generated of await ctx.db.query("generatedObjects").withIndex("by_photo", q => q.eq("photoId", job.photoId)).collect()) await ctx.db.delete(generated._id);
-    const photo = await ctx.db.get(job.photoId); if (photo) await ctx.db.delete(photo._id);
+    const photo = await ctx.db.get(job.photoId);
+    if (photo) await deleteItemPhoto(ctx, photo);
     for (const claim of await ctx.db.query("uploadObjectClaims").withIndex("by_deletion_job", q => q.eq("deletionJobId", String(job._id))).collect()) await ctx.db.delete(claim._id);
     await ctx.db.delete(job._id);
     await ctx.scheduler.runAfter(0, internal.usageLimitsStorage.recomputeStep, { ownerId: job.ownerId });

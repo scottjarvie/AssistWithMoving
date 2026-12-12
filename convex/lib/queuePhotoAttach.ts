@@ -17,6 +17,7 @@
 
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
+import { patchItemPhoto } from "./spacePhotoCount";
 
 type AttachTarget =
   | { itemId: Id<"items"> }
@@ -104,7 +105,7 @@ export async function autoAttachEntryPhotos(
     // Don't move a photo already filed onto inventory (an agent may have placed
     // it deliberately) — only adopt still-unattached captures.
     if (photo.itemId || photo.boxId) continue;
-    await ctx.db.patch(photoId, { ...target, updatedAt: now });
+    await patchItemPhoto(ctx, photo, { ...target, updatedAt: now });
     attached += 1;
   }
   return attached;

@@ -16,6 +16,7 @@ import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalQuery, internalMutation } from "./_generated/server";
+import { patchItemPhoto } from "./lib/spacePhotoCount";
 
 export const exportMoveInventory = internalQuery({
   args: { moveId: v.id("moves") },
@@ -93,7 +94,7 @@ export const moveRemainingPhotos = internalMutation({
       else if (p.spaceId) summary.withSpace++;
       else summary.moveLevel++;
       if (!dryRun)
-        await ctx.db.patch(p._id, {
+        await patchItemPhoto(ctx, p, {
           moveId: toMoveId,
           householdId: toMove.householdId,
           spaceId: undefined,
@@ -214,7 +215,7 @@ export const consolidateMove = internalMutation({
             continue;
           }
           if (!dryRun)
-            await ctx.db.patch(p._id, {
+            await patchItemPhoto(ctx, p, {
               itemId: survivorId,
               moveId: toMoveId,
               householdId: toHouseholdId,
@@ -262,7 +263,7 @@ export const consolidateMove = internalMutation({
             updatedAt: now,
           });
           for (const p of itemPhotos) {
-            await ctx.db.patch(p._id, {
+            await patchItemPhoto(ctx, p, {
               moveId: toMoveId,
               householdId: toHouseholdId,
               spaceId: undefined,

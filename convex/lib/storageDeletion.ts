@@ -1,3 +1,4 @@
+import { deleteItemPhoto } from "./spacePhotoCount";
 import { defaultPhotoUploadCleanupGraceMs, photoStorageRefs, uploadSessionStorageRefs } from "./photoCleanup";
 import { internal } from "../_generated/api";
 import { bumpOwnerRevision, closeUploadReservation } from "../usageLimits";
@@ -14,7 +15,7 @@ export async function retainPhotoForDeletion(ctx: MutationCtx, photo: Doc<"itemP
   if (generated.some(row => row.state === "pending")) notBefore = Math.max(notBefore, now + 15 * 60 * 1000);
   const refs = [...photoStorageRefs(photo), ...generated.map(row => ({ bucket: row.bucket, storageKey: row.storageKey }))].filter((ref, i, all) => all.findIndex(other => other.bucket === ref.bucket && other.storageKey === ref.storageKey) === i);
   await ctx.db.insert("storageDeletionJobs", { photoId: photo._id, ownerId, bytes: photo.storedBytes ?? photo.sizeBytes + Object.values(photo.derivativeSizes ?? {}).reduce((sum, n) => sum + (n ?? 0), 0), originalStorageKey: photo.originalStorageKey, derivativeRefs: photo.derivativeRefs, refs: refs.map(ref => ({ ...ref, deleted: false })), notBefore, status: "pending", updatedAt: now });
-  await ctx.db.delete(photo._id);
+  await deleteItemPhoto(ctx, photo);
   if (!batch) await bumpOwnerRevision(ctx, ownerId);
 }
 async function eraseSession(ctx: MutationCtx, session: Doc<"photoUploadSessions">) {

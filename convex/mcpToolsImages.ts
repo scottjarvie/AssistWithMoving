@@ -37,6 +37,7 @@ import {
 import { imageDimensions } from "./lib/mediaStorage";
 import type { PhotoDerivativeDisplayVariant } from "./lib/photoDelivery";
 import { canViewPhotoAssets } from "./lib/photoVisibility";
+import { patchItemPhoto } from "./lib/spacePhotoCount";
 
 const imageFilterValidator = v.object({
   // Pull specific photos by id — e.g. the mediaPhotoIds on a queue capture that
@@ -669,7 +670,7 @@ export const attachPhotos = aiMutation({
         patch.transportZoneId = t.transportZoneId;
       }
       if (t.room !== undefined) patch.room = t.room.trim() || undefined;
-      await ctx.db.patch(photoId, patch);
+      await patchItemPhoto(ctx, photo, patch);
       results.push({ photoId: String(photoId), ok: true });
     }
     return { results };

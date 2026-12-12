@@ -53,6 +53,50 @@ describe("storage admission through actual upload doors", () => {
     expect(await f.t.run(ctx => ctx.db.get(photo))).toMatchObject({ sizeBytes: png.byteLength });
     expect((await f.t.run(ctx => ctx.db.query("usageCounters").first()))?.storedBytes).toBe(png.byteLength);
   });
+  it("maintains space counts across upload replay, reassignment, archive and permanent deletion", async () => {
+    const f = await fixture();
+    const scope = { householdId: f.householdId, moveId: f.moveId };
+    const kitchen = await f.person.mutation(api.moveSpaces.create, { ...scope, kind: "originRoom", name: "Kitchen" });
+    const garage = await f.person.mutation(api.moveSpaces.create, { ...scope, kind: "destinationRoom", name: "Garage" });
+    const boxId = await f.t.run((ctx) => ctx.db.insert("boxes", {
+      ...scope, code: "Synthetic", status: "open", createdByUserId: f.owner, createdAt: 1, updatedAt: 1,
+    }));
+    const counts = async () => {
+      const rows = await f.person.query(api.moveSpaces.listForMove, scope);
+      return [kitchen, garage].map((id) => rows.find((row) => row._id === id)?.photoCount);
+    };
+    expect(await counts()).toEqual([0, 0]);
+    await f.t.run((ctx) => ctx.db.patch(garage, { photoCount: undefined }));
+
+    const upload = async (operationId: string) => {
+      const uploadSessionId = await f.person.mutation(internal.photos.createUploadSession, {
+        ...f.sessionArgs(operationId), spaceId: kitchen, boxId,
+      });
+      const completed = { ...scope, uploadSessionId, width: 2, height: 2 };
+      const photoId = await f.person.mutation(internal.photos.completeUploadSession, completed);
+      expect(await f.person.mutation(internal.photos.completeUploadSession, completed)).toBe(photoId);
+      return photoId;
+    };
+    const photoId = await upload("space-upload");
+    expect(await counts()).toEqual([1, 0]);
+    await f.person.mutation(api.photos.updateEvidence, { ...scope, photoId, spaceId: garage });
+    expect(await counts()).toEqual([0, 1]);
+    expect(await f.t.run((ctx) => ctx.db.get(garage))).not.toHaveProperty("photoCount");
+    expect(await f.t.mutation(internal.moveSpaces.backfillPhotoCounts, {})).toMatchObject({ patched: 1, isDone: true });
+    expect(await f.t.run((ctx) => ctx.db.get(garage))).toMatchObject({ photoCount: 1 });
+    await f.person.mutation(api.photos.updateEvidence, { ...scope, photoId, spaceId: garage, caption: "Metadata only" });
+    expect(await counts()).toEqual([0, 1]);
+    await f.person.mutation(api.photos.archive, { ...scope, photoId });
+    await f.person.mutation(api.photos.archive, { ...scope, photoId });
+    expect(await counts()).toEqual([0, 0]);
+
+    const activePhotoId = await upload("space-delete");
+    expect(await counts()).toEqual([1, 0]);
+    await f.person.mutation(api.boxes.remove, { ...scope, boxId });
+    expect(await counts()).toEqual([0, 0]);
+    expect(await f.t.run((ctx) => ctx.db.get(activePhotoId))).toBeNull();
+    expect(await f.t.run((ctx) => ctx.db.get(photoId))).toBeNull();
+  });
   it("checks the whole batch against true room before the first session is created", async () => {
     const f = await fixture({ cap: 100 });
     const result = await f.person.mutation(internal.photos.tryCreateUploadBatch, { files: [f.sessionArgs("one", 60), f.sessionArgs("two", 60)], requestBytes: 100 });
