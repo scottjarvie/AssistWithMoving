@@ -1,0 +1,48 @@
+/*
+ * Assist Icon Pack v2 in Moving: duotone roles in the earth/route palette.
+ * Pattern and rationale: docs/design/icon-pack-adoption.md.
+ *
+ * Three tokens per theme: ink (outlines, the foreground), accent (sage route,
+ * the part that carries meaning) and soft (a kraft wash behind). The roles sit
+ * in a zero-specificity rule, so a surface re-tunes the tokens and wins.
+ * `npm run check:icons` holds ink and accent at 3:1 or better against every
+ * surface an icon sits on, and against the wash, in Light and Dark.
+ */
+:root {
+  --icon-pack-ink: oklch(0.17 0.015 85);
+  --icon-pack-accent: oklch(0.45 0.1 156);
+  --icon-pack-soft: oklch(0.94 0.035 80);
+}
+
+.dark {
+  --icon-pack-ink: oklch(0.955 0.006 95);
+  --icon-pack-accent: oklch(0.72 0.115 155);
+  --icon-pack-soft: oklch(0.3 0.045 75);
+}
+
+/* System-dark fallback, matching globals.css. */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not([data-theme="light"]) {
+    --icon-pack-ink: oklch(0.955 0.006 95);
+    --icon-pack-accent: oklch(0.72 0.115 155);
+    --icon-pack-soft: oklch(0.3 0.045 75);
+  }
+}
+
+/* The Connect band keeps one deep route green in both themes. */
+.moving-connect {
+  --connect-surface: oklch(0.25 0.055 156);
+  --icon-pack-ink: oklch(0.985 0.004 95);
+  --icon-pack-accent: oklch(0.83 0.12 75);
+  --icon-pack-soft: oklch(0.34 0.06 156);
+}
+
+:where(.awm-pack-icon) {
+  --icon-ink: var(--icon-pack-ink);
+  --icon-accent: var(--icon-pack-accent);
+  --icon-fill-soft: var(--icon-pack-soft);
+  --icon-stroke-width: 1.5;
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+}
