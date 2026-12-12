@@ -1,4 +1,6 @@
-export const MOVE_DAY_CACHE_VERSION = 1;
+import { MOVE_DAY_CACHE_STORAGE_PREFIX } from "@/lib/moving-account-client-state";
+
+export const MOVE_DAY_CACHE_VERSION = 2;
 export const MOVE_DAY_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
 export type MoveDayCachedBox = {
@@ -19,6 +21,7 @@ export type MoveDayCachedBox = {
 
 export type MoveDayCachePayload = {
   version: typeof MOVE_DAY_CACHE_VERSION;
+  userId: string;
   moveId: string;
   cachedAt: number;
   boxes: MoveDayCachedBox[];
@@ -30,21 +33,24 @@ export type MoveDayConnectivityStatus = {
   cacheAgeLabel?: string;
 };
 
-export function moveDayCacheKey(moveId: string) {
-  return `assistwithmoving:move-day:${moveId}:v${MOVE_DAY_CACHE_VERSION}`;
+export function moveDayCacheKey(userId: string, moveId: string) {
+  return `${MOVE_DAY_CACHE_STORAGE_PREFIX}${userId}:${moveId}:v${MOVE_DAY_CACHE_VERSION}`;
 }
 
 export function createMoveDayCachePayload({
+  userId,
   moveId,
   boxes,
   now = Date.now(),
 }: {
+  userId: string;
   moveId: string;
   boxes: MoveDayCachedBox[];
   now?: number;
 }): MoveDayCachePayload {
   return {
     version: MOVE_DAY_CACHE_VERSION,
+    userId,
     moveId,
     cachedAt: now,
     boxes,
@@ -53,15 +59,17 @@ export function createMoveDayCachePayload({
 
 export function parseMoveDayCache(
   value: string | null,
+  expectedUserId: string | null | undefined,
   expectedMoveId: string,
   now = Date.now()
 ): MoveDayCachePayload | null {
-  if (!value) return null;
+  if (!value || !expectedUserId) return null;
 
   try {
     const parsed = JSON.parse(value) as Partial<MoveDayCachePayload>;
     if (
       parsed.version !== MOVE_DAY_CACHE_VERSION ||
+      parsed.userId !== expectedUserId ||
       parsed.moveId !== expectedMoveId ||
       typeof parsed.cachedAt !== "number" ||
       !Array.isArray(parsed.boxes) ||
@@ -72,6 +80,7 @@ export function parseMoveDayCache(
 
     return {
       version: MOVE_DAY_CACHE_VERSION,
+      userId: parsed.userId,
       moveId: parsed.moveId,
       cachedAt: parsed.cachedAt,
       boxes: parsed.boxes.map(normalizeCachedBox),

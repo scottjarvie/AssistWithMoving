@@ -4,6 +4,7 @@ import {
   MOVE_DAY_CACHE_MAX_AGE_MS,
   createMoveDayCachePayload,
   moveDayCacheAgeLabel,
+  moveDayCacheKey,
   moveDayConnectivityMessage,
   moveDayMutationFailureMessage,
   parseMoveDayCache,
@@ -11,10 +12,13 @@ import {
 
 describe("move day helpers", () => {
   const now = 1_800_000;
+  const userId = "user_a";
+  const moveId = "move_123";
 
   it("round trips fresh crew-safe checklist cache data", () => {
     const payload = createMoveDayCachePayload({
-      moveId: "move_123",
+      userId,
+      moveId,
       now,
       boxes: [
         {
@@ -29,22 +33,30 @@ describe("move day helpers", () => {
       ],
     });
 
-    expect(parseMoveDayCache(JSON.stringify(payload), "move_123", now + 5000))
+    expect(moveDayCacheKey(userId, moveId)).not.toBe(moveDayCacheKey("user_b", moveId));
+    expect(parseMoveDayCache(JSON.stringify(payload), userId, moveId, now + 5000))
       .toEqual(payload);
   });
 
   it("rejects stale or mismatched checklist cache data", () => {
     const payload = createMoveDayCachePayload({
-      moveId: "move_123",
+      userId,
+      moveId,
       now,
       boxes: [],
     });
 
-    expect(parseMoveDayCache(JSON.stringify(payload), "move_999", now)).toBeNull();
+    const cached = JSON.stringify(payload);
+    expect(parseMoveDayCache(cached, userId, "move_999", now)).toBeNull();
+    expect(parseMoveDayCache(cached, "user_b", moveId, now)).toBeNull();
+    expect(parseMoveDayCache(cached, null, moveId, now)).toBeNull();
+    expect(parseMoveDayCache(JSON.stringify({ ...payload, userId: undefined }), userId, moveId, now))
+      .toBeNull();
     expect(
       parseMoveDayCache(
-        JSON.stringify(payload),
-        "move_123",
+        cached,
+        userId,
+        moveId,
         now + MOVE_DAY_CACHE_MAX_AGE_MS + 1
       )
     ).toBeNull();

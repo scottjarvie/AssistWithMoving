@@ -1,8 +1,9 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import { moveDayCacheKey } from "@/lib/move-day";
 
 const apiMock = vi.hoisted(() => ({
   boxes: {
@@ -64,7 +65,13 @@ const moveDayData = vi.hoisted(() => ({
     },
   ],
   resources: [],
+  liveDataReady: true,
+  userId: "user_a" as string | null,
   mutation: vi.fn(),
+}));
+
+vi.mock("@clerk/nextjs", () => ({
+  useUser: () => ({ user: moveDayData.userId ? { id: moveDayData.userId } : null }),
 }));
 
 vi.mock("../../convex/_generated/api", () => ({
@@ -74,6 +81,7 @@ vi.mock("../../convex/_generated/api", () => ({
 vi.mock("convex/react", () => ({
   useMutation: () => moveDayData.mutation,
   useQuery: (query: string) => {
+    if (!moveDayData.liveDataReady) return undefined;
     switch (query) {
       case apiMock.boxes.listForMove:
         return moveDayData.boxes;
@@ -87,20 +95,65 @@ vi.mock("convex/react", () => ({
 
 import { MoveDayView } from "@/components/move-day-view";
 
+const moveId = "move_123" as Id<"moves">;
+
 function renderMoveDayView() {
-  render(
+  return render(
     <MoveDayView
       householdId={"household_123" as Id<"households">}
-      moveId={"move_123" as Id<"moves">}
+      moveId={moveId}
     />,
   );
 }
 
-describe("MoveDayView task tabs", () => {
+describe("MoveDayView", () => {
   beforeEach(() => {
     window.history.replaceState(null, "", "/app/moves/move_123/move-day");
     window.localStorage.clear();
+    moveDayData.liveDataReady = true;
+    moveDayData.userId = "user_a";
     moveDayData.mutation.mockReset();
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("reopens offline with the same user's checklist and hides it from other identities", () => {
+    const userACacheKey = moveDayCacheKey("user_a", moveId);
+    renderMoveDayView().unmount();
+    const userACache = window.localStorage.getItem(userACacheKey);
+    expect(userACache).not.toBeNull();
+    expect(JSON.parse(userACache!)).toMatchObject({ userId: "user_a", moveId });
+
+    moveDayData.liveDataReady = false;
+    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+    const offlineView = renderMoveDayView();
+    expect(screen.getByRole("list", { name: "Cached move day boxes" })).toBeInTheDocument();
+    expect(screen.getByText("BOX-READY")).toBeInTheDocument();
+    expect(screen.getByText(/Offline\. Showing last-known checklist/)).toBeInTheDocument();
+    offlineView.unmount();
+
+    // Exercise payload ownership even if a cached entry is stored under the wrong key.
+    window.localStorage.setItem(moveDayCacheKey("user_b", moveId), userACache!);
+    moveDayData.userId = "user_b";
+    renderMoveDayView();
+    expect(screen.queryByRole("list", { name: "Cached move day boxes" })).not.toBeInTheDocument();
+    expect(screen.queryByText("BOX-READY")).not.toBeInTheDocument();
+  });
+
+  it("skips browser cache reads and writes without a signed-in user", () => {
+    const getItem = vi.spyOn(window.Storage.prototype, "getItem");
+    const setItem = vi.spyOn(window.Storage.prototype, "setItem");
+    moveDayData.userId = null;
+    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+    moveDayData.liveDataReady = false;
+    const signedOutView = renderMoveDayView();
+    expect(screen.queryByRole("list", { name: "Cached move day boxes" })).not.toBeInTheDocument();
+    signedOutView.unmount();
+
+    moveDayData.liveDataReady = true;
+    renderMoveDayView();
+    expect(getItem).not.toHaveBeenCalled();
+    expect(setItem).not.toHaveBeenCalled();
   });
 
   it("opens on checklist work and keeps exceptions, progress, and offline details separate", async () => {
