@@ -30,7 +30,7 @@ export function MovingExamples() {
         <blockquote className="mt-2 border-l-2 border-primary pl-3 text-base leading-7">{example.prompt}</blockquote>
         <CopyTextButton text={example.prompt} label="Copy example" ariaLabel={`Copy example: ${example.title}`} className="mt-3 min-h-11" />
         <p className="mt-5 text-sm font-semibold">Available context · sample records</p>
-        <ul className="moving-record-list mt-2 space-y-2 text-sm leading-6 text-muted-foreground">{example.records.map(([icon, record]) => <li key={record}><MovingIcon id={icon} size={18} />{record}</li>)}</ul>
+        <ul className="moving-record-list mt-2 space-y-2 text-sm leading-6 text-muted-foreground">{example.records.map(([icon, record]) => <li key={record} className="flex items-start gap-2"><MovingIcon id={icon} size={18} className="mt-[3px]" />{record}</li>)}</ul>
         <p className="mt-5 border-t border-border pt-4 text-sm leading-7">{example.close}</p>
         {i === 1 && <p className="mt-3 text-sm leading-7"><strong>Next level:</strong> “Help me prepare a mover packet for the selected load. Include destination rooms and handling notes; exclude values, serials, private notes and sensitive photos. Let me review the recipient scope before sharing.”</p>}
       </article>)}

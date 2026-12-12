@@ -50,7 +50,7 @@ Moving is still hard-locked to Dark (see the Site Guide); the Light tokens are r
 ## Where glyphs appear on `/`
 
 - **Record diagram:** each of the six parts labels its record type beside its approved hand drawing (glyph above the label on phones).
-- **Example cards:** sample records are typed by glyph (carton, item, vehicle) instead of plain bullets.
+- **Example cards:** sample records are typed by glyph (carton, item, vehicle) instead of plain bullets. The same cards render on `/features`, `/faq`, `/ai` and in the on-demand ideas dialog, which don't all load the home stylesheet, so the row layout lives in utility classes on the elements themselves.
 - **Reading links:** PCS moving (checklist) and Claims inventory (fragile).
 - **Connect band:** the AI-connect glyph in the heading, which matters on phones where the band's drawing is hidden.
 - **Copy a prompt:** a clipboard glyph in the disclosure.
@@ -66,4 +66,4 @@ In [`home-drawn.css`](../../src/app/(marketing)/home-drawn.css), all inside `pre
 
 ## Cost
 
-Cold anonymous `/` production build, headless Chromium, 390×844 and 1280×800, Light and Dark: script count and JavaScript bytes are unchanged (0 B transferred, 0 B decoded). The HTML document grows by about 4 KiB gzipped, because the glyphs render as server markup.
+Cold anonymous `/` production build, headless Chromium, 390×844 and 1280×800, Light and Dark: script count and JavaScript bytes are unchanged (0 B transferred, 0 B decoded). The HTML document grows by about 4 KiB gzipped, because the glyphs render as server markup. The ideas dialog, which loads only when someone opens it, already carried the example cards; it now also carries the subset glyphs.
