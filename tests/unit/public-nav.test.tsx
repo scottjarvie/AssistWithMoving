@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { PublicMobileNav } from "@/components/public-nav";
 
 describe("PublicMobileNav", () => {
-  it("labels the mobile trigger and exposes expanded state", async () => {
+  it("labels the mobile trigger, loads the sheet on press and exposes expanded state", async () => {
     const user = userEvent.setup();
 
     render(
@@ -19,10 +19,16 @@ describe("PublicMobileNav", () => {
       name: "Open navigation menu",
     });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
 
     await user.click(trigger);
 
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Features");
+    expect(dialog).toHaveTextContent("FAQ");
+    expect(screen.getByRole("link", { name: /Sign in/ })).toHaveAttribute("href", "/sign-in");
+    expect(
+      screen.getByRole("button", { name: "Open navigation menu", hidden: true }),
+    ).toHaveAttribute("aria-expanded", "true");
   });
 });
-

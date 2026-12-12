@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { familySites, lifeDirectory, validateFamilyManifest } from "@/lib/family";
 import { FamilyRow } from "@/components/family-row";
@@ -16,6 +17,15 @@ describe("Moving family standard — 2026-11-12", () => {
     expect(links[links.length-1]).toHaveAttribute("href", lifeDirectory);
     expect(screen.getByRole("button",{name:"All 20"})).toBeInTheDocument();
     expect(nav.querySelector('a[href*="assistwithfood"]')).toBeNull();
+  });
+  it("loads the roster surface only when the opener is pressed, then opens it", async () => {
+    render(<FamilyRow/>);
+    const opener = screen.getByRole("button",{name:"All 20"});
+    expect(opener).toHaveAttribute("aria-expanded","false");
+    expect(screen.queryByText("Assist With · 20 sites")).toBeNull();
+    await userEvent.setup().click(opener);
+    expect(await screen.findByText("Assist With · 20 sites")).toBeInTheDocument();
+    expect(screen.getByRole("button",{name:"All 20", hidden:true})).toHaveAttribute("aria-expanded","true");
   });
   it("fails invalid manifests closed and renders unsafe destinations as labels", () => {
     expect(validateFamilyManifest({version:2})).toBeNull();

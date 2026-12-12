@@ -15,12 +15,14 @@ const subscribe = (callback: () => void) => {
 };
 
 /** One opener, nonmodal ledger on desktop, modal sheet on phones. */
-export function FamilySurface({ label, title, trigger, children, roster = false }: {
+export function FamilySurface({ label, title, trigger, children, roster = false, defaultOpen = false }: {
   label: string; title: string; trigger: ReactNode;
   children: (close: () => void) => ReactNode; roster?: boolean;
+  /** Open on mount: a lazily loaded surface whose opener was already pressed. */
+  defaultOpen?: boolean;
 }) {
   const livePhone = useSyncExternalStore(subscribe, () => typeof window.matchMedia === "function" && window.matchMedia("(max-width: 639px)").matches, () => false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const opener = useRef<HTMLButtonElement>(null);
   // The surface content, so every dismissal path can ask whether a native
   // dialog opened from inside it (the Feedback Kit modal) is still open.

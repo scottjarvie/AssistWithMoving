@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 
 import { BrandMark } from "@/components/brand-mark";
-import { FooterFeedbackLink } from "@/components/feedback/moving-feedback";
+import { FooterFeedbackLink } from "@/components/feedback/footer-feedback-link";
+import { PublicAccount } from "@/components/public-account";
 import { PublicMobileNav } from "@/components/public-nav";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -138,7 +139,8 @@ export function PublicPageChrome({
   );
 }
 
-export function PublicHeader() {
+/** `accountProviders={false}` on pages that already mount Clerk (see PublicAccount). */
+export function PublicHeader({ accountProviders = true }: { accountProviders?: boolean } = {}) {
   return (
     <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-5 sm:px-6 lg:px-8">
       <BrandMark />
@@ -154,12 +156,7 @@ export function PublicHeader() {
         ))}
       </nav>
       <div className="flex items-center gap-2">
-        <Button asChild size="touch" className="hidden lg:inline-flex">
-          <Link href="/sign-in">
-            Sign in
-            <ArrowRight aria-hidden="true" />
-          </Link>
-        </Button>
+        <PublicAccount providers={accountProviders} />
         <div className="lg:hidden">
           <PublicMobileNav primary={publicNavPrimary} secondary={publicNavSecondary} />
         </div>

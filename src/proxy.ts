@@ -4,6 +4,7 @@ import { NextRequest, type NextFetchEvent } from "next/server";
 import { NextResponse } from "next/server";
 
 import { getCompatibilityRedirectUrl } from "@/lib/canonical-domain";
+import { isPublicStaticPage } from "@/lib/public-static-pages";
 
 const isProtectedRoute = createRouteMatcher([
   "/app(.*)",
@@ -35,6 +36,16 @@ const hostedProxy = clerkMiddleware(async (auth, request) => {
 
 export default function proxy(request: NextRequest, event: NextFetchEvent) {
   if (localPublicAuthEnabled()) return localLiveProxy(request);
+  if (isPublicStaticPage(request.nextUrl.pathname)) {
+    // Static marketing pages: keep the entry-domain redirect, skip Clerk.
+    const compatibilityUrl = getCompatibilityRedirectUrl(
+      request.url,
+      request.headers.get("host"),
+    );
+    return compatibilityUrl
+      ? NextResponse.redirect(compatibilityUrl, 307)
+      : NextResponse.next();
+  }
   if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && /^\/api\/(?:feedback|queue\/pulse)(?:\/|$)/.test(request.nextUrl.pathname)) {
     return NextResponse.next({ headers: { "Cache-Control": "private, no-store" } });
   }

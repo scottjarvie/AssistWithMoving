@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef } from "react";
 
 import { FeedbackForm, FeedbackUserMenuButton } from "@/components/feedbackKit/FeedbackModal";
@@ -40,13 +39,4 @@ export function MovingFeedbackForm({ routeKey }: { routeKey: Extract<FeedbackRou
       supportEmail={FEEDBACK_SUPPORT_EMAIL}
     />
   );
-}
-
-/**
- * The footer's Feedback link, styled like the links beside it. It carries the
- * kit's `feedback-link` class like the kit's own footer link, but is a Next
- * link so it navigates client-side like every other in-app footer link.
- */
-export function FooterFeedbackLink({ className = "" }: { className?: string }) {
-  return <Link href="/feedback" className={`feedback-link footer-feedback-link ${className}`}>Feedback</Link>;
 }
