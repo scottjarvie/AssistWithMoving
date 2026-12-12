@@ -17,9 +17,9 @@ describe("Moving family standard", () => {
     expect(links[links.length-1]).toHaveAttribute("href", lifeDirectory);
     expect(screen.getByRole("button",{name:"All 22"})).toBeInTheDocument();
     expect(screen.getByRole("link", {name:"Food"})).toHaveAttribute("href", "https://assistwithfood.com/");
-    expect(screen.getByRole("link", {name:"Splinterlands"}).querySelector(".family-dot")).toBeInTheDocument();
-    expect(screen.getByText("Research").previousElementSibling).toHaveClass("family-dot-hollow");
-    expect(screen.getByText("Research").closest("a")).toBeNull();
+    expect(screen.getByRole("link", {name:"Research"})).toHaveAttribute("href", "https://assistwithresearch.com/");
+    expect(screen.getByText("Splinterlands").previousElementSibling).toHaveClass("family-dot-hollow");
+    expect(screen.getByText("Splinterlands").closest("a")).toBeNull();
   });
   it("loads the roster surface only when the opener is pressed, then opens it", async () => {
     render(<FamilyRow/>);
