@@ -1,10 +1,12 @@
 "use client";
 
+import { AiStamp } from "./ai-stamp";
+import { ManifestTools, QuickLook, useManifest } from "./manifest-tools";
 import Link from "next/link";
 import { useState } from "react";
 import {
   ArrowRight,
-  Bot,
+  KeyRound,
   Check,
   ChevronDown,
   CircleDot,
@@ -14,7 +16,6 @@ import {
   LoaderCircle,
   MessageCircleQuestion,
   PackageOpen,
-  Route,
   Send,
   ShieldCheck,
   X,
@@ -197,7 +198,7 @@ function QueueConnectionNote({
           {hasKey ? (
             <ShieldCheck className="size-5" aria-hidden="true" />
           ) : (
-            <Bot className="size-5" aria-hidden="true" />
+            <KeyRound className="size-5" aria-hidden="true" />
           )}
         </span>
         <div className="min-w-0">
@@ -265,14 +266,10 @@ function QueueItemCard({
           : item.resultSummary;
 
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(item)}
-      className="group relative w-full overflow-hidden rounded-xl border border-border bg-card p-4 text-left shadow-[0_1px_0_color-mix(in_oklch,var(--foreground),transparent_94%)] transition hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transform-none motion-reduce:transition-none"
-    >
+    <article className="group relative w-full rounded-xl border border-border bg-card p-3 text-left hover:border-primary">
       <span
         className={cn(
-          "absolute inset-y-0 left-0 w-1",
+          "absolute inset-y-2 left-0 w-1 rounded-r",
           presentation.markerClass,
         )}
         aria-hidden="true"
@@ -309,14 +306,36 @@ function QueueItemCard({
                 {item.ownerLabel}
               </span>
             ) : null}
-            <span className="text-xs text-muted-foreground">
-              {formatWhen(item.updatedAt)}
-            </span>
+            {(!item.addedBy || item.addedBy === "person") && (
+              <span className="text-xs text-muted-foreground">
+                {formatWhen(item.updatedAt)}
+              </span>
+            )}
           </div>
           <h3 className="mt-2 text-sm font-semibold leading-6 text-foreground sm:text-base">
-            {item.directive}
+            <button
+              type="button"
+              className="text-left wrap-anywhere after:absolute after:inset-0"
+              onClick={() => onOpen(item)}
+            >
+              <span className="line-clamp-2">{item.directive}</span>
+            </button>
           </h3>
-          <QueueOrigin item={item} />
+          <div className="flex items-start justify-between gap-2">
+            <QuickLook>
+              <p>{item.summary || item.directive}</p>
+              {item.fromRecord && (
+                <p>{item.fromRecord.label ?? item.fromRecord.type}</p>
+              )}
+              <p>Saved {formatWhen(item.createdAt)}</p>
+            </QuickLook>
+            {item.addedBy && item.addedBy !== "person" && (
+              <AiStamp
+                at={item.createdAt}
+                source={`${item.addedBy === "ai_suggestion" ? "From AI suggestion" : "Added by your AI"} · ${item.addedByLabel ?? "Your AI"}`}
+              />
+            )}
+          </div>
           {primaryDetail ? (
             <p className="mt-2 line-clamp-2 text-sm leading-5 text-muted-foreground">
               {primaryDetail}
@@ -341,7 +360,7 @@ function QueueItemCard({
           aria-hidden="true"
         />
       </div>
-    </button>
+    </article>
   );
 }
 
@@ -417,9 +436,7 @@ function QueueDetailSheet({
             <section
               className={cn("rounded-xl border p-4", presentation.panelClass)}
             >
-              <p className="text-xs font-semibold">
-                Exact next step
-              </p>
+              <p className="text-xs font-semibold">Exact next step</p>
               <p className="mt-2 leading-6">
                 {item.requiredAction ??
                   "Review this handoff and provide the missing detail."}
@@ -475,9 +492,7 @@ function QueueDetailSheet({
             <section
               className={cn("rounded-xl border p-4", presentation.panelClass)}
             >
-              <p className="text-xs font-semibold">
-                Current step
-              </p>
+              <p className="text-xs font-semibold">Current step</p>
               <p className="mt-2 leading-6">
                 {item.nextStep ??
                   (item.claimExpiresAt
@@ -505,9 +520,7 @@ function QueueDetailSheet({
             <section
               className={cn("rounded-xl border p-4", presentation.panelClass)}
             >
-              <p className="text-xs font-semibold">
-                Handoff status
-              </p>
+              <p className="text-xs font-semibold">Handoff status</p>
               <p className="mt-2 leading-6">
                 {item.needsInput
                   ? "Waiting for your answer; your AI cannot start."
@@ -523,9 +536,7 @@ function QueueDetailSheet({
             <section
               className={cn("rounded-xl border p-4", presentation.panelClass)}
             >
-              <p className="text-xs font-semibold">
-                Recorded result
-              </p>
+              <p className="text-xs font-semibold">Recorded result</p>
               <p className="mt-2 leading-6">
                 {item.resultSummary ??
                   (item.terminalReason === "canceled"
@@ -778,13 +789,26 @@ export function QueueDesk({
     onStateChange?.(state);
   }
 
-  const visibleItems = items.filter(
+  const tools = useManifest();
+  const stateItems = items.filter(
     (item) =>
       activeState === "everything" ||
       (activeState === "needsYou"
         ? (item.needsInput ?? item.state === "needsYou")
         : (item.state === "needsYou" ? "waitingForAi" : item.state) ===
           activeState),
+  );
+  const visibleItems = tools.filter(
+    stateItems,
+    (item) =>
+      [
+        item.directive,
+        item.summary,
+        item.resultSummary,
+        item.ownerLabel,
+        item.requiredAction,
+      ].join(" "),
+    (item) => (item.source === "capture" ? "Capture" : "Handoff"),
   );
   const selectedItem = selectedItemKey
     ? (items.find(
@@ -838,30 +862,19 @@ export function QueueDesk({
         />
         <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
           <div>
-            <div className="flex items-center gap-2 text-primary">
-              <Route className="size-4" aria-hidden="true" />
-              <p className="text-xs font-semibold">
-                Leave a route note
-              </p>
-            </div>
             <label
               htmlFor="queue-directive"
               className="mt-2 block text-lg font-semibold"
             >
               What should your AI pick up next?
             </label>
-            <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-              A clear direction is enough. The selected move is attached
-              automatically; room, belongings, and evidence can be added when
-              useful.
-            </p>
             <Textarea
               id="queue-directive"
               value={directive}
               onChange={(event) => setDirective(event.target.value)}
               placeholder="Example: Compare the two mover estimates and flag anything that needs my decision."
               maxLength={4000}
-              className="mt-3 min-h-24 bg-background"
+              className="mt-2 min-h-12 bg-background"
               disabled={!canCreateDirective}
             />
           </div>
@@ -870,7 +883,7 @@ export function QueueDesk({
               onClick={createDirective}
               disabled={!canCreateDirective || busy || !directive.trim()}
               size="touch"
-              className="w-full"
+              className="w-full disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
             >
               {busy ? (
                 <LoaderCircle className="animate-spin" aria-hidden="true" />
@@ -927,7 +940,7 @@ export function QueueDesk({
               >
                 <span
                   className={cn(
-                    "absolute inset-y-0 left-0 w-1",
+                    "absolute inset-y-2 left-0 w-1 rounded-r",
                     stateMeta.markerClass,
                   )}
                   aria-hidden="true"
@@ -991,6 +1004,20 @@ export function QueueDesk({
             </div>
           </div>
 
+          <div className="mb-3">
+            <ManifestTools
+              state={tools}
+              label="loaded handoffs"
+              facets={["Handoff", "Capture"]}
+              facetLabel="Sources"
+              add={
+                canCreateDirective
+                  ? () => document.getElementById("queue-directive")?.focus()
+                  : undefined
+              }
+              addLabel="New handoff"
+            />
+          </div>
           {loading ? (
             <div className="space-y-3" aria-label="Loading Queue">
               <Skeleton className="h-36 rounded-xl" />
@@ -998,7 +1025,13 @@ export function QueueDesk({
               <Skeleton className="h-36 rounded-xl" />
             </div>
           ) : visibleItems.length ? (
-            <div className="space-y-3">
+            <div
+              className={
+                tools.list
+                  ? "manifest-list grid gap-2"
+                  : "grid gap-3 xl:grid-cols-2"
+              }
+            >
               {visibleItems.map((item) => (
                 <QueueItemCard
                   key={`${item.source}:${item.id}`}
@@ -1014,6 +1047,8 @@ export function QueueDesk({
                 />
               ))}
             </div>
+          ) : stateItems.length ? (
+            <p role="status">No matches in the loaded handoffs.</p>
           ) : (
             <div className="rounded-2xl border border-dashed border-border bg-muted/25 px-5 py-12 text-center">
               <span className="mx-auto flex size-11 items-center justify-center rounded-xl border border-border bg-background text-primary">

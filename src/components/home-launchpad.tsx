@@ -4,14 +4,12 @@ import Link from "next/link";
 import {
   ArrowRight,
   ArrowUpRight,
-  Bot,
   ChevronDown,
   ChevronRight,
   ClipboardList,
   Inbox,
   PackageCheck,
   Plus,
-  Sparkles,
   Truck,
   Warehouse,
   type LucideIcon,
@@ -64,7 +62,7 @@ export function HomeLaunchpad() {
     <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          Your workspace
+          Your <em>workspace</em>
         </h1>
         <p className="mt-1 text-sm leading-6 text-muted-foreground">
           Pick up your move, or jump to boxes, items, and handoffs.
@@ -170,12 +168,9 @@ export function HomeLaunchpad() {
       <section className="rounded-lg border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-primary/20 bg-primary/10 text-primary">
-              <Bot className="size-5" aria-hidden="true" />
-            </span>
             <div>
-              <h2 className="text-lg font-semibold tracking-tight">
-                Set up your chosen AI
+              <h2 className="manifest-title">
+                Bring your own AI — <em>you stay in charge</em>
               </h2>
               <p className="mt-1 max-w-xl text-sm leading-6 text-muted-foreground">
                 Let your AI read your move and save plans, inventory, and
@@ -192,9 +187,7 @@ export function HomeLaunchpad() {
                 <p className="leading-6 text-muted-foreground">
                   Connect a compatible AI through hosted MCP OAuth so it can
                   read bounded move context and save decisions, estimates,
-                  plans, inventory, and source checks. Queue claiming uses the
-                  separate scoped API-key tools today. You can revoke either
-                  connection.
+                  plans, inventory, and source checks. You can narrow or revoke access from AI connections.
                 </p>
               </details>
             </div>
@@ -203,7 +196,6 @@ export function HomeLaunchpad() {
             <Button asChild size="touch">
               <Link href="/settings/ai">
                 Connect your AI
-                <Sparkles aria-hidden="true" />
               </Link>
             </Button>
             <Button asChild variant="outline" size="touch">

@@ -10,7 +10,7 @@ import {
   Images,
   Ruler,
   PackageCheck,
-  Sparkles,
+  NotebookPen,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -1709,7 +1709,7 @@ export function ItemDetailSheet({
           <DialogFooter className="border-t border-border p-4">
             <div className="w-full space-y-2">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Sparkles className="size-4 text-primary" aria-hidden="true" />
+                <NotebookPen className="size-4 text-primary" aria-hidden="true" />
                 {message ?? "Detailed edits are saved to the item history."}
               </div>
               <div className="flex items-center justify-end gap-2">

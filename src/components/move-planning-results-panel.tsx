@@ -1,7 +1,10 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { CheckCircle2, ExternalLink, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { AiStamp } from "./ai-stamp";
+import { ManifestTools, QuickLook, useManifest } from "./manifest-tools";
+import { ExternalLink } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -29,16 +32,21 @@ export function MovePlanningResultsPanel({
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
 }) {
+  const tools = useManifest();
   const result = useQuery(
     api.mcpPlanning.listForMove,
     householdId && moveId ? { householdId, moveId, limit: 100 } : "skip",
   );
 
+  const records = tools.filter(
+    result?.records ?? [],
+    (r) => [r.title, r.summary, r.status].join(" "),
+    (r) => kindLabels[r.kind],
+  );
   return (
     <Card id="planning-results">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Sparkles className="size-4 text-primary" aria-hidden="true" />
           Saved move work
         </CardTitle>
         <CardDescription>
@@ -53,44 +61,102 @@ export function MovePlanningResultsPanel({
             <Skeleton className="h-24 w-5/6" />
           </div>
         ) : result.records.length ? (
-          <div className="grid gap-3 xl:grid-cols-2">
-            {result.records.map((record) => (
-              <article
-                key={record.planningRecordId}
-                className="rounded-lg border border-border bg-background p-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <p className="font-medium leading-5">{record.title}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {kindLabels[record.kind]}
-                    </p>
+          <>
+            <ManifestTools
+              state={tools}
+              label="saved work"
+              facetLabel="Record types"
+              facets={Object.values(kindLabels)}
+              extra={
+                <Link
+                  className="grid size-11 place-items-center rounded-lg bg-primary text-xl text-primary-foreground"
+                  aria-label="Capture quote"
+                  href={`/app/moves/${moveId}/capture`}
+                >
+                  +
+                </Link>
+              }
+            />
+            <div
+              className={
+                tools.list
+                  ? "manifest-list mt-3 grid gap-2"
+                  : "mt-3 grid gap-3 xl:grid-cols-2"
+              }
+            >
+              {!records.length && <p role="status">No matching records.</p>}
+              {records.map((record) => (
+                <article
+                  key={record.planningRecordId}
+                  className="min-w-0 rounded-lg border border-border bg-background p-3 wrap-anywhere"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium leading-5">{record.title}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {kindLabels[record.kind]}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={
+                        record.status === "confirmed" ? "default" : "outline"
+                      }
+                    >
+                      {record.status}
+                    </Badge>
                   </div>
-                  <Badge variant={record.status === "confirmed" ? "default" : "outline"}>
-                    {record.status}
-                  </Badge>
-                </div>
-                <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                  {record.summary}
-                </p>
-                {record.source?.url ? (
-                  <a
-                    href={record.source.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                  >
-                    {record.source.publisher ?? record.source.title ?? "Open source"}
-                    <ExternalLink className="size-3" aria-hidden="true" />
-                  </a>
-                ) : null}
-                <div className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <CheckCircle2 className="size-3.5" aria-hidden="true" />
-                  Your AI via MCP · version {record.version}
-                </div>
-              </article>
-            ))}
-          </div>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                    {record.summary}
+                  </p>
+                  {record.source?.url ? (
+                    <a
+                      href={record.source.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                    >
+                      {record.source.publisher ??
+                        record.source.title ??
+                        "Open source"}
+                      <ExternalLink className="size-3" aria-hidden="true" />
+                    </a>
+                  ) : null}
+                  <div className="flex items-start justify-between gap-2">
+                    <QuickLook>
+                      <p>
+                        Version {record.version} · {record.status}
+                      </p>
+                      <p>
+                        {record.details ||
+                          record.rationale ||
+                          record.body ||
+                          record.summary}
+                      </p>
+                      {record.estimate && (
+                        <p>
+                          {[
+                            record.estimate.currency,
+                            record.estimate.value ??
+                              [record.estimate.low, record.estimate.high]
+                                .filter((v) => v != null)
+                                .join(" – "),
+                            record.estimate.unit,
+                          ]
+                            .filter((v) => v != null)
+                            .join(" ")}{" "}
+                          {record.estimate.assumptions.join(" · ")}
+                        </p>
+                      )}
+                    </QuickLook>
+                    <AiStamp
+                      source={`Your AI via MCP · version ${record.version}`}
+                      at={record.provenance.updatedAt}
+                    />
+                  </div>
+                </article>
+              ))}
+            </div>
+          </>
         ) : (
           <div className="rounded-lg border border-dashed border-border p-6 text-sm text-muted-foreground">
             No AI planning results have been saved for this move yet. Connect a

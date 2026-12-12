@@ -1,3 +1,4 @@
+import { PackingRoute } from "@/components/packing-route";
 import Link from "next/link";
 import {
   PublicHeader,
@@ -28,19 +29,15 @@ export default function MarketingPage() {
       <div className="moving-width">
         <section className="moving-hero">
           <div>
-            <h1>Keep the whole move coherent.</h1>
+            <h1>Keep the whole move <em>coherent.</em></h1>
             <p className="moving-lede">
-              Your AI is good at helping you plan a household move. This site
-              gives it an extended, detailed memory and additional tools.
-            </p>
-            <p>
-              One durable workspace for the changing plan, places, decisions,
-              belongings, evidence, and handoffs you share with your chosen AI.
-              Start simply, then add detail only when the move needs it.
+              Label the boxes, map the rooms, and keep the photos and mover
+              quotes together. Your AI can pick up where you left off, even
+              when the plan changes.
             </p>
             <div className="moving-actions">
               <Button asChild size="touch">
-                <Link href="/sign-up">Get started</Link>
+                <Link href="/sign-up" prefetch={false}>Get started</Link>
               </Button>
               <Button asChild size="touch" variant="outline">
                 <a href="#connect">How to connect</a>
@@ -48,22 +45,22 @@ export default function MarketingPage() {
             </div>
           </div>
           <div>
-            <MovingDrawing />
+            <PackingRoute className="mx-auto w-full max-w-lg" />
             <p className="moving-caption">
               Assist your AI, so it can assist you with moving.
             </p>
           </div>
         </section>
         <section className="moving-section">
-          <h2>With the right data, your AI is even more helpful</h2>
-          <p className="moving-lede">Pick any part of your move.</p>
+          <h2>From the floor plan to the <em>last box</em></h2>
           <p>Assist you and your AI with every part of your move.</p>
           <MovingRecordDiagram />
           <Link className="moving-text-button" href="/features#moving-workflows">Explore every part of the move →</Link>
         </section>
+        <MovingExamples />
         <div className="moving-freedom-faq moving-section">
           <section>
-            <h2>Freedom to change AI tools</h2>
+            <h2>Bring your own AI — <em>you stay in charge</em></h2>
             <p className="moving-lede">AI models change. Your data stays.</p>
             <p>
               Keep the move record here and connect your chosen AI to the
@@ -92,10 +89,9 @@ export default function MarketingPage() {
           </section>
         </div>
         <MovingFaq />
-        <MovingExamples />
         <section id="connect" className="moving-connect">
           <div>
-            <h2><MovingIcon id="ai-connect" size={32} className="moving-connect-mark" />Connect your AI</h2>
+            <h2>Connect your AI</h2>
             <p>
               Each AI app connects its own way. Start with the setup guide for
               your chosen assistant.

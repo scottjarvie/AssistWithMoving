@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import {
   Boxes,
-  Bot,
+  Cable,
   EyeOff,
   HeartHandshake,
   ShieldCheck,
@@ -25,7 +25,7 @@ const principleCards = [
   {
     title: "Your AI, not ours",
     copy: "Bring your own assistant — Claude, ChatGPT, or Codex — over scoped MCP and API keys. Assist With Moving is the structured record, not another locked-in chatbot. We don't bundle an AI model.",
-    icon: Bot,
+    icon: Cable,
   },
   {
     title: "Review, not autopilot",

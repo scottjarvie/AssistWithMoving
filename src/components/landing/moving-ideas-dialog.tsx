@@ -45,7 +45,7 @@ export default function MovingIdeasDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="overflow-y-auto px-4 pb-4">
-          <MovingExamples />
+          <MovingExamples embedded />
           {order.map((p) => (
             <details
               key={p.name}

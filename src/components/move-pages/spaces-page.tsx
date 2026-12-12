@@ -3,6 +3,7 @@
 import { type FormEvent, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { ManifestTools, QuickLook, useManifest } from "../manifest-tools";
 import { Camera, DoorOpen, Plus } from "lucide-react";
 
 import { api } from "../../../convex/_generated/api";
@@ -57,8 +58,6 @@ const spaceTabs = [
   {
     value: "spaces",
     label: "Spaces",
-    description:
-      "Browse rooms and zones before adding setup records.",
   },
   {
     value: "add",
@@ -82,15 +81,21 @@ export function SpacesWorkspacePage() {
   const [message, setMessage] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useHashTab("spaces", spaceTabHashes);
 
-  const grouped = useMemo(() => {
+  const tools = useManifest();
+  function groupSpaces() {
     const map = new Map<SpaceKind, Space[]>();
-    for (const space of spaces ?? []) {
+    for (const space of tools.filter(
+      spaces ?? [],
+      (s) => [s.name, s.notes, s.floorLevel, s.status].join(" "),
+      (s) => kindLabels[s.kind],
+    )) {
       map.set(space.kind, [...(map.get(space.kind) ?? []), space]);
     }
     return kindOrder
       .map((entry) => ({ kind: entry, spaces: map.get(entry) ?? [] }))
       .filter((entry) => entry.spaces.length);
-  }, [spaces]);
+  }
+  const grouped = groupSpaces();
   const countsByKind = useMemo(() => {
     const map = new Map<SpaceKind, number>();
     for (const space of spaces ?? []) {
@@ -149,10 +154,6 @@ export function SpacesWorkspacePage() {
                     />
                     Move spaces
                   </CardTitle>
-                  <CardDescription>
-                    Rooms and zones first; setup actions stay separate so the
-                    records are visible immediately.
-                  </CardDescription>
                 </div>
                 {spaces ? (
                   <Badge variant="secondary">{spaces.length} spaces</Badge>
@@ -160,6 +161,14 @@ export function SpacesWorkspacePage() {
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
+              <ManifestTools
+                state={tools}
+                label="spaces"
+                facetLabel="Space types"
+                facets={countsByKind.map((entry) => entry.label)}
+                add={() => setActiveTab("add")}
+                addLabel="Add space"
+              />
               {countsByKind.length ? (
                 <div className="flex gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
                   {countsByKind.map((entry) => (
@@ -182,17 +191,25 @@ export function SpacesWorkspacePage() {
                   transport resources/zones can be linked as the workflow
                   matures.
                 </div>
+              ) : !grouped.length ? (
+                <p role="status">No matching spaces.</p>
               ) : (
                 grouped.map((group) => (
                   <section key={group.kind} className="space-y-2">
                     <h3 className="text-sm font-medium">
                       {kindLabels[group.kind]}
                     </h3>
-                    <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+                    <div
+                      className={
+                        tools.list
+                          ? "manifest-list grid gap-2"
+                          : "grid gap-2 md:grid-cols-2 xl:grid-cols-3"
+                      }
+                    >
                       {group.spaces.map((space) => (
                         <div
                           key={space._id}
-                          className="rounded-md border border-border p-3"
+                          className="min-w-0 rounded-lg border border-border bg-background p-3"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
@@ -207,9 +224,11 @@ export function SpacesWorkspacePage() {
                             </div>
                             <Badge variant="outline">{space.status}</Badge>
                           </div>
-                          <div className="mt-3 flex flex-wrap gap-2">
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
                             <Badge
-                              variant={space.photoCount ? "secondary" : "outline"}
+                              variant={
+                                space.photoCount ? "secondary" : "outline"
+                              }
                             >
                               <Camera
                                 className="mr-1 size-3"
@@ -224,6 +243,12 @@ export function SpacesWorkspacePage() {
                               <Badge variant="outline">zone linked</Badge>
                             ) : null}
                           </div>
+                          <QuickLook>
+                            <p>
+                              {space.name} · {kindLabels[space.kind]}
+                            </p>
+                            <p>{space.notes || "No room notes yet."}</p>
+                          </QuickLook>
                         </div>
                       ))}
                     </div>
@@ -255,9 +280,7 @@ export function SpacesWorkspacePage() {
                   className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                   value={kind}
                   aria-label="Space kind"
-                  onChange={(event) =>
-                    setKind(event.target.value as SpaceKind)
-                  }
+                  onChange={(event) => setKind(event.target.value as SpaceKind)}
                 >
                   {kindOrder.map((entry) => (
                     <option key={entry} value={entry}>

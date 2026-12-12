@@ -1,3 +1,4 @@
+import { EditorialTitle } from "./editorial-title";
 import Link from "next/link";
 import { FamilyRow } from "@/components/family-row";
 import type { LucideIcon } from "lucide-react";
@@ -56,7 +57,6 @@ type PublicPageAction = {
 };
 
 export function PublicPageChrome({
-  eyebrow,
   title,
   description,
   children,
@@ -64,8 +64,8 @@ export function PublicPageChrome({
   secondaryAction,
   visual,
 }: {
-  eyebrow: string;
-  title: string;
+  eyebrow?: string;
+  title: React.ReactNode;
   description: string;
   children: React.ReactNode;
   primaryAction?: PublicPageAction;
@@ -87,11 +87,12 @@ export function PublicPageChrome({
       <section className="border-b border-border">
         <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(320px,0.7fr)] lg:px-8 lg:py-16">
           <div>
-            <Badge variant="secondary" className="mb-5">
-              {eyebrow}
-            </Badge>
-            <h1 className="max-w-3xl text-4xl font-semibold leading-tight tracking-normal sm:text-5xl">
-              {title}
+            <h1 className="manifest-title">
+              {typeof title === "string" ? (
+                <EditorialTitle title={title} />
+              ) : (
+                title
+              )}
             </h1>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-muted-foreground">
               {description}
@@ -104,7 +105,7 @@ export function PublicPageChrome({
                     <ArrowRight aria-hidden="true" />
                   </a>
                 ) : (
-                  <Link href={resolvedPrimaryAction.href}>
+                  <Link prefetch={false} href={resolvedPrimaryAction.href}>
                     {resolvedPrimaryAction.label}
                     <ArrowRight aria-hidden="true" />
                   </Link>
@@ -140,11 +141,16 @@ export function PublicPageChrome({
 }
 
 /** `accountProviders={false}` on pages that already mount Clerk (see PublicAccount). */
-export function PublicHeader({ accountProviders = true }: { accountProviders?: boolean } = {}) {
+export function PublicHeader({
+  accountProviders = true,
+}: { accountProviders?: boolean } = {}) {
   return (
     <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-5 sm:px-6 lg:px-8">
       <BrandMark />
-      <nav aria-label="Public navigation" className="hidden items-center gap-4 lg:flex">
+      <nav
+        aria-label="Public navigation"
+        className="hidden items-center gap-4 lg:flex"
+      >
         {publicNavPrimary.map((item) => (
           <Link
             key={item.href}
@@ -158,7 +164,10 @@ export function PublicHeader({ accountProviders = true }: { accountProviders?: b
       <div className="flex items-center gap-2">
         <PublicAccount providers={accountProviders} />
         <div className="lg:hidden">
-          <PublicMobileNav primary={publicNavPrimary} secondary={publicNavSecondary} />
+          <PublicMobileNav
+            primary={publicNavPrimary}
+            secondary={publicNavSecondary}
+          />
         </div>
       </div>
     </header>
@@ -170,41 +179,56 @@ export function PublicFooter({ compact = false }: { compact?: boolean }) {
     <footer>
       <FamilyRow />
       <div className="border-t border-border">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-        <div className="max-w-xl space-y-1">
-          {compact ? <p>{product.name}</p> : <>
-          <p>{product.name} organizes move records, evidence, and documentation packets.</p>
-          <p>
-            Need help? Everything goes through the{" "}
-            <a
-              href={supportDeskUrl("home")}
-              className="text-foreground underline underline-offset-4 hover:text-primary"
-            >
-              {supportDesk.name}
-            </a>
-            . {product.name} runs no mailbox of its own: write to the desk from{" "}
-            <Link href="/support" className="text-foreground underline underline-offset-4 hover:text-primary">
-              Support
-            </Link>{" "}
-            or Feedback on this site.
-          </p>
-          </>}
-        </div>
-        <div className="flex flex-wrap gap-4">
-          {footerNav.map((item) => (
-            <Link key={item.href} href={item.href} className="hover:text-foreground">
-              {item.label}
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+          <div className="max-w-xl space-y-1">
+            {compact ? (
+              <p>{product.name}</p>
+            ) : (
+              <>
+                <p>
+                  {product.name} organizes move records, evidence, and
+                  documentation packets.
+                </p>
+                <p>
+                  Need help? Everything goes through the{" "}
+                  <a
+                    href={supportDeskUrl("home")}
+                    className="text-foreground underline underline-offset-4 hover:text-primary"
+                  >
+                    {supportDesk.name}
+                  </a>
+                  . {product.name} runs no mailbox of its own: write to the desk
+                  from{" "}
+                  <Link
+                    href="/support"
+                    className="text-foreground underline underline-offset-4 hover:text-primary"
+                  >
+                    Support
+                  </Link>{" "}
+                  or Feedback on this site.
+                </p>
+              </>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-4">
+            {footerNav.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="hover:text-foreground"
+              >
+                {item.label}
+              </Link>
+            ))}
+            <Link href="/terms" className="hover:text-foreground">
+              Terms
             </Link>
-          ))}
-          <Link href="/terms" className="hover:text-foreground">
-            Terms
-          </Link>
-          <FooterFeedbackLink className="hover:text-foreground" />
-          <Link href="/support" className="hover:text-foreground">
-            Support
-          </Link>
+            <FooterFeedbackLink className="hover:text-foreground" />
+            <Link href="/support" className="hover:text-foreground">
+              Support
+            </Link>
+          </div>
         </div>
-      </div>
       </div>
     </footer>
   );
@@ -216,7 +240,10 @@ export function FeatureGrid({ cards }: { cards: PublicFeatureCard[] }) {
       {cards.map((card) => (
         <div key={card.title} className="rounded-md border border-border p-4">
           <h3 className="flex items-center gap-2 text-lg font-semibold tracking-normal">
-            <card.icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+            <card.icon
+              className="size-5 shrink-0 text-primary"
+              aria-hidden="true"
+            />
             {card.title}
           </h3>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
@@ -277,7 +304,9 @@ export function HowItWorksPanel() {
     <div className="rounded-md border border-border bg-card p-4 shadow-xl shadow-black/25">
       <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
         <div>
-          <p className="mt-1 text-lg font-semibold">A move becomes a usable record</p>
+          <p className="mt-1 text-lg font-semibold">
+            A move becomes a usable record
+          </p>
         </div>
         <Badge>
           <ShieldCheck aria-hidden="true" />

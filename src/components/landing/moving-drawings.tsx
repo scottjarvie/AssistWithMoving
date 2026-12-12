@@ -81,7 +81,6 @@ export function MovingDrawing({
               fill="var(--draw-wash)"
             />
             <path d={pictures[kind]} fill="none" />
-            <Spark x={145} y={22} />
           </>
         ) : kind === "hero" ? (
           <>

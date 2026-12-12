@@ -196,7 +196,7 @@ export function MovesHome() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
-            Your moves
+            Your <em>moves</em>
           </h1>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
             Open a move to capture, plan, and document it.

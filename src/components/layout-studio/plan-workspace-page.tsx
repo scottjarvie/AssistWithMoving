@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import dynamic from "next/dynamic";
-import { Home, MousePointer2, Sparkles } from "lucide-react";
+import { Home, MousePointer2, DraftingCompass } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { FeatureUnavailable } from "@/components/feature-unavailable";
@@ -176,7 +176,7 @@ function PlanEmptyState({
             onClick={onLoadExampleHome}
             disabled={busy !== null}
           >
-            <Sparkles className="size-4" aria-hidden="true" />
+            <DraftingCompass className="size-4" aria-hidden="true" />
             {busy === "seed" ? "Loading..." : "Load example home"}
           </Button>
         </div>
@@ -490,7 +490,7 @@ function PlanStudioSurface({
           onClick={onLoadExampleHome}
           disabled={busy !== null}
         >
-          <Sparkles className="size-4" aria-hidden="true" />
+          <DraftingCompass className="size-4" aria-hidden="true" />
           {busy === "seed" ? "Loading..." : "Load example"}
         </Button>
       </div>

@@ -54,8 +54,8 @@ export function QueueHome() {
     <div className="space-y-5 p-3 sm:p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="mt-1 truncate text-xl font-semibold tracking-tight sm:text-2xl">
-            Queue for this move
+          <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
+            Queue for <em>this move</em>
             {selectedMove ? (
               <span className="ml-2 text-sm font-normal text-muted-foreground">
                 {selectedMove.title}

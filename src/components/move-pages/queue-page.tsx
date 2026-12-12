@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { FileCheck2 } from "lucide-react";
 
 import { AddToQueueButton } from "@/components/add-to-queue-button";
 import { MoveOperationsNav } from "@/components/move-operations-nav";
@@ -29,7 +29,7 @@ export function QueueWorkspacePage() {
         {moveId ? (
           <Button asChild variant="ghost" size="sm">
             <Link href={moveWorkspacePath(moveId, "ai-review")}>
-              <Sparkles aria-hidden="true" />
+              <FileCheck2 aria-hidden="true" />
               Review record proposals
             </Link>
           </Button>

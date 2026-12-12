@@ -1,5 +1,7 @@
 "use client";
 
+import { MovingIcon } from "./icons/MovingIcon";
+
 import { useEffect, useMemo, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import {
@@ -336,7 +338,10 @@ export function PhotoReviewWorkspace({
                         </div>
                         <div className="space-y-2 p-2 text-xs">
                           <div className="flex flex-wrap gap-1">
-                            <Badge variant="outline">{photo.photoType}</Badge>
+                            <span title={photo.photoType} className="inline-flex items-center">
+                              <MovingIcon id={photo.photoType.toLowerCase().includes("box")?"moving-box":photo.photoType.toLowerCase().includes("room")?"moving-room":"photo-library"} size={18}/>
+                              <span className="sr-only">{photo.photoType}</span>
+                            </span>
                             <Badge
                               variant={
                                 photo.verificationStatus === "needsReview"

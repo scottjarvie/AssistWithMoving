@@ -1,3 +1,4 @@
+import { PackingRoute } from "@/components/packing-route";
 import { MovingExamples } from "@/components/landing/moving-examples";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -17,13 +18,13 @@ import { MovingFaq } from "@/components/landing/moving-faq";
 export default function FaqPage() {
   return (
     <PublicPageChrome
-      eyebrow="Questions and answers"
-      title="Honest answers about Assist With Moving."
-      description="If you are still deciding whether Assist With Moving fits your move, start here. These are plain answers about what it does, how your data stays private, and where it is in development."
+      title={<>Frequently Asked <em>Questions</em></>}
+      visual={<PackingRoute className="mx-auto hidden w-full max-w-sm self-center lg:block" />}
+      description="Who can see the photos? What goes in a mover packet? Find out how your move records work, from the first carton to the final handoff."
       primaryAction={{ href: "/features", label: "See the features" }}
       secondaryAction={{ href: "/ai", label: "How AI assistants help" }}
     >
-      <PublicBand><MovingFaq /><MovingExamples /></PublicBand>
+      <PublicBand><MovingFaq standalone /><MovingExamples /></PublicBand>
 
       <PublicBand>
         <div className="rounded-md border border-primary/25 bg-primary/5 p-5">

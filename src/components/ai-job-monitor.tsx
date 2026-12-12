@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { Bot, Gauge, Play, RefreshCw, ShieldAlert, Sparkles } from "lucide-react";
+import { ListChecks, Gauge, Play, RefreshCw, ShieldAlert, FilePenLine } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -169,7 +169,7 @@ export function AiJobMonitor({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Bot className="size-4 text-primary" aria-hidden="true" />
+              <ListChecks className="size-4 text-primary" aria-hidden="true" />
               AI job monitor
             </CardTitle>
             <CardDescription>
@@ -210,7 +210,7 @@ export function AiJobMonitor({
               {running ? (
                 <RefreshCw className="animate-spin" aria-hidden="true" />
               ) : (
-                <Sparkles aria-hidden="true" />
+                <FilePenLine aria-hidden="true" />
               )}
               Model review
             </Button>

@@ -3,7 +3,6 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import {
   ArrowRight,
-  Bot,
   Cable,
   DoorOpen,
   FileJson,
@@ -36,7 +35,7 @@ const mcpCards = [
   {
     title: "The tool list is the grant",
     copy: "tools/list shows only the tools the current grant covers, so nothing is advertised that would only be refused. describe_connection is always listed and needs no scope.",
-    icon: Bot,
+    icon: Cable,
   },
   {
     title: "Canonical door first",
@@ -456,7 +455,7 @@ function McpVisual() {
           <p className="mt-1 text-lg font-semibold">Your AI calls tools</p>
         </div>
         <Badge>
-          <Bot aria-hidden="true" />
+          <Cable aria-hidden="true" />
           tools
         </Badge>
       </div>

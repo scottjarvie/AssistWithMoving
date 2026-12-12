@@ -3,7 +3,7 @@ import { MovingParts, MovingKeeps } from "@/components/landing/moving-interactio
 import "../home-drawn.css";
 import type { Metadata } from "next";
 import {
-  Bot,
+  Cable,
   Boxes,
   Camera,
   CheckCircle2,
@@ -54,7 +54,7 @@ const featureCards = [
   {
     title: "Optional AI suggestions and review",
     copy: "Review optional AI suggestions for estimates, categories, box contents, duplicates, and assignments before applying them. A connected AI can also save work you request directly within its permissions; review steps you select still apply.",
-    icon: Bot,
+    icon: Cable,
   },
   {
     title: "API and MCP access",

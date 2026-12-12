@@ -1,5 +1,6 @@
 "use client";
 
+import { ManifestTools, QuickLook, useManifest } from "./manifest-tools";
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "convex/react";
@@ -14,13 +15,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { moveWorkspaceAnchorPath } from "@/lib/move-links";
@@ -68,11 +63,9 @@ type MoveQuestionsSummary = {
 };
 
 const severityClasses: Record<MoveQuestionSeverity, string> = {
-  critical:
-    "border-destructive/40 bg-destructive/10 text-destructive dark:text-red-300",
-  warning:
-    "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  info: "border-sky-500/30 bg-sky-500/5 text-sky-700 dark:text-sky-300",
+  critical: "border-destructive/40 bg-destructive/10 text-status-critical",
+  warning: "border-amber-500/35 bg-amber-500/10 text-status-warn",
+  info: "border-sky-500/30 bg-sky-500/5 text-status-info",
 };
 
 const categoryLabels: Record<MoveQuestionCategory, string> = {
@@ -134,11 +127,23 @@ export function MoveQuestionsPanel({
   householdId,
   moveId,
 }: MoveQuestionsPanelProps) {
+  const tools = useManifest();
   const [activeTask, setActiveTask] = useState<QuestionTask>("priority");
   const summary = useQuery(
     api.moveQuestions.summaryForMove,
     householdId && moveId ? { householdId, moveId } : "skip",
   ) as MoveQuestionsSummary | undefined;
+  const priority = summary?.topPrompts ?? [];
+  const otherOpen =
+    summary?.prompts.filter(
+      (prompt) =>
+        prompt.count > 0 && !priority.some((top) => top.key === prompt.key),
+    ) ?? [];
+  const prompts = tools.filter(
+    [...priority, ...otherOpen],
+    (p) => [p.title, p.question, p.detail].join(" "),
+    (p) => categoryLabels[p.category],
+  );
   const openAreaCount = summary
     ? Object.values(summary.categories).filter((count) => (count ?? 0) > 0)
         .length
@@ -160,10 +165,6 @@ export function MoveQuestionsPanel({
               <CircleHelp className="size-4 text-primary" aria-hidden="true" />
               Questions to resolve
             </CardTitle>
-            <CardDescription>
-              Missing details that affect move planning, documentation packets,
-              evidence quality, and load readiness.
-            </CardDescription>
           </div>
           {summary ? (
             <Badge
@@ -234,7 +235,7 @@ export function MoveQuestionsPanel({
             </p>
 
             <TabsContent value="priority" className="space-y-4">
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-3 gap-1">
                 <QuestionMetric
                   label="Critical"
                   value={summary.counts.critical}
@@ -252,8 +253,31 @@ export function MoveQuestionsPanel({
                 />
               </div>
 
-              <div className="grid gap-3 lg:grid-cols-2">
-                {summary.topPrompts.map((prompt) => (
+              <ManifestTools
+                state={tools}
+                label="questions"
+                facets={Object.values(categoryLabels)}
+                facetLabel="Areas"
+                extra={
+                  <Button asChild variant="outline" className="min-h-11">
+                    <Link
+                      href={`/app/moves/${moveId}/queue`}
+                      aria-label="Add handoff"
+                    >
+                      +
+                    </Link>
+                  </Button>
+                }
+              />
+              <div
+                className={
+                  tools.list
+                    ? "manifest-list grid gap-2"
+                    : "grid gap-3 lg:grid-cols-2"
+                }
+              >
+                {!prompts.length && <p role="status">No matching questions.</p>}
+                {prompts.map((prompt) => (
                   <QuestionPromptCard
                     key={prompt.key}
                     prompt={prompt}
@@ -334,36 +358,40 @@ function QuestionPromptCard({
   href: string;
 }) {
   return (
-    <Link
-      href={href}
+    <article
       className={cn(
-        "rounded-md border p-3 transition-colors hover:bg-muted/70",
+        "relative rounded-lg border p-3 transition-colors hover:bg-muted/70",
         severityClasses[prompt.severity],
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold">{prompt.title}</span>
+            <Link
+              href={href}
+              className="text-sm font-semibold after:absolute after:inset-0"
+            >
+              {prompt.title}
+            </Link>
             <Badge variant="outline">{categoryLabels[prompt.category]}</Badge>
           </div>
           <p className="mt-2 text-sm leading-6 text-foreground">
             {prompt.question}
           </p>
-          <p className="mt-1 text-xs leading-5 opacity-80">{prompt.detail}</p>
+          <QuickLook>{prompt.detail}</QuickLook>
         </div>
         <span className="font-mono text-2xl font-semibold leading-none">
           {prompt.count}
         </span>
       </div>
-    </Link>
+    </article>
   );
 }
 
 function LoadingState() {
   return (
     <div className="space-y-3">
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-1">
         {Array.from({ length: 3 }).map((_, index) => (
           <Skeleton key={index} className="h-20 rounded-md" />
         ))}
@@ -385,11 +413,11 @@ function QuestionMetric({
   return (
     <div
       className={cn(
-        "rounded-md border p-3",
+        "rounded-md border px-1.5 py-2 sm:p-3",
         value && severityClasses[severity],
       )}
     >
-      <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-normal text-muted-foreground">
+      <div className="flex items-center gap-1 text-xs font-medium text-foreground">
         {value ? (
           <AlertTriangle className="size-3.5" aria-hidden="true" />
         ) : null}

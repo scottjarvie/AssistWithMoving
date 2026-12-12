@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, ClipboardList, MapPinned, Sparkles } from "lucide-react";
+import { Check, ClipboardList, MapPinned, NotebookPen } from "lucide-react";
 
 import type { Id } from "../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -112,7 +112,7 @@ export function FirstMoveJourney({
               href: `/app/moves/${moveId}/overview#planning-results`,
               label: "See saved move work",
             }}
-            icon={Sparkles}
+            icon={NotebookPen}
           />
         </div>
       </div>

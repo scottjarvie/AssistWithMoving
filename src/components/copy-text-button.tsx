@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Clipboard } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -19,38 +18,53 @@ export function CopyTextButton({
 }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
+  const timer = useRef<number | undefined>(undefined);
+  const attempt = useRef(0);
+  useEffect(() => {
+    const active = attempt;
+    return () => {
+      active.current++;
+      window.clearTimeout(timer.current);
+    };
+  }, []);
+
   async function copyText() {
+    const current = ++attempt.current;
+    window.clearTimeout(timer.current);
+    let copied = false;
     try {
       await writeClipboard(text);
-      setState("copied");
-      window.setTimeout(() => setState("idle"), 2200);
+      copied = true;
     } catch {
-      setState("failed");
-      window.setTimeout(() => setState("idle"), 3200);
+      // Keep the fallback in the button itself, including in narrow sheets.
     }
+    if (current !== attempt.current) return;
+    setState(copied ? "copied" : "failed");
+    timer.current = window.setTimeout(
+      () => setState("idle"),
+      copied ? 2200 : 3200,
+    );
   }
 
-  const buttonText =
-    state === "copied" ? "Copied" : state === "failed" ? "Copy failed" : label;
-
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      onClick={copyText}
-      aria-label={ariaLabel ?? label}
-      className={cn("min-w-0 max-w-full shrink", className)}
-    >
-      {state === "copied" ? (
-        <Check aria-hidden="true" />
-      ) : (
-        <Clipboard aria-hidden="true" />
-      )}
-      <span className="min-w-0 truncate" aria-live="polite">
-        {buttonText}
-      </span>
-    </Button>
+    <span className="relative inline-flex min-w-0 max-w-full">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={copyText}
+        aria-label={ariaLabel ?? label}
+        className={cn("min-w-0 max-w-full px-3 whitespace-normal", className)}
+      >
+        <span role={state === "idle" ? undefined : "status"}>
+          {state === "copied"
+            ? "Copied"
+            : state === "failed"
+              ? "Select text"
+              : label}
+        </span>
+      </Button>
+    </span>
   );
 }
 
@@ -71,11 +85,10 @@ export async function writeClipboard(text: string) {
   textarea.style.left = "-9999px";
   textarea.style.top = "0";
   document.body.appendChild(textarea);
-  textarea.select();
-  const copied = document.execCommand("copy");
-  textarea.remove();
-
-  if (!copied) {
-    throw new Error("Copy command failed.");
+  try {
+    textarea.select();
+    if (!document.execCommand("copy")) throw new Error("Copy command failed.");
+  } finally {
+    textarea.remove();
   }
 }

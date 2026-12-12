@@ -7,7 +7,7 @@ import { usePhotoDisplayUrls } from "@/lib/use-photo-display-url";
 import {
   AlertTriangle,
   ArrowUpRight,
-  Bot,
+  ClipboardCheck,
   CheckCircle2,
   ChevronDown,
   ImageOff,
@@ -554,7 +554,7 @@ export function IngestionQueueList({
                   </span>
                   {entry.claimedByAgentLabel ? (
                     <Badge variant="secondary">
-                      <Bot className="size-3" aria-hidden="true" />
+                      <ClipboardCheck className="size-3" aria-hidden="true" />
                       {entry.claimedByAgentLabel}
                     </Badge>
                   ) : null}
@@ -932,7 +932,7 @@ export function IngestionQueueList({
     <Card id="ingestion-queue" size="sm">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Bot className="size-4 text-primary" aria-hidden="true" />
+          <ClipboardCheck className="size-4 text-primary" aria-hidden="true" />
           Agent queue
           <Tooltip>
             <TooltipTrigger asChild>

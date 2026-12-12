@@ -3,7 +3,12 @@
 @import "shadcn/tailwind.css";
 @import "../components/icons/icon-pack.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark {
+  &:where(.dark *) { @slot; }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(.light):not([data-theme="light"]) *) { @slot; }
+  }
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -287,3 +292,64 @@
   .family-roster-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 359px) { .family-roster-grid { grid-template-columns: minmax(0,1fr); } }
+
+:root { color-scheme: light dark; }
+.manifest-title, .moving-home :is(h1,h2), #main-content h1 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: -.032em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+h1.manifest-title { font-size: clamp(2.65rem, 4.7vw, 4.5rem); }
+h2.manifest-title, #main-content h1 { font-size: clamp(1.8rem, 3vw, 2.6rem); }
+:is(.manifest-title, .moving-home h1, .moving-home h2, #main-content h1) em { color: var(--status-ok); }
+.manifest-faq {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  overflow: clip;
+}
+#moving-faq-list details { border: 0; padding: 0; }
+#moving-faq-list details + details { border-top: 1px solid var(--border); }
+#moving-faq-list summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  min-height: 60px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 12px 20px;
+  outline-offset: -3px;
+}
+.manifest-faq summary::-webkit-details-marker { display: none; }
+.manifest-faq summary::after {
+  content: "";
+  box-sizing: border-box;
+  width: 1.9rem;
+  height: 1.9rem;
+  flex-shrink: 0;
+  border: 1px solid var(--status-ok);
+  border-radius: 50%;
+  color: var(--status-ok);
+  background: linear-gradient(45deg, transparent 39%, currentColor 40% 60%, transparent 61%) calc(50% - 3px) 52% / 7px 7px no-repeat,
+    linear-gradient(-45deg, transparent 39%, currentColor 40% 60%, transparent 61%) calc(50% + 3px) 52% / 7px 7px no-repeat;
+}
+.manifest-faq details[open] summary::after { transform: rotate(180deg); }
+.manifest-faq details[open], .manifest-faq summary:hover { background-color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .manifest-faq summary::after { transition: transform .2s ease-out; }
+}
+.manifest-current {
+  border: 1px solid var(--status-warn);
+  background: repeating-linear-gradient(-45deg, var(--status-warn) 0 2px, transparent 2px 5px);
+}
+
+.manifest-list > :is(article, div) {
+  border-radius: 0;
+  border-width: 0 0 1px;
+  padding-block: .4rem;
+}
+.manifest-list summary { padding-block: .25rem; }

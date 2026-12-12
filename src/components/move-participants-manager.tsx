@@ -4,7 +4,7 @@ import { type FormEvent, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import {
   ArrowRight,
-  Bot,
+  UserRoundCheck,
   Home,
   Mail,
   Phone,
@@ -252,7 +252,7 @@ export function MoveParticipantsManager({
                 className="size-4 rounded border-input"
               />
               <span className="flex items-center gap-1">
-                <Bot className="size-3.5 text-primary" aria-hidden="true" />
+                <UserRoundCheck className="size-3.5 text-primary" aria-hidden="true" />
                 Let them run my capture queue with their own AI agent
               </span>
             </label>
@@ -275,7 +275,7 @@ export function MoveParticipantsManager({
         {canManage && people.some((p) => !p.isSelf && p.userId) ? (
           <div className="rounded-md border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
             <p className="flex items-center gap-1.5 font-medium text-foreground">
-              <Bot className="size-3.5 text-primary" aria-hidden="true" />
+              <UserRoundCheck className="size-3.5 text-primary" aria-hidden="true" />
               Capture queues &amp; AI agents
             </p>
             <p className="mt-1">
@@ -539,12 +539,12 @@ function ParticipantRow({
           {agentOff ? <Badge variant="destructive">Agent off</Badge> : null}
           {runsMyQueue ? (
             <Badge variant="secondary" className="gap-1">
-              <Bot className="size-3" aria-hidden="true" />
+              <UserRoundCheck className="size-3" aria-hidden="true" />
               Runs your queue
             </Badge>
           ) : (person.canRunQueueForUserIds?.length ?? 0) > 0 ? (
             <Badge variant="secondary" className="gap-1">
-              <Bot className="size-3" aria-hidden="true" />
+              <UserRoundCheck className="size-3" aria-hidden="true" />
               Runs a shared queue
             </Badge>
           ) : null}
@@ -560,7 +560,7 @@ function ParticipantRow({
       {canShareMyQueue ? (
         <div className="mt-3 rounded-md border border-border bg-muted/20 p-2.5">
           <p className="flex items-center gap-1.5 text-xs font-medium">
-            <Bot className="size-3.5 text-primary" aria-hidden="true" />
+            <UserRoundCheck className="size-3.5 text-primary" aria-hidden="true" />
             Share your queue
           </p>
           <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
@@ -588,7 +588,7 @@ function ParticipantRow({
                 onClick={toggleQueueDelegation}
                 title="Let this person run your capture queue with their own AI agent"
               >
-                <Bot aria-hidden="true" />
+                <UserRoundCheck aria-hidden="true" />
                 {runsMyQueue
                   ? "Stop them running my queue"
                   : "Let them run my queue"}
@@ -630,7 +630,7 @@ function ParticipantRow({
                 disabled={busy}
                 onClick={toggleAgent}
               >
-                <Bot aria-hidden="true" />
+                <UserRoundCheck aria-hidden="true" />
                 {agentOff ? "Allow agent" : "Block agent"}
               </Button>
             ) : null}
