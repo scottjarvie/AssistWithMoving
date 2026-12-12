@@ -1,36 +1,59 @@
-import { PackingRoute } from "@/components/packing-route";
+/**
+ * /ai — the people's page for connecting an assistant (the Connect tab).
+ *
+ * Law 24 (Taste Lab round 2): "your AI" is two pages, one for people and one
+ * for the AI. This page is for people: one card with the address to paste,
+ * short steps, a prompt suggestion, and a FAQ that carries the permissions,
+ * limits, refusals, the honest status, the other doors and the AI Tools (MCP)
+ * list. Ideas live at /ai/ideas, "Your connection" at /settings/ai, and
+ * everything an assistant needs is in /ai.txt, /llms.txt and /llms-full.txt.
+ *
+ * The facts below stay in this file on purpose: the documentation-truth tests
+ * (tests/unit/mcp-capabilities.test.ts) read it to keep the catalog, the four
+ * doors, the Partial status and the never-permitted ceiling honest.
+ *
+ * Site rule kept (Site Guide §3, named-client proof Partial): public copy
+ * stays client-neutral, so this page names the requirement, never an AI
+ * product, until a named client completes the end-to-end lifecycle.
+ */
 import siteBrief from "../../../../shared/moving-site-brief.json";
-import { MovingExamples } from "@/components/landing/moving-examples";
 import connectionPolicy from "../../../../shared/ai-connection-policy.json";
 import Link from "next/link";
 import type { Metadata } from "next";
 import {
   ArrowRight,
   Camera,
-  ChevronDown,
   ClipboardList,
-  DoorOpen,
   MessageSquareText,
   ShieldCheck,
   Truck,
+  Wrench,
 } from "lucide-react";
 
-import {
-  PublicBand,
-  PublicPageChrome,
-} from "@/components/public-page-chrome";
+import { PublicPageChrome } from "@/components/public-page-chrome";
 import type { PublicNavigationMode } from "@/components/public-page-chrome";
-import { CopyTextButton } from "@/components/copy-text-button";
 import { Badge } from "@/components/ui/badge";
+import { IconDisclosure } from "@/components/ui/icon-disclosure";
+import { AiFamilyTabs } from "@/components/ai-family-tabs";
+import {
+  AiHeroVisual,
+  ConnectCard,
+  FaqItem,
+  FaqList,
+  INLINE_LINK,
+  PromptSuggestionCard,
+  StepList,
+} from "./ai-page-sections";
+import { FaqHashOpener } from "./faq-hash-opener";
 
 export const metadata: Metadata = {
   title: "Use Assist With Moving with your chosen AI",
   description:
-    "The grant, the tools, the connection doors, and the honest capability state for using Assist With Moving with an AI you choose.",
+    "Connect the AI you already use to your move: one address to paste, short steps, and plain answers about what it may do and how you limit it.",
 };
 
-// The one canonical door. The other three are named honestly further down the
-// page; none of them share this catalog.
+// The one canonical door. The other three are named honestly in the FAQ;
+// none of them share this catalog.
 const canonicalEndpoint = "https://movingmanifest.com/mcp";
 
 const starterPrompt =
@@ -124,20 +147,28 @@ const quickCapabilities = [
   },
 ];
 
+/** Short headline first; the full sentence opens on request (Law 22). */
 const setupSteps = [
-  "Create your private move and keep only the context that is useful now.",
-  "Leave a Queue handoff in your own words when work should survive the chat.",
-  "Paste the endpoint into an AI that speaks remote MCP with OAuth, and sign in.",
-  "Review your connection: optionally limit its moves, operations, or end date.",
-  "Ask it to save finished work, then review the result inside the move.",
-];
-
-const examplePrompts = [
-  "Create a move from Nashua, New Hampshire to Tucson, Arizona with my Ram truck, Toyota Tundra, trailer, and moving company shipment.",
-  "Add these photos as inventory in the Den. Estimate obvious fields, choose confidence from the evidence, and tell me what needs measuring later.",
-  "Add this packed office box with these photos, dimensions, weight, and the contents I describe.",
-  "Find everything marked sell and draft Facebook Marketplace titles, descriptions, price ranges, and research notes.",
-  "Build a move-day checklist for unboxed, fragile, high-value, first-night, or personal-transport items.",
+  {
+    headline: "Create your private move",
+    detail: "Create your private move and keep only the context that is useful now.",
+  },
+  {
+    headline: "Leave a Queue handoff",
+    detail: "Leave a Queue handoff in your own words when work should survive the chat.",
+  },
+  {
+    headline: "Add the address and sign in",
+    detail: "Paste the address above into an AI that speaks remote MCP with sign-in (OAuth), and sign in.",
+  },
+  {
+    headline: "Review its access",
+    detail: "Review your connection: optionally limit its moves, operations, or end date.",
+  },
+  {
+    headline: "Review the saved work",
+    detail: "Ask it to save finished work, then review the result inside the move.",
+  },
 ];
 
 const safetyRules = [
@@ -161,23 +192,23 @@ const neverPermitted = [
 const connectionDoors = [
   {
     name: "https://movingmanifest.com/mcp",
-    role: "Canonical",
-    copy: "Sign-in creates a full-access grant by default. The tool list on this page, and nothing outside it.",
+    role: "Main address",
+    copy: "Sign-in creates a full-access grant by default. The AI Tools (MCP) list on this page, and nothing outside it.",
   },
   {
     name: "https://movingmanifest.com/mcp/connect",
-    role: "Legacy compatibility",
+    role: "Older address",
     copy: "Keeps connections that were made through the older gateway working. A different and larger catalog, governed by that older gateway rather than by grants. Not the same door and not the same tools.",
   },
   {
     name: "https://movingmanifest.com/api/mcp",
-    role: "API key only",
-    copy: "Takes a scoped mmk_ key and never offers sign-in. Its own separate catalog for headless or non-OAuth tools.",
+    role: "Helper key only",
+    copy: "Takes a scoped mmk_ helper key and never offers sign-in. Its own separate catalog for tools that cannot sign in.",
   },
   {
     name: "assistwithmoving-mcp",
-    role: "Local package",
-    copy: "Runs on your own machine with the same kind of scoped key, serving the API-key catalog rather than the canonical one.",
+    role: "On your computer",
+    copy: "Runs on your own machine with the same kind of scoped helper key, serving the helper-key catalog rather than the main one.",
   },
 ];
 
@@ -185,7 +216,7 @@ const connectionTruth = [
   {
     status: "Partial",
     title: "Bring your AI",
-    copy: "The endpoint, the five powers, the grant boundary, the Queue workflow, and immediate revocation are built. No AI product has yet completed a full connect, read, save, revoke, and person-restore run against it, and the provider-side setup for verified client identity is not finished. Any AI that speaks remote Streamable HTTP MCP with compatible OAuth can attempt it; that is a requirement, not a promise about a particular product.",
+    copy: "The address, the five powers, the grant boundary, the Queue workflow, and immediate revocation are built. No AI product has yet completed a full connect, read, save, revoke, and person-restore run against it, and the provider-side setup for verified client identity is not finished. Any AI that speaks remote Streamable HTTP MCP with compatible OAuth can attempt it; that is a requirement, not a promise about a particular product.",
   },
   {
     status: "Current",
@@ -195,7 +226,7 @@ const connectionTruth = [
   {
     status: "Current",
     title: "Scoped helper key",
-    copy: "The separate API-key catalog supports headless tools and clients without OAuth. Each key has its own permissions and can be revoked in Settings.",
+    copy: "The separate helper-key catalog supports tools that run without sign-in. Each key has its own permissions and can be revoked in Settings.",
   },
   {
     status: "Current",
@@ -208,266 +239,239 @@ export default function AiAssistantPage() {
   return (
     <PublicPageChrome
       title={<>Bring your own AI — <em>you stay in charge</em></>}
-      description="Keep your room measurements, packing photos and decisions together as you switch assistants. Connecting grants full access with no end date by default. You can limit or revoke it in AI connections."
+      description="Use the assistant you already have. It keeps your room measurements, packing photos and decisions together, and you can limit or revoke it any time."
       primaryAction={{ href: "/ai/start", label: "Start AI setup" }}
       secondaryAction={{
         href: "/llms.txt",
         label: "AI-readable guide",
         navigation: "document",
       }}
-      visual={<AssistantVisual />}
+      visual={<AiHeroVisual />}
     >
-      <PublicBand><MovingExamples /></PublicBand>
-      <p className="mx-auto max-w-5xl px-6 pt-6 leading-7">{siteBrief}</p>
-      <p className="mx-auto max-w-5xl p-6 leading-7">{connectionPolicy.instructions}</p>
-      <PublicBand>
-        <div className="grid gap-6 lg:grid-cols-[0.85fr_1.15fr]">
-          <div>
-            <h2 className="mt-4 text-2xl font-semibold tracking-normal">
-              Start with the move, not the connection.
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              Create a private move and leave a Queue handoff first. Then paste
-              the endpoint below into an AI that speaks remote Streamable HTTP
-              MCP with compatible OAuth and sign in. Connecting grants full access
-              with no end date by default; review or narrow it in AI connections.
-            </p>
-            <p className="mt-5 font-mono text-xs leading-5 text-muted-foreground">
-              {canonicalEndpoint}
-            </p>
-          </div>
-          <div className="rounded-md border border-primary/25 bg-primary/5 p-4">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <MessageSquareText className="size-4 text-primary" aria-hidden="true" />
-              Paste this into a compatible AI
-            </div>
-            <blockquote className="mt-3 border-l-2 border-primary pl-3 text-sm leading-6">
-              {starterPrompt}
-            </blockquote>
-            <CopyTextButton
-              text={starterPrompt}
-              label="Copy prompt"
-              ariaLabel="Copy the setup prompt"
-              className="mt-4 min-h-11"
-            />
-          </div>
-        </div>
-      </PublicBand>
+      <div className="mx-auto w-full max-w-4xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+        <AiFamilyTabs current="connect" />
 
-      <PublicBand>
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {quickCapabilities.map((card) => (
-            <div key={card.title} className="rounded-md border border-border p-4">
-              <h2 className="flex items-center gap-2 text-base font-semibold tracking-normal">
-                <card.icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
-                {card.title}
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                {card.copy}
+        <ConnectCard
+          address={canonicalEndpoint}
+          note={
+            <>
+              Your assistant then opens Assist With Moving so you can sign in.
+              Connecting grants full access, including future scopes, with no
+              end date by default; narrow or revoke it any time in{" "}
+              <Link prefetch={false} href="/settings/ai" className={INLINE_LINK}>
+                AI connections
+              </Link>
+              .
+            </>
+          }
+          technical={
+            <>
+              <p>
+                The address speaks MCP (Model Context Protocol) over remote
+                Streamable HTTP, with compatible OAuth for sign-in. Any AI that
+                speaks both can connect; that is a requirement, not a promise
+                about a particular product.
               </p>
-            </div>
-          ))}
-        </div>
-      </PublicBand>
-
-      <PublicBand>
-        <div className="grid gap-6 lg:grid-cols-[0.72fr_1.28fr]">
-          <div>
-            <h2 className="mt-4 text-2xl font-semibold tracking-normal">
-              Five approvals, and the tools each one unlocks.
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              Your AI is shown only the tools your grant covers. Everything else
-              is not merely refused — it is not listed at all. One tool,
-              describe_connection, is always there so your AI can tell you what
-              it is missing instead of failing silently.
-            </p>
-          </div>
-          <div className="grid gap-3">
-            {canonicalToolCatalog.map((entry) => (
-              <article key={entry.scope} className="rounded-md border border-border p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-semibold">{entry.label}</h3>
-                  <Badge variant="outline">{entry.scope}</Badge>
-                </div>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  {entry.copy}
-                </p>
-                <p className="mt-2 font-mono text-xs leading-5 text-muted-foreground">
-                  {entry.tools.join(", ")}
-                </p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </PublicBand>
-
-      <PublicBand>
-        <div className="grid gap-6 lg:grid-cols-[0.72fr_1.28fr]">
-          <div>
-            <h2 className="mt-4 text-2xl font-semibold tracking-normal">
-              Current and Partial are different.
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              We would rather tell you what is unfinished than let a page imply
-              a connection that nobody has completed end to end yet.
-            </p>
-          </div>
-          <div className="grid gap-3">
-            {connectionTruth.map((item) => (
-              <article key={item.title} className="rounded-md border border-border p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={item.status === "Current" ? "default" : "outline"}>
-                    {item.status}
-                  </Badge>
-                  <h3 className="font-semibold">{item.title}</h3>
-                </div>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  {item.copy}
-                </p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </PublicBand>
-
-      <PublicBand>
-        <div className="grid gap-6 lg:grid-cols-[0.7fr_1.3fr]">
-          <div>
-            <h2 className="mt-4 text-2xl font-semibold tracking-normal">
-              Only one of these is the canonical door.
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              The others exist, and they are not equivalent. Their tool
-              catalogs are different from each other, so a tool working in one
-              place says nothing about another.
-            </p>
-          </div>
-          <div className="grid gap-3">
-            {connectionDoors.map((door) => (
-              <article key={door.name} className="rounded-md border border-border p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <DoorOpen className="size-4 text-primary" aria-hidden="true" />
-                  <span className="break-all font-mono text-xs">{door.name}</span>
-                  <Badge variant="outline">{door.role}</Badge>
-                </div>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  {door.copy}
-                </p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </PublicBand>
-
-      <PublicBand>
-        <div className="grid gap-6 lg:grid-cols-[0.7fr_1.3fr]">
-          <div>
-            <h2 className="mt-4 text-2xl font-semibold tracking-normal">
-              One durable loop.
-            </h2>
-          </div>
-          <ol className="grid gap-3 sm:grid-cols-2">
-            {setupSteps.map((step, index) => (
-              <li key={step} className="rounded-md border border-border p-4">
-                <div className="flex items-start gap-3">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">
-                    {index + 1}
-                  </span>
-                  <p className="text-sm leading-6 text-muted-foreground">{step}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </PublicBand>
-
-      <PublicBand>
-        <div className="grid gap-3 lg:grid-cols-3">
-          <ExpandableSection title="Examples of what your AI can do">
-            <ul className="space-y-2">
-              {examplePrompts.map((example) => (
-                <li key={example}>{example}</li>
-              ))}
-            </ul>
-          </ExpandableSection>
-          <ExpandableSection title="What this connection can never do">
-            <ul className="space-y-2">
-              {neverPermitted.map((rule) => (
-                <li key={rule}>{rule}</li>
-              ))}
-            </ul>
-          </ExpandableSection>
-          <ExpandableSection title="Safety basics">
-            <ul className="space-y-2">
-              {safetyRules.map((rule) => (
-                <li key={rule}>{rule}</li>
-              ))}
-            </ul>
-          </ExpandableSection>
-          <ExpandableSection title="No connection? Hand the work over by copy and paste">
-            <p>
-              Open the Queue item in your move and copy its bounded brief into
-              any AI, however you normally work. Paste the result back into the
-              same Queue item and mark it Done. Nothing about this path needs
-              MCP, OAuth, or a key, and the handoff still keeps its scope,
-              instructions, evidence references, and result.
-            </p>
-          </ExpandableSection>
-          <ExpandableSection title="If your AI loses tools after an update">
-            <p>
-              A client can hold on to an old tool list. If a tool that used to
-              work starts failing, or a new one never appears, disconnect the
-              connection and connect again. Your saved move work is untouched,
-              and your grant stays as you approved it.
-            </p>
-          </ExpandableSection>
-          <ExpandableSection title="Technical docs for your AI">
-            <div className="grid gap-2">
-              <DocLink
-                href="/llms-full.txt"
-                title="Full AI guide"
-                navigation="document"
-              />
-              <DocLink
-                href="/ai.txt"
-                title="Short agent guide"
-                navigation="document"
-              />
-              <DocLink
-                href="/openapi.json"
-                title="OpenAPI contract"
-                navigation="document"
-              />
-              <DocLink href="/api" title="REST API overview" />
-              <DocLink href="/mcp/guide" title="MCP overview" />
-              <DocLink href="/settings/ai" title="AI connections" />
-            </div>
-          </ExpandableSection>
-        </div>
-      </PublicBand>
-    </PublicPageChrome>
-  );
-}
-
-function ExpandableSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <details className="group rounded-md border border-border p-4 text-sm leading-6 text-muted-foreground open:bg-muted/25">
-      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-base font-medium text-foreground">
-        {title}
-        <ChevronDown
-          className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
-          aria-hidden="true"
+              <p>
+                Your AI reads its own briefing at{" "}
+                <a href="/ai.txt" className={INLINE_LINK}>/ai.txt</a>.
+              </p>
+            </>
+          }
         />
-      </summary>
-      <div className="mt-3">{children}</div>
-    </details>
+
+        <section id="steps" aria-labelledby="steps-title" className="scroll-mt-24">
+          <h2 id="steps-title" className="mb-2 text-xl font-semibold tracking-normal">
+            Set it up
+          </h2>
+          <StepList steps={setupSteps} />
+        </section>
+
+        <PromptSuggestionCard prompt={starterPrompt} />
+
+        <section id="faq" aria-labelledby="ai-faq-title" className="scroll-mt-24">
+          <h2 id="ai-faq-title" className="manifest-title mb-4">
+            Frequently Asked <em>Questions</em>
+          </h2>
+          <FaqList>
+            <FaqItem id="which-ai" question="Which AI can I use?">
+              <p>
+                Any assistant that can add a connector — some apps call it a
+                custom connector, an integration or an MCP server — and that
+                speaks remote Streamable HTTP MCP with compatible OAuth. Paste
+                the address above and follow your app’s steps. No product has
+                finished our full end-to-end check yet; see “What works today?”
+                below.
+              </p>
+            </FaqItem>
+
+            <FaqItem id="permissions" question={connectionPolicy.question}>
+              <p>{connectionPolicy.answer}</p>
+              <ul className="space-y-3">
+                {quickCapabilities.map((card) => (
+                  <li key={card.title} className="flex gap-3">
+                    <card.icon
+                      className="mt-1 size-4 shrink-0 text-primary"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <span className="block font-medium text-foreground">
+                        {card.title}
+                      </span>
+                      {card.copy}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </FaqItem>
+
+            <FaqItem id="boundaries" question="What can’t my AI do?">
+              <p>This connection can never:</p>
+              <ul className="list-disc space-y-1 pl-5">
+                {neverPermitted.map((rule) => (
+                  <li key={rule}>{rule}</li>
+                ))}
+              </ul>
+            </FaqItem>
+
+            <FaqItem id="safety" question="How is my move kept safe?">
+              <ul className="list-disc space-y-1 pl-5">
+                {safetyRules.map((rule) => (
+                  <li key={rule}>{rule}</li>
+                ))}
+              </ul>
+            </FaqItem>
+
+            <FaqItem
+              id="troubleshooting"
+              question="My AI lost a tool or got refused. What now?"
+            >
+              <p>
+                A client can hold on to an old tool list. If a tool that used to
+                work starts failing, or a new one never appears, disconnect the
+                connection and connect again. Your saved move work is untouched,
+                and your grant stays as you approved it.
+              </p>
+              <p>
+                If something is refused, your AI can check what it is allowed
+                to do (describe_connection) and tell you what is missing instead
+                of failing silently. Only you can give access back, in Settings.
+              </p>
+            </FaqItem>
+
+            <FaqItem
+              id="no-connection"
+              question="No connection? Hand the work over by copy and paste"
+            >
+              <p>
+                Open the Queue item in your move and copy its bounded brief into
+                any AI, however you normally work. Paste the result back into the
+                same Queue item and mark it Done. Nothing about this path needs
+                MCP, OAuth, or a key, and the handoff still keeps its scope,
+                instructions, evidence references, and result.
+              </p>
+            </FaqItem>
+
+            <FaqItem id="checked" question="What works today, and what is unfinished?">
+              <p>
+                We would rather tell you what is unfinished than let a page imply
+                a connection that nobody has completed end to end yet.
+              </p>
+              <ul className="space-y-3">
+                {connectionTruth.map((item) => (
+                  <li key={item.title}>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Badge variant={item.status === "Current" ? "default" : "outline"}>
+                        {item.status}
+                      </Badge>
+                      <span className="font-medium text-foreground">{item.title}</span>
+                    </span>
+                    <span className="mt-1 block">{item.copy}</span>
+                  </li>
+                ))}
+              </ul>
+            </FaqItem>
+
+            <FaqItem id="other-ways" question="Are there other ways to connect?">
+              <p>
+                Yes, but only one is the main address. The others exist, and
+                they are not equivalent: their tool lists differ, so a tool
+                working in one place says nothing about another.
+              </p>
+              <ul className="space-y-3">
+                {connectionDoors.map((door) => (
+                  <li key={door.name}>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="break-all font-mono text-xs text-foreground">
+                        {door.name}
+                      </span>
+                      <Badge variant="outline">{door.role}</Badge>
+                    </span>
+                    <span className="mt-1 block">{door.copy}</span>
+                  </li>
+                ))}
+              </ul>
+            </FaqItem>
+
+            <FaqItem id="tools" question="What are the AI Tools (MCP)?">
+              <p>
+                The actions your AI can take here, in five approvals plus the
+                connection controls. Your AI is shown only the tools your grant
+                covers; everything else is not merely refused, it is not listed
+                at all. One tool, describe_connection, is always there so your AI
+                can tell you what it is missing.
+              </p>
+              <ul className="flex flex-col">
+                {canonicalToolCatalog.map((entry) => (
+                  <li
+                    key={entry.scope}
+                    className="border-t border-border first:border-t-0"
+                  >
+                    <IconDisclosure
+                      icon={<Wrench />}
+                      text={
+                        <span className="text-sm text-foreground">{entry.label}</span>
+                      }
+                      label={entry.label}
+                      panelClassName="space-y-1 pb-3 pl-10"
+                    >
+                      <p>{entry.copy}</p>
+                      <p className="font-mono text-xs leading-5">
+                        {entry.scope} · {entry.tools.join(", ")}
+                      </p>
+                    </IconDisclosure>
+                  </li>
+                ))}
+              </ul>
+            </FaqItem>
+
+            <FaqItem id="for-your-ai" question="Is there a version of this page for my AI?">
+              <p>
+                Yes. Your AI reads the same rules, permissions and refusals in
+                plain text, so this page does not have to.
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <DocLink href="/ai.txt" title="Short agent guide" navigation="document" />
+                <DocLink href="/llms-full.txt" title="Full AI guide" navigation="document" />
+                <DocLink href="/openapi.json" title="OpenAPI contract" navigation="document" />
+                <DocLink href="/api" title="REST API overview" />
+                <DocLink href="/mcp/guide" title="MCP overview" />
+              </div>
+              <IconDisclosure
+                icon={<MessageSquareText />}
+                text="What your AI is told first"
+                label="What your AI is told first"
+                panelClassName="space-y-3 pb-1 pt-1"
+              >
+                <p>{siteBrief}</p>
+                <p>{connectionPolicy.instructions}</p>
+              </IconDisclosure>
+            </FaqItem>
+          </FaqList>
+        </section>
+        <FaqHashOpener />
+      </div>
+    </PublicPageChrome>
   );
 }
 
@@ -481,7 +485,7 @@ function DocLink({
   navigation?: PublicNavigationMode;
 }) {
   const className =
-    "inline-flex min-h-11 items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-foreground hover:bg-muted/40";
+    "inline-flex min-h-11 items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2 text-foreground hover:bg-muted/40";
   const content = (
     <>
       {title}
@@ -501,38 +505,5 @@ function DocLink({
     <Link prefetch={false} href={href} className={className}>
       {content}
     </Link>
-  );
-}
-
-function AssistantVisual() {
-  return (
-    <div className="rounded-md border border-border bg-card p-4 shadow-xl shadow-black/25">
-      <PackingRoute className="mx-auto w-48" />
-      <h2 className="text-lg font-medium">Give your chosen AI the right move context.</h2>
-      <ol className="divide-y divide-border">
-        {[
-          ["1", "Create a private move."],
-          ["2", "Leave a durable Queue handoff."],
-          ["3", "Connect from a compatible AI; review or narrow its access in settings."],
-          ["4", "Review saved work inside the move."],
-        ].map(([step, copy]) => (
-          <li key={step} className="flex gap-3 py-3">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">
-              {step}
-            </span>
-            <p className="text-sm leading-6 text-muted-foreground">{copy}</p>
-          </li>
-        ))}
-      </ol>
-      <div className="mt-1 rounded-md border border-primary/25 bg-primary/5 p-3 text-sm leading-6">
-        <span className="flex items-center gap-2 font-medium">
-          You stay in control
-        </span>
-        <p className="mt-2 text-muted-foreground">
-          Sign-in ties calls to your account, the grant decides what may be
-          done, and revoking it refuses the very next call.
-        </p>
-      </div>
-    </div>
   );
 }

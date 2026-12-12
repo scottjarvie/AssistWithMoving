@@ -91,7 +91,7 @@ describe("support path", () => {
     expect(new URL(supportDeskUrl()).searchParams.get("page")).toBeNull();
   });
 
-  it("puts the support desk, Support and Feedback on every public page through the shared footer", () => {
+  it("puts the support desk, Support and Give us feedback on every public page through the shared footer", () => {
     const { container } = render(<PublicFooter />);
 
     const desk = screen.getByRole("link", { name: supportDesk.name });
@@ -101,7 +101,7 @@ describe("support path", () => {
     for (const link of screen.getAllByRole("link", { name: "Support" })) {
       expect(link).toHaveAttribute("href", "/support");
     }
-    expect(screen.getByRole("link", { name: "Feedback" })).toHaveAttribute("href", "/feedback");
+    expect(screen.getByRole("link", { name: "Give us feedback" })).toHaveAttribute("href", "/feedback");
     expect(container).toHaveTextContent(/runs no mailbox of its own/i);
   });
 

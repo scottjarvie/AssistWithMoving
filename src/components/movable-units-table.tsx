@@ -70,10 +70,18 @@ import { toastSaved, toastError } from "@/lib/toast";
 import {
   compareBy,
   DEFAULT_SORT_FIELD,
+  INVENTORY_SORT_OPTIONS,
   type SortableEntry,
   type SortFieldId,
 } from "@/lib/inventory-sort";
 import { SortMenu } from "@/components/inventory-sort-menu";
+
+// In the table view, Unit, Location, Weight, Density and Load sort from their
+// column headers (with aria-sort). The Sort menu then offers only the orders
+// that are not a sortable column (Law 26).
+const TABLE_ONLY_SORT_OPTIONS = INVENTORY_SORT_OPTIONS.filter((option) =>
+  ["added", "volume", "boxNumber", "itemNumber"].includes(option.id),
+);
 import { useScrollRestoration } from "@/components/use-scroll-restoration";
 import {
   buildMovableUnits,
@@ -749,6 +757,7 @@ export function MovableUnitsTable({
           sort={
             <SortMenu
               value={sortField}
+              options={tools.list ? TABLE_ONLY_SORT_OPTIONS : undefined}
               onChange={(field) => {
                 setSortField(field);
                 // Clear any column-header sort so the chosen preset is what shows.

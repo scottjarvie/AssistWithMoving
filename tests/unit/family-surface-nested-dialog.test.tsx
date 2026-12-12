@@ -39,7 +39,7 @@ async function openFeedbackFromMenu() {
   render(<SignedInAccountSurface {...identity} isAdmin={false} signOut={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
   await screen.findByRole("link", { name: "Settings" });
-  const trigger = screen.getByRole("button", { name: "Feedback" });
+  const trigger = screen.getByRole("button", { name: "Give us feedback" });
   expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
   fireEvent.click(trigger);
   const dialog = document.querySelector<HTMLDialogElement>("dialog.feedback-dialog")!;

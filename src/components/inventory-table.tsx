@@ -181,7 +181,7 @@ const inventoryTaskTabs: Array<{
 
 function formatInventoryTaskCount(task: InventoryTaskTab, count: number) {
   if (task === "browse") {
-    return `${count} ${count === 1 ? "record" : "records"}`;
+    return `${count} ${count === 1 ? "result" : "results"}`;
   }
   return `${count}`;
 }
@@ -1360,7 +1360,11 @@ export function InventoryTable({
                 <div>
                   <h3 className="text-sm font-semibold">Inventory records</h3>
                   <p className="text-xs text-muted-foreground" role="status">
-                    {loadingItems ? "Loading records…" : `${filteredItems.length} of ${totalItemCount} records`}
+                    {loadingItems
+                      ? "Loading results…"
+                      : filteredItems.length === totalItemCount
+                        ? `${totalItemCount} ${totalItemCount === 1 ? "result" : "results"}`
+                        : `${filteredItems.length} of ${totalItemCount} results`}
                     {selectedCount ? ` · ${selectedCount} selected` : ""}
                   </p>
                 </div>

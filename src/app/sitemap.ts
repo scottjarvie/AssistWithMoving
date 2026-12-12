@@ -11,6 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ["/features", 0.8],
     ["/ai", 0.9],
     ["/ai/start", 0.8],
+    ["/ai/ideas", 0.6],
     ["/api", 0.7],
     ["/mcp/guide", 0.7],
     ["/updates", 0.6],

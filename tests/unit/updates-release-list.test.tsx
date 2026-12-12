@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -21,6 +21,7 @@ describe("UpdatesReleaseList", () => {
     const latestArticle = container.querySelector("#release-0-4-0-2026-08-12");
 
     expect(latestArticle).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Read more about v0.4.0" }));
     expect(screen.getByRole("button", { name: "Quick read" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -53,6 +54,7 @@ describe("UpdatesReleaseList", () => {
     const latest = within(
       container.querySelector("#release-0-3-0-2026-07-27") as HTMLElement,
     );
+    await user.click(latest.getByRole("button", { name: "Read more about v0.3.0" }));
     const createdExpansion = latest.getByRole("button", {
       name: "Show all 8 Created changes in v0.3.0",
     });
@@ -100,5 +102,33 @@ describe("UpdatesReleaseList", () => {
 
     expect(educationalCopy).toBeInTheDocument();
     expect(educationalCopy.parentElement).toHaveAttribute("hidden");
+  });
+
+  it("shows each release as its headline and date, with the body behind Read more (Law 22)", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <UpdatesReleaseList entries={publicReleaseEntries} />,
+    );
+    const [newest, older] = publicReleaseEntries;
+    const newestToggle = screen.getByRole("button", {
+      name: `Show less about v${newest.version}`,
+    });
+    expect(newestToggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(newest.summary)).toBeVisible();
+
+    const olderToggle = screen.getByRole("button", {
+      name: `Read more about v${older.version}`,
+    });
+    expect(olderToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("heading", { name: older.title })).toBeVisible();
+    const olderBody = container.querySelector(
+      `#${olderToggle.getAttribute("aria-controls")}`,
+    );
+    expect(olderBody).toHaveAttribute("hidden");
+
+    await user.click(olderToggle);
+    expect(olderToggle).toHaveAttribute("aria-expanded", "true");
+    expect(olderBody).not.toHaveAttribute("hidden");
+    expect(screen.getByText(older.summary)).toBeVisible();
   });
 });

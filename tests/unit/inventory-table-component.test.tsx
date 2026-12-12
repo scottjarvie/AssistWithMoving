@@ -190,7 +190,7 @@ describe("InventoryTable", () => {
 
     // Find/filter controls.
     expect(screen.getByText("Find and filter")).toBeInTheDocument();
-    expect(screen.getByText("1 of 1 records")).toBeInTheDocument();
+    expect(screen.getByText("1 result")).toBeInTheDocument();
     expect(screen.getByLabelText("Search inventory")).toBeInTheDocument();
     expect(screen.getByText("Columns")).toBeInTheDocument();
 
@@ -233,7 +233,7 @@ describe("InventoryTable", () => {
     );
     expect(screen.getByLabelText("New item name")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: "Browse: 1 record" }));
+    await user.click(screen.getByRole("tab", { name: "Browse: 1 result" }));
     await user.click(screen.getByRole("button", { name: "Bulk paste" }));
 
     expect(screen.getByRole("tab", { name: "Bulk paste" })).toHaveAttribute(
@@ -258,7 +258,7 @@ describe("InventoryTable", () => {
     );
 
     expect(
-      screen.getByRole("tab", { name: "Browse: 1 record" }),
+      screen.getByRole("tab", { name: "Browse: 1 result" }),
     ).toHaveAttribute("data-state", "active");
     expect(
       screen.getByText(

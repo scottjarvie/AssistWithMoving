@@ -178,14 +178,14 @@ export function MovingFaq({ standalone = false }: { standalone?: boolean }) {
       <div id="moving-faq-list" className="manifest-faq">
         {movingFaqs.map((faq) => (
           <details key={faq.question}>
-            <summary>{faq.question}</summary>
+            <summary data-marker="own">{faq.question}</summary>
             <div className="max-w-3xl px-5 pb-5 text-sm leading-7 text-muted-foreground">
               {faq.answer}
             </div>
           </details>
         ))}
         <details>
-          <summary>How do I change my assistant’s access?</summary>
+          <summary data-marker="own">How do I change my assistant’s access?</summary>
           <AiAccessFaq />
         </details>
       </div>

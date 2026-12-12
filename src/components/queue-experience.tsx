@@ -218,7 +218,7 @@ function QueueConnectionNote({
           </p>
           {loading ? null : (
             <details className="group mt-1 text-sm">
-              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-foreground [&::-webkit-details-marker]:hidden">
+              <summary data-marker="own" className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-foreground [&::-webkit-details-marker]:hidden">
                 How Queue access works
                 <ChevronDown
                   className="size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"

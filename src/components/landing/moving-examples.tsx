@@ -70,7 +70,7 @@ export function MovingExamples({ embedded = false }: { embedded?: boolean } = {}
         {questions.map(([question, outcome], index) => (
           <article
             key={question}
-            className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card p-4 sm:grid-cols-[auto_1fr_auto] sm:px-6"
+            className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-card p-4 sm:gap-x-4 sm:px-6"
           >
             <span
               aria-hidden
@@ -84,10 +84,12 @@ export function MovingExamples({ embedded = false }: { embedded?: boolean } = {}
                 {outcome}
               </div>
             </div>
-            <div className="col-start-2 sm:col-start-3">
+            <div>
+              {/* Law 25: an icon on phones, so the button shares its row. */}
               <CopyTextButton
                 text={question}
                 ariaLabel={`Copy question ${index + 1}`}
+                iconOnly="phone"
                 className="min-h-11"
               />
             </div>

@@ -80,6 +80,3 @@ html:root .account-links {
 @media (max-width: 639px) {
   html:root .account-links .account-feedback-trigger { min-height: 44px; border: 1px solid var(--border); overflow-wrap: anywhere; }
 }
-
-/* The footer link reads like its neighbours. */
-html:root .footer-feedback-link.feedback-link { display: inline; min-height: 0; text-decoration: none; }

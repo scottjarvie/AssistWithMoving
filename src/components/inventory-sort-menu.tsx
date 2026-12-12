@@ -23,11 +23,18 @@ export function SortMenu({
   onChange,
   disabled,
   align = "end",
+  options = INVENTORY_SORT_OPTIONS,
 }: {
   value: SortFieldId;
   onChange: (field: SortFieldId) => void;
   disabled?: boolean;
   align?: "start" | "end";
+  /**
+   * The orders to offer. A table view passes only the orders its column
+   * headers cannot give (Law 26: tables sort from their headers; the menu is
+   * for list and card views and for values that are not columns).
+   */
+  options?: readonly (typeof INVENTORY_SORT_OPTIONS)[number][];
 }) {
   const active = INVENTORY_SORT_OPTIONS.find((option) => option.id === value);
   return (
@@ -49,7 +56,7 @@ export function SortMenu({
       <DropdownMenuContent align={align} className="w-56">
         <DropdownMenuLabel>Sort by</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {INVENTORY_SORT_OPTIONS.map((option) => (
+        {options.map((option) => (
           <DropdownMenuItem
             key={option.id}
             onSelect={() => onChange(option.id)}
