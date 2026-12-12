@@ -7,7 +7,7 @@ import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { usePhotoDisplayUrl } from "@/lib/use-photo-display-url";
 import {
   ArrowLeft,
-  Bot,
+  MessageSquarePlus,
   ImageOff,
   ImagePlus,
   Images,
@@ -447,9 +447,9 @@ export function BoxLookup({
             onClick={() => setCaptureOpen(true)}
             className="shrink-0"
           >
-            <Bot aria-hidden="true" />
+            <MessageSquarePlus aria-hidden="true" />
             <span className="hidden sm:inline">Add AI instructions</span>
-            <span className="sm:hidden">AI</span>
+            <span className="sm:hidden">Note</span>
           </Button>
         </div>
 

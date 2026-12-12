@@ -55,13 +55,11 @@ export const GLYPHS = {
     <path d="M12 14v7m-4.6.2h9.2" />
     <path fill={accent} stroke="none" d="M8.1 7q2.3.7 4.4-.1t3.5-.5l-.5 2.4a3.54 3.54 0 0 1-7-.1Z" />
   </>,
-  "ai-connect": <>
-    <g transform="translate(.85 .85) rotate(-42 12 12)">
-      <rect fill={soft} stroke="none" x="2.2" y="7.6" width="19.6" height="8.8" rx="4.4" />
-      <path d="M10 7.6H6.6a4.4 4.4 0 1 0 0 8.8H10m4 0h3.4a4.4 4.4 0 1 0 0-8.8H14" />
-      <path d="M8 12h8" />
-    </g>
-    <path fill={accent} stroke="none" d="M5.7 1.4C6.45 4.5 7 5.1 10 5.9c-3 .8-3.55 1.4-4.3 4.5C4.9 7.3 4.4 6.7 1.4 5.9c3-.8 3.5-1.4 4.3-4.5Z" />
+  "ai-provenance": <>
+    <path fill={soft} stroke="none" d="M10.5 21H5.2a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8.4l4.2 4.2v1.2A6.85 6.85 0 0 0 10.5 19Z" />
+    <path d="M10.5 21H5.2a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8.4l4.2 4.2v1.2" />
+    <path d="M13.3 3.2v3.5a.8.8 0 0 0 .8.8h3.4M6.7 8h3M6.7 11.4h2M19 18.6l2.9 2.9" />
+    <path fill={accent} stroke="none" fillRule="evenodd" d="M21.1 15a5.1 5.1 0 1 1-10.2 0 5.1 5.1 0 1 1 10.2 0Zm-7.8.65 1.55 1.55a.8.8 0 0 0 1.15 0l2.85-3.1a.8.8 0 0 0-1.2-1.1l-2.3 2.5-1-1a.8.8 0 0 0-1.05 1.15Z" />
   </>,
   "copy-clipboard": <>
     <path d="M7.6 4.7a2.3 2.3 0 0 1 2.3-2.3h8.7a2.3 2.3 0 0 1 2.3 2.3v9.6a2.3 2.3 0 0 1-2.3 2.3" />

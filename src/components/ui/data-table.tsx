@@ -230,6 +230,7 @@ export type DataTableProps<TData> = {
   /** Render the mobile card at ALL breakpoints (without mounting the desktop table) —
    * for compact, tap-to-open list views. Requires renderMobileCard. */
   cardOnly?: boolean
+  cardGridClassName?: string
   /** Wrap only the rendered rows, with the same sorted and paginated data. */
   wrapPage?: (rows: TData[], children: React.ReactNode) => React.ReactNode
   onRowOpen?: (row: TData) => void
@@ -300,6 +301,7 @@ export function DataTable<TData>({
   loading = false,
   renderMobileCard,
   cardOnly = false,
+  cardGridClassName,
   wrapPage,
   onRowOpen,
   getRowOpenLabel,
@@ -448,7 +450,7 @@ export function DataTable<TData>({
           {renderMobileCard ? (
             <div
               role="list"
-              className={cn("grid gap-2", cardOnly ? "" : "gap-3 md:hidden")}
+              className={cn("grid gap-2", cardOnly ? cardGridClassName : "gap-3 md:hidden")}
             >
               {pageRows.map((row) => (
                 <React.Fragment key={row.id}>
@@ -613,6 +615,7 @@ function DataTablePagination<TData>({
           type="button"
           size="sm"
           variant="outline"
+          className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
           disabled={!table.getCanPreviousPage()}
           onClick={() => table.previousPage()}
         >
@@ -623,6 +626,7 @@ function DataTablePagination<TData>({
           type="button"
           size="sm"
           variant="outline"
+          className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
           disabled={!table.getCanNextPage()}
           onClick={() => table.nextPage()}
         >

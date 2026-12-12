@@ -1,3 +1,4 @@
+import { WorkspaceCapture } from "./workspace-capture";
 import Link from "next/link";
 
 import { AccountMenu } from "@/components/account-menu";
@@ -69,7 +70,10 @@ export function AppShell({
         aria-label="Workspace content"
         className="overflow-x-clip pb-[calc(3.75rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-56"
       >
-        <div className="mx-auto max-w-5xl">{children}</div>
+        <div className="mx-auto max-w-5xl">
+          {workspaceEnabled && <WorkspaceCapture />}
+          {children}
+        </div>
       </main>
 
       {/* Mobile/tablet bottom bar — hidden on desktop (the sidebar takes over).

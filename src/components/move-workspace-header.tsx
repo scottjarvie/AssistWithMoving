@@ -1,5 +1,6 @@
 "use client";
 
+import { EditorialTitle } from "./editorial-title";
 import { usePathname, useRouter } from "next/navigation";
 
 import type { Id } from "../../convex/_generated/dataModel";
@@ -40,7 +41,7 @@ export function MoveWorkspaceHeader({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-              {title}
+              <EditorialTitle title={title}/>
             </h1>
             {selectedMove ? (
               <Badge variant="outline" className="shrink-0">
@@ -48,7 +49,7 @@ export function MoveWorkspaceHeader({
               </Badge>
             ) : null}
           </div>
-          <p className="mt-1 max-w-4xl text-sm leading-6 text-muted-foreground">
+          <p className="mt-1 hidden max-w-4xl text-sm leading-6 text-muted-foreground md:block">
             {description}
           </p>
           {selectedMove ? (

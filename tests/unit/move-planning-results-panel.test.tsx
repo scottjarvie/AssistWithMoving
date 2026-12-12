@@ -38,6 +38,7 @@ describe("MovePlanningResultsPanel", () => {
           summary: "The published estimate was checked for this plan.",
           status: "current",
           version: 2,
+          provenance: { updatedAt: 1 },
           source: {
             title: "Example mover guidance",
             publisher: "Example Movers",
@@ -58,7 +59,7 @@ describe("MovePlanningResultsPanel", () => {
     expect(screen.getByText("Mover estimate source")).toBeInTheDocument();
     expect(screen.getByText("Source check")).toBeInTheDocument();
     expect(screen.getByText("current")).toBeInTheDocument();
-    expect(screen.getByText("Your AI via MCP · version 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", {name:/Your AI via MCP · version 2/})).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Example Movers/ })).toHaveAttribute(
       "href",
       "https://example.test/moving",

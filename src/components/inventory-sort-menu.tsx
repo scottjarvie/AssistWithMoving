@@ -33,10 +33,17 @@ export function SortMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" size="sm" variant="outline" disabled={disabled}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="min-h-11 min-w-11"
+          aria-label={`Sort by ${active?.label ?? "field"}`}
+          disabled={disabled}
+        >
           <ArrowUpDown aria-hidden="true" />
           <span className="hidden sm:inline">Sort:&nbsp;</span>
-          {active?.short ?? "Sort"}
+          <span className="hidden sm:inline">{active?.short ?? "Sort"}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="w-56">

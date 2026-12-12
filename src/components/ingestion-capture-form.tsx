@@ -1,5 +1,6 @@
 "use client";
 
+import { CaptureBar } from "./capture-bar";
 import { type ChangeEvent, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import {
@@ -17,12 +18,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Popover,
@@ -54,12 +50,14 @@ type CaptureScope = "perImage" | "combined";
 export function IngestionCaptureForm({
   householdId,
   moveId,
+  moveTitle,
   onCreated,
   targetBoxCode,
   boxContextInstructions,
 }: {
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
+  moveTitle?: string;
   // Fired after at least one queue entry is successfully created — lets a host
   // surface (e.g. the capture Sheet) refresh a count or close.
   onCreated?: (created: { entryCount: number }) => void;
@@ -73,13 +71,15 @@ export function IngestionCaptureForm({
   const { enqueue } = useMediaUpload();
 
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [includeFiles, setIncludeFiles] = useState(false);
+  const [context, setContext] = useState("");
   const [instructions, setInstructions] = useState("");
   // Optional: pre-declare what this capture is (item vs box/tote) so the
   // processing agent doesn't have to guess (agent gap #4). "" = let the agent
   // decide.
-  const [itemKind, setItemKind] = useState<
-    "" | "loose_item" | "box" | "tote"
-  >("");
+  const [itemKind, setItemKind] = useState<"" | "loose_item" | "box" | "tote">(
+    "",
+  );
   // Default to one combined entry; the user opts IN to splitting per photo.
   const [scope, setScope] = useState<CaptureScope>("combined");
   const [saving, setSaving] = useState(false);
@@ -88,11 +88,14 @@ export function IngestionCaptureForm({
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const canAttachMedia = Boolean(householdId && moveId && !saving);
   const canSubmit =
-    canAttachMedia && (instructions.trim().length > 0 || attachments.length > 0);
+    canAttachMedia &&
+    (instructions.trim().length > 0 || attachments.length > 0);
 
-  const imageCount = attachments.filter(
-    (attachment) => attachment.kind === "image",
-  ).length;
+  // PDFs use the image transport but are documents, never separate inventory photos.
+  const isPhoto = (attachment: PendingAttachment) =>
+    attachment.kind === "image" &&
+    photoFileMimeType(attachment.file) !== "application/pdf";
+  const imageCount = attachments.filter(isPhoto).length;
   // The per-image scope only changes behavior when there are 2+ images to split.
   const scopeChoiceVisible = imageCount > 1;
   const perImage = scopeChoiceVisible && scope === "perImage";
@@ -100,18 +103,29 @@ export function IngestionCaptureForm({
   function handleFilesChange(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
+    attach(files);
+  }
+
+  function attach(files: File[]) {
+    if (!files.length || !canAttachMedia) return;
     setStatus(null);
 
     const accepted: PendingAttachment[] = [];
     for (const file of files) {
-      const validation = validateMediaUploadFile(file, Number.MAX_SAFE_INTEGER);
+      const validation = validateMediaUploadFile(
+        file,
+        moveTitle ? undefined : Number.MAX_SAFE_INTEGER,
+      );
       const kind = mediaKindForMimeType(photoFileMimeType(file));
       if (!validation.ok || !kind) {
-        setStatus(validation.message ?? `${file.name} is not a supported file.`);
+        setStatus(
+          validation.message ?? `${file.name} is not a supported file.`,
+        );
         continue;
       }
       accepted.push({ file, kind });
     }
+    if (accepted.length) setIncludeFiles(false);
     setAttachments((current) => [...current, ...accepted]);
   }
 
@@ -128,20 +142,21 @@ export function IngestionCaptureForm({
     setStatus(null);
 
     try {
-      const trimmedInstructions = instructions.trim() || undefined;
+      const trimmedInstructions =
+        [context, instructions.trim()].filter(Boolean).join("\n") || undefined;
       // When launched from a movable unit, fold the box handoff context into
       // every entry so the agent packs results into that existing box.
       const effectiveInstructions = boxContextInstructions
-        ? [boxContextInstructions, trimmedInstructions].filter(Boolean).join("\n\n")
+        ? [boxContextInstructions, trimmedInstructions]
+            .filter(Boolean)
+            .join("\n\n")
         : trimmedInstructions;
 
       // Split images out so the per-image fan-out only covers photos; audio/video
       // always ride along on a single entry (index 0 in the split path).
-      const imageAttachments = attachments.filter(
-        (attachment) => attachment.kind === "image",
-      );
+      const imageAttachments = attachments.filter(isPhoto);
       const nonImageAttachments = attachments.filter(
-        (attachment) => attachment.kind !== "image",
+        (attachment) => !isPhoto(attachment),
       );
 
       let entryCount = 0;
@@ -204,11 +219,13 @@ export function IngestionCaptureForm({
       // Room hint intentionally kept: capture sessions usually walk one room.
       const hadMedia = attachments.length > 0;
       setStatus(
-        hadMedia
-          ? entryCount > 1
-            ? `Added ${entryCount} captures — photos uploading in the background. Ready for the next.`
-            : "Added to the queue — photos uploading in the background. Ready for the next capture."
-          : "Added to the queue. Ready for the next capture.",
+        moveTitle && hadMedia
+          ? "Added to the queue. Files are uploading in the background."
+          : hadMedia
+            ? entryCount > 1
+              ? `Added ${entryCount} captures — photos uploading in the background. Ready for the next.`
+              : "Added to the queue — photos uploading in the background. Ready for the next capture."
+            : "Added to the queue. Ready for the next capture.",
       );
       onCreated?.({ entryCount });
     } catch (error) {
@@ -216,11 +233,161 @@ export function IngestionCaptureForm({
       setStatus(
         error instanceof Error && error.message
           ? error.message
-          : "Could not save this capture. Check your connection and retry."
+          : "Could not save this capture. Check your connection and retry.",
       );
     } finally {
       setSaving(false);
     }
+  }
+
+  const media = (
+    <>
+      {" "}
+      {attachments.length ? (
+        <ul
+          className="grid gap-2 sm:grid-cols-2"
+          aria-label="Pending attachments"
+        >
+          {attachments.map((attachment, index) => (
+            <li
+              key={`${attachment.file.name}-${index}`}
+              className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-background px-2 py-1.5 text-xs"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                {attachmentIcon(attachment.kind)}
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">
+                    {attachment.file.name}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {formatFileSize(attachment.file.size)}
+                  </span>
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <Badge variant="outline">
+                  {photoFileMimeType(attachment.file) === "application/pdf"
+                    ? "PDF"
+                    : attachment.kind}
+                </Badge>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Remove ${attachment.file.name}`}
+                  disabled={saving}
+                  onClick={() =>
+                    setAttachments((current) =>
+                      current.filter((_, itemIndex) => itemIndex !== index),
+                    )
+                  }
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {scopeChoiceVisible ? (
+        <div className="rounded-md border border-border bg-muted/20 p-2 sm:p-3">
+          <p className="text-xs font-medium text-foreground">
+            How should your AI treat these {imageCount} photos?
+          </p>
+          <div
+            role="group"
+            aria-label="Capture scope"
+            className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2"
+          >
+            <Button
+              type="button"
+              variant={scope === "combined" ? "default" : "outline"}
+              aria-pressed={scope === "combined"}
+              disabled={saving}
+              onClick={() => setScope("combined")}
+            >
+              One entry
+            </Button>
+            <Button
+              type="button"
+              variant={scope === "perImage" ? "default" : "outline"}
+              aria-pressed={scope === "perImage"}
+              disabled={saving}
+              onClick={() => setScope("perImage")}
+            >
+              Separate entries
+            </Button>
+          </div>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            {scope === "perImage"
+              ? "Each photo becomes its own queued capture (one entry per photo) — best when every photo is a separate item."
+              : "All photos stay in a single capture — best for one scene, room, or box shot from several angles."}
+          </p>
+        </div>
+      ) : null}
+    </>
+  );
+  const options = (
+    <div className="space-y-1.5">
+      <label
+        htmlFor="capture-item-kind"
+        className="text-sm font-medium text-foreground"
+      >
+        Kind <span className="text-muted-foreground">(optional)</span>
+      </label>
+      <select
+        id="capture-item-kind"
+        value={itemKind}
+        onChange={(event) =>
+          setItemKind(event.target.value as "" | "loose_item" | "box" | "tote")
+        }
+        aria-label="What kind of unit is this capture"
+        disabled={!householdId || !moveId || saving}
+        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50 sm:w-56"
+      >
+        <option value="">Let your AI decide</option>
+        <option value="loose_item">Loose item</option>
+        <option value="box">Box</option>
+        <option value="tote">Tote</option>
+      </select>
+      <p className="text-xs text-muted-foreground">
+        Pre-declare item vs box/tote so your AI doesn&apos;t have to guess.
+      </p>
+    </div>
+  );
+  if (moveTitle && householdId && moveId) {
+    return (
+      <CaptureBar
+        target={{ householdId, moveId, moveTitle }}
+        text={instructions}
+        setText={setInstructions}
+        context={context}
+        select={setContext}
+        attach={attach}
+        locked={!canAttachMedia}
+        ready={canSubmit && (!attachments.length || includeFiles)}
+        send={handleAddToQueue}
+        media={
+          <>
+            {media}
+            {attachments.length > 0 && (
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={includeFiles}
+                  onChange={(event) => setIncludeFiles(event.target.checked)}
+                />
+                Include these files in the capture queue
+              </label>
+            )}
+          </>
+        }
+        options={options}
+        clearOptions={() => setItemKind("")}
+        status={status}
+        hasFiles={attachments.length > 0}
+      />
+    );
   }
 
   return (
@@ -317,86 +484,7 @@ export function IngestionCaptureForm({
           />
         </div>
 
-        {attachments.length ? (
-          <ul
-            className="grid gap-2 sm:grid-cols-2"
-            aria-label="Pending attachments"
-          >
-            {attachments.map((attachment, index) => (
-              <li
-                key={`${attachment.file.name}-${index}`}
-                className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-background px-2 py-1.5 text-xs"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  {attachmentIcon(attachment.kind)}
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">
-                      {attachment.file.name}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {formatFileSize(attachment.file.size)}
-                    </span>
-                  </span>
-                </span>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  <Badge variant="outline">{attachment.kind}</Badge>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Remove ${attachment.file.name}`}
-                    disabled={saving}
-                    onClick={() =>
-                      setAttachments((current) =>
-                        current.filter((_, itemIndex) => itemIndex !== index)
-                      )
-                    }
-                  >
-                    <X aria-hidden="true" />
-                  </Button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        {scopeChoiceVisible ? (
-          <div className="rounded-md border border-border bg-muted/20 p-2 sm:p-3">
-            <p className="text-xs font-medium text-foreground">
-              How should your agent treat these {imageCount} photos?
-            </p>
-            <div
-              role="group"
-              aria-label="Capture scope"
-              className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2"
-            >
-              <Button
-                type="button"
-                variant={scope === "combined" ? "default" : "outline"}
-                aria-pressed={scope === "combined"}
-                disabled={saving}
-                onClick={() => setScope("combined")}
-              >
-                One entry
-              </Button>
-              <Button
-                type="button"
-                variant={scope === "perImage" ? "default" : "outline"}
-                aria-pressed={scope === "perImage"}
-                disabled={saving}
-                onClick={() => setScope("perImage")}
-              >
-                Separate entries
-              </Button>
-            </div>
-            <p className="mt-2 text-xs leading-5 text-muted-foreground">
-              {scope === "perImage"
-                ? "Each photo becomes its own queued capture (one entry per photo) — best when every photo is a separate item."
-                : "All photos stay in a single capture — best for one scene, room, or box shot from several angles."}
-            </p>
-          </div>
-        ) : null}
-
+        {media}
         <div className="space-y-1.5">
           <label
             htmlFor="capture-directions"
@@ -416,35 +504,7 @@ export function IngestionCaptureForm({
           />
         </div>
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor="capture-item-kind"
-            className="text-sm font-medium text-foreground"
-          >
-            Kind <span className="text-muted-foreground">(optional)</span>
-          </label>
-          <select
-            id="capture-item-kind"
-            value={itemKind}
-            onChange={(event) =>
-              setItemKind(
-                event.target.value as "" | "loose_item" | "box" | "tote",
-              )
-            }
-            aria-label="What kind of unit is this capture"
-            disabled={!householdId || !moveId || saving}
-            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50 sm:w-56"
-          >
-            <option value="">Let the agent decide</option>
-            <option value="loose_item">Loose item</option>
-            <option value="box">Box</option>
-            <option value="tote">Tote</option>
-          </select>
-          <p className="text-xs text-muted-foreground">
-            Pre-declare item vs box/tote so your agent doesn&apos;t have to guess.
-          </p>
-        </div>
-
+        {options}
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"

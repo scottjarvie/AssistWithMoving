@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import {
   ArrowRight,
-  Bot,
+  Cable,
   CheckCircle2,
   ClipboardList,
   KeyRound,
@@ -63,7 +63,6 @@ export default function AiStartPage() {
                 </p>
               </div>
               <Badge>
-                <Bot aria-hidden="true" />
                 your AI
               </Badge>
             </div>
@@ -118,7 +117,7 @@ export default function AiStartPage() {
           </div>
           <div className="rounded-md border border-border p-4">
             <div className="flex items-center gap-2 text-sm font-medium">
-              <Bot className="size-4 text-primary" aria-hidden="true" />
+              <Cable className="size-4 text-primary" aria-hidden="true" />
               Canonical MCP endpoint
             </div>
             <pre className="mt-3 overflow-x-auto whitespace-pre-wrap break-words rounded-md bg-muted/35 p-3 font-mono text-xs leading-5 text-muted-foreground">

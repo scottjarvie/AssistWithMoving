@@ -72,7 +72,7 @@ describe("Assist Icon Pack v2 subset", () => {
   it("sample records are typed by glyph and the copy buttons stay real buttons", () => {
     const html = renderToStaticMarkup(createElement(MovingExamples));
     expect(iconsIn(html)).toEqual(["moving-box", "moving-inventory", "moving-inventory", "moving-box", "moving-inventory", "moving-truck", "moving-truck"]);
-    expect(html.match(/<button[^>]*type="button"/g)).toHaveLength(2);
+    expect(html.match(/<button[^>]*type="button"/g)).toHaveLength(5);
     // The cards also render on /features, /faq, /ai and in the ideas dialog,
     // which do not load the home stylesheet: the row layout must travel with them.
     expect(html.match(/<li class="flex items-start gap-2"><svg[^>]*class="awm-pack-icon mt-\[3px\]"/g)).toHaveLength(7);

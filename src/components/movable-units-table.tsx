@@ -14,14 +14,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import { usePhotoDisplayUrl } from "@/lib/use-photo-display-url";
-import { RecordPhotoPage, useRecordCover } from "@/components/photo-thumbnail-page";
+import {
+  RecordPhotoPage,
+  useRecordCover,
+} from "@/components/photo-thumbnail-page";
 import {
   type ColumnDef,
   type RowSelectionState,
   type SortingState,
 } from "@tanstack/react-table";
-import { ImageOff, PackageOpen, PackagePlus, Search, Truck } from "lucide-react";
+import { MovingIcon } from "./icons/MovingIcon";
+import { PackageOpen, PackagePlus, Truck } from "lucide-react";
 
+import { MoveProgress } from "./move-progress";
+import { ManifestTools, QuickLook, useManifest } from "./manifest-tools";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { MovableUnitsIllustration } from "@/components/movable-units-illustration";
@@ -165,8 +171,8 @@ function AddMovableUnitDialog({
           <DialogTitle>Add a movable unit</DialogTitle>
           <DialogDescription>
             Creates a numbered box/container with the next B-number. Add a name
-            so it&apos;s easy to spot; set its size, placement, and contents from
-            the unit&apos;s page after it&apos;s created.
+            so it&apos;s easy to spot; set its size, placement, and contents
+            from the unit&apos;s page after it&apos;s created.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleCreate} className="grid gap-3">
@@ -273,7 +279,9 @@ export function MovableUnitsTable({
   // A single active stat filter (click a stat chip to filter the list, click it
   // again to clear). Counts stay full-move accurate; only the rows are filtered.
   const [statFilter, setStatFilter] = useState<StatFilter>(null);
-  const [search, setSearch] = useState("");
+  const [progress, setProgress] = useState(false);
+  const tools = useManifest();
+  const { query: search, setQuery: setSearch, facet: room } = tools;
 
   const resourceNamesById = useMemo(
     () =>
@@ -331,14 +339,16 @@ export function MovableUnitsTable({
       ? units.filter(matchesStatFilter(statFilter))
       : units;
     const q = search.trim().toLowerCase();
-    const filtered = q
-      ? byStat.filter((unit) => unit.searchText.includes(q))
-      : byStat;
+    const filtered = byStat.filter(
+      (unit) =>
+        (!room || unit.roomLabel === room) &&
+        (!q || unit.searchText.includes(q)),
+    );
     const compare = compareBy(sortField);
     return [...filtered].sort((a, b) =>
       compare(unitToSortable(a), unitToSortable(b)),
     );
-  }, [units, statFilter, search, sortField]);
+  }, [units, statFilter, search, sortField, room]);
   function toggleStatFilter(next: StatFilter) {
     setStatFilter((current) => (current === next ? null : next));
   }
@@ -512,6 +522,7 @@ export function MovableUnitsTable({
             householdId={householdId}
             moveId={moveId}
             targetId={row.original.recordId}
+            kind={row.original.kind}
           />
         ),
       },
@@ -540,9 +551,7 @@ export function MovableUnitsTable({
           return (
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Badge
-                  variant={unit.kind === "box" ? "outline" : "secondary"}
-                >
+                <Badge variant={unit.kind === "box" ? "outline" : "secondary"}>
                   {unit.label}
                 </Badge>
                 <Badge variant="outline">{unit.status}</Badge>
@@ -703,22 +712,65 @@ export function MovableUnitsTable({
 
   return (
     <div className="min-w-0 space-y-3">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search units by name, code, room…"
-          className="pl-8"
-          aria-label="Search movable units"
-        />
-      </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-medium">
-          <Truck className="size-4 text-primary" aria-hidden="true" />
-          Movable units
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <h1>
+          Movable <em>units</em>
+        </h1>
+        <Button
+          type="button"
+          variant="outline"
+          size="touch"
+          aria-expanded={progress}
+          onClick={() => setProgress(!progress)}
+        >
+          Move progress
+        </Button>
+      </div>
+      {progress && moveId && items && boxes && (
+        <MoveProgress
+          units={units}
+          items={items}
+          moveId={moveId}
+          onUnits={(stat, room) => {
+            setStatFilter(stat);
+            tools.setFacet(room);
+            setSearch("");
+          }}
+        />
+      )}
+      <div id="movable-records" className="scroll-mt-20">
+        <ManifestTools
+          state={tools}
+          label="movable units"
+          facets={units.map((unit) => unit.roomLabel)}
+          facetLabel="Rooms"
+          add={moveId ? () => setAddUnitOpen(true) : undefined}
+          addLabel="Add unit"
+          sort={
+            <SortMenu
+              value={sortField}
+              onChange={(field) => {
+                setSortField(field);
+                // Clear any column-header sort so the chosen preset is what shows.
+                setSorting([]);
+              }}
+            />
+          }
+          extra={
+            <Button
+              asChild
+              variant="ghost"
+              size="icon-touch"
+              className="sm:w-auto sm:px-3"
+            >
+              <Link href={captureHref} aria-label="Add to Queue">
+                <PackagePlus />
+                <span className="hidden sm:inline">Add to Queue</span>
+              </Link>
+            </Button>
+          }
+        />
+        <div className="flex items-center gap-1.5 overflow-x-auto px-1 py-1 whitespace-nowrap [&>*]:shrink-0">
           {!loading ? (
             <>
               <Badge variant="secondary">{summary.total} units</Badge>
@@ -757,33 +809,8 @@ export function MovableUnitsTable({
               ) : null}
             </>
           ) : null}
-          <SortMenu
-            value={sortField}
-            onChange={(field) => {
-              setSortField(field);
-              // Clear any column-header sort so the chosen preset is what shows.
-              setSorting([]);
-            }}
-          />
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setAddUnitOpen(true)}
-            disabled={!moveId}
-          >
-            <PackagePlus aria-hidden="true" />
-            Add unit
-          </Button>
-          <Button asChild size="sm" className="min-h-11 sm:min-h-0">
-            <Link href={captureHref}>
-              <PackagePlus aria-hidden="true" />
-              Add to Queue
-            </Link>
-          </Button>
         </div>
       </div>
-
       {message ? (
         <p
           className={
@@ -799,6 +826,8 @@ export function MovableUnitsTable({
       ) : null}
 
       <DataTable
+        cardOnly={!tools.list}
+        cardGridClassName="sm:grid-cols-2 xl:grid-cols-3"
         data={visibleUnits}
         columns={columns}
         getRowId={(unit) => unit.id}
@@ -825,17 +854,21 @@ export function MovableUnitsTable({
             {children}
           </RecordPhotoPage>
         )}
-        renderMobileCard={({ row, selected, onSelectedChange, onOpen }) => (
-          <MovableUnitCard
-            unit={row}
-            selected={selected}
-            onSelectedChange={onSelectedChange}
-            onOpen={onOpen}
-            onEditSize={handleEditSize}
-            householdId={householdId}
-            moveId={moveId}
-          />
-        )}
+        renderMobileCard={
+          tools.list
+            ? undefined
+            : ({ row, selected, onSelectedChange, onOpen }) => (
+                <MovableUnitCard
+                  unit={row}
+                  selected={selected}
+                  onSelectedChange={onSelectedChange}
+                  onOpen={onOpen}
+                  onEditSize={handleEditSize}
+                  householdId={householdId}
+                  moveId={moveId}
+                />
+              )
+        }
         batchActions={({ selectedRows, clearSelection }) => (
           <MovableUnitBatchActions
             selectedRows={selectedRows}
@@ -853,12 +886,23 @@ export function MovableUnitsTable({
               <h2 className="font-semibold">No movable units yet</h2>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1" role="status">
-              <p className="text-sm text-muted-foreground">No units match this view</p>
-              <Button type="button" variant="outline" className="min-h-11" onClick={() => {
-                setSearch("");
-                setStatFilter(null);
-              }}>
+            <div
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1"
+              role="status"
+            >
+              <p className="text-sm text-muted-foreground">
+                No units match this view
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => {
+                  setSearch("");
+                  tools.setFacet("");
+                  setStatFilter(null);
+                }}
+              >
                 Clear filters
               </Button>
             </div>
@@ -928,9 +972,7 @@ function MovableUnitBatchActions({
   // Trips for the chosen method; a trip implies its resource, so picking a trip
   // narrows the space list and (server-side) derives the resource.
   const trips = resourceId
-    ? tripsWithSpaces.filter(
-        (trip) => String(trip.resourceId) === resourceId,
-      )
+    ? tripsWithSpaces.filter((trip) => String(trip.resourceId) === resourceId)
     : tripsWithSpaces;
   const spaces = tripId
     ? (tripsWithSpaces.find((trip) => String(trip._id) === tripId)?.spaces ??
@@ -944,9 +986,7 @@ function MovableUnitBatchActions({
   // trip is enough to assign.
   const canAssign = Boolean(resourceId || tripId);
 
-  const buildAssignAction = (
-    dryRun: boolean,
-  ): MovableUnitBatchAction => ({
+  const buildAssignAction = (dryRun: boolean): MovableUnitBatchAction => ({
     type: "assign",
     resourceId: resourceId || undefined,
     tripId: tripId || undefined,
@@ -985,7 +1025,11 @@ function MovableUnitBatchActions({
             setTripSpaceId("");
           }}
         >
-          <SelectTrigger size="sm" className="w-full" aria-label="Transport method">
+          <SelectTrigger
+            size="sm"
+            className="w-full"
+            aria-label="Transport method"
+          >
             <SelectValue placeholder="Choose transport method" />
           </SelectTrigger>
           <SelectContent>
@@ -1137,14 +1181,17 @@ function UnitThumbnail({
   householdId,
   moveId,
   targetId,
+  kind,
 }: {
+  kind: MovableUnit["kind"];
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
   targetId: MovableUnit["recordId"];
 }) {
   const coverPhotoId = useRecordCover(targetId);
   const url = usePhotoDisplayUrl(householdId, moveId, coverPhotoId);
-  const scope = householdId && moveId ? `${householdId}:${moveId}:${targetId}` : null;
+  const scope =
+    householdId && moveId ? `${householdId}:${moveId}:${targetId}` : null;
   const [viewer, setViewer] = useState({ scope, open: false });
   if (viewer.scope !== scope) {
     setViewer({ scope, open: false });
@@ -1152,7 +1199,9 @@ function UnitThumbnail({
   const lightboxOpen = scope !== null && viewer.scope === scope && viewer.open;
   const photoIds = useQuery(
     api.photos.listRecordGallery,
-    lightboxOpen && householdId && moveId ? { householdId, moveId, targetId } : "skip",
+    lightboxOpen && householdId && moveId
+      ? { householdId, moveId, targetId }
+      : "skip",
   );
 
   return (
@@ -1166,7 +1215,7 @@ function UnitThumbnail({
           event.stopPropagation();
           setViewer({ scope, open: true });
         }}
-        className="size-11 shrink-0 overflow-hidden rounded-md border border-border bg-muted focus-visible:-outline-offset-2 disabled:cursor-default"
+        className="relative size-11 shrink-0 overflow-hidden rounded-md border border-border bg-muted focus-visible:-outline-offset-2 disabled:cursor-default"
       >
         {coverPhotoId && url ? (
           // B2/edge delivery URLs are short-lived and provider-controlled, so
@@ -1175,8 +1224,20 @@ function UnitThumbnail({
           <img src={url} alt="" className="size-full object-cover" />
         ) : (
           <div className="flex size-full items-center justify-center text-muted-foreground">
-            <ImageOff className="size-4" aria-hidden="true" />
+            <MovingIcon
+              id={kind === "box" ? "moving-box" : "moving-inventory"}
+              size={24}
+            />
           </div>
+        )}
+        {coverPhotoId && url && (
+          <span className="absolute right-0 bottom-0 rounded-tl bg-card p-0.5">
+            <MovingIcon
+              id={kind === "box" ? "moving-box" : "moving-inventory"}
+              size={14}
+            />
+            <span className="sr-only">{kind === "box" ? "Box" : "Item"}</span>
+          </span>
         )}
       </button>
       {lightboxOpen ? (
@@ -1241,7 +1302,7 @@ function MovableUnitCard({
       onClick={handleCardClick}
       onKeyDown={handleCardKeyDown}
       className={cn(
-        "rounded-md border border-border bg-background/75 p-3",
+        "min-w-0 rounded-xl border border-border bg-card p-3",
         onOpen &&
           "cursor-pointer transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring",
       )}
@@ -1251,6 +1312,7 @@ function MovableUnitCard({
           householdId={householdId}
           moveId={moveId}
           targetId={unit.recordId}
+          kind={unit.kind}
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -1260,8 +1322,10 @@ function MovableUnitCard({
             <Badge variant="outline">{unit.status}</Badge>
           </div>
           {/* The name is the row's identity — let it wrap instead of truncating. */}
-          <p className="mt-1 text-sm font-medium leading-snug">{unit.name}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-1 text-sm font-medium leading-snug wrap-anywhere">
+            {unit.name}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground wrap-anywhere">
             {unit.roomLabel} → {unit.destinationLabel}
           </p>
         </div>
@@ -1277,41 +1341,46 @@ function MovableUnitCard({
         </label>
       </div>
 
-      {/* One line of what is known, then the load state. Missing measurements
+      <QuickLook>
+        <p>
+          {unit.itemCountLabel} · {unit.weightSourceLabel}
+        </p>
+        {/* One line of what is known, then the load state. Missing measurements
           are said once — as the "add …" chips below, which open the editor. */}
-      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        {knownFacts.length ? (
-          <span className="font-medium text-foreground">
-            {knownFacts.join(" · ")}
-          </span>
-        ) : null}
-        <AssignmentBadge
-          state={unit.assignmentState}
-          label={unit.assignmentLabel}
-          className="h-auto max-w-full whitespace-normal break-words text-left"
-        />
-      </div>
-
-      {followUps.length ? (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {followUps.map((followUp) =>
-            isSizeFollowUp(followUp) ? (
-              <EditSizeButton
-                key={followUp}
-                unit={unit}
-                onEditSize={onEditSize}
-                className="no-underline"
-              >
-                <Badge variant="outline">{followUp}</Badge>
-              </EditSizeButton>
-            ) : (
-              <Badge key={followUp} variant="outline">
-                {followUp}
-              </Badge>
-            ),
-          )}
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          {knownFacts.length ? (
+            <span className="font-medium text-foreground">
+              {knownFacts.join(" · ")}
+            </span>
+          ) : null}
+          <AssignmentBadge
+            state={unit.assignmentState}
+            label={unit.assignmentLabel}
+            className="h-auto max-w-full whitespace-normal break-words text-left"
+          />
         </div>
-      ) : null}
+
+        {followUps.length ? (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {followUps.map((followUp) =>
+              isSizeFollowUp(followUp) ? (
+                <EditSizeButton
+                  key={followUp}
+                  unit={unit}
+                  onEditSize={onEditSize}
+                  className="no-underline"
+                >
+                  <Badge variant="outline">{followUp}</Badge>
+                </EditSizeButton>
+              ) : (
+                <Badge key={followUp} variant="outline">
+                  {followUp}
+                </Badge>
+              ),
+            )}
+          </div>
+        ) : null}
+      </QuickLook>
     </div>
   );
 }
@@ -1331,12 +1400,7 @@ function isSizeFollowUp(followUp: string): boolean {
 
 // --- clickable stat filters (MOVE-348) ----------------------------------
 
-type StatFilter =
-  | null
-  | "boxes"
-  | "loose"
-  | "unassigned"
-  | "missingWeight";
+type StatFilter = null | "boxes" | "loose" | "unassigned" | "missingWeight";
 
 // Project a MovableUnit onto the shared sort shape (kind "looseItem" maps to the
 // comparator's "item"; label is the box/item code).
@@ -1441,7 +1505,11 @@ function summarizeBatchResult(
     verb,
     dryRun,
     skippedLockedCount,
-  }: { verb: "assign" | "unassign"; dryRun: boolean; skippedLockedCount: number },
+  }: {
+    verb: "assign" | "unassign";
+    dryRun: boolean;
+    skippedLockedCount: number;
+  },
 ) {
   const prefix = dryRun ? "Preview: " : "";
   const succeededVerb =

@@ -1,3 +1,4 @@
+import { PackingRoute } from "@/components/packing-route";
 import siteBrief from "../../../../shared/moving-site-brief.json";
 import { MovingExamples } from "@/components/landing/moving-examples";
 import connectionPolicy from "../../../../shared/ai-connection-policy.json";
@@ -5,12 +6,10 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import {
   ArrowRight,
-  Bot,
   Camera,
   ChevronDown,
   ClipboardList,
   DoorOpen,
-  KeyRound,
   MessageSquareText,
   ShieldCheck,
   Truck,
@@ -208,9 +207,8 @@ const connectionTruth = [
 export default function AiAssistantPage() {
   return (
     <PublicPageChrome
-      eyebrow="Bring your own AI"
-      title="Give your chosen AI the right move context."
-      description="Assist With Moving keeps the durable move record. An AI you choose can reason in its own environment, use bounded tools, and save useful work back to the move. Connecting grants full access with no end date by default; you can narrow or revoke it in AI connections."
+      title={<>Bring your own AI — <em>you stay in charge</em></>}
+      description="Keep your room measurements, packing photos and decisions together as you switch assistants. Connecting grants full access with no end date by default. You can limit or revoke it in AI connections."
       primaryAction={{ href: "/ai/start", label: "Start AI setup" }}
       secondaryAction={{
         href: "/llms.txt",
@@ -219,12 +217,12 @@ export default function AiAssistantPage() {
       }}
       visual={<AssistantVisual />}
     >
+      <PublicBand><MovingExamples /></PublicBand>
       <p className="mx-auto max-w-5xl px-6 pt-6 leading-7">{siteBrief}</p>
       <p className="mx-auto max-w-5xl p-6 leading-7">{connectionPolicy.instructions}</p>
       <PublicBand>
         <div className="grid gap-6 lg:grid-cols-[0.85fr_1.15fr]">
           <div>
-            <Badge variant="secondary">First step</Badge>
             <h2 className="mt-4 text-2xl font-semibold tracking-normal">
               Start with the move, not the connection.
             </h2>
@@ -275,7 +273,6 @@ export default function AiAssistantPage() {
       <PublicBand>
         <div className="grid gap-6 lg:grid-cols-[0.72fr_1.28fr]">
           <div>
-            <Badge variant="secondary">What you approve</Badge>
             <h2 className="mt-4 text-2xl font-semibold tracking-normal">
               Five approvals, and the tools each one unlocks.
             </h2>
@@ -308,7 +305,6 @@ export default function AiAssistantPage() {
       <PublicBand>
         <div className="grid gap-6 lg:grid-cols-[0.72fr_1.28fr]">
           <div>
-            <Badge variant="secondary">Connection truth</Badge>
             <h2 className="mt-4 text-2xl font-semibold tracking-normal">
               Current and Partial are different.
             </h2>
@@ -338,7 +334,6 @@ export default function AiAssistantPage() {
       <PublicBand>
         <div className="grid gap-6 lg:grid-cols-[0.7fr_1.3fr]">
           <div>
-            <Badge variant="secondary">Four doors</Badge>
             <h2 className="mt-4 text-2xl font-semibold tracking-normal">
               Only one of these is the canonical door.
             </h2>
@@ -368,7 +363,6 @@ export default function AiAssistantPage() {
       <PublicBand>
         <div className="grid gap-6 lg:grid-cols-[0.7fr_1.3fr]">
           <div>
-            <Badge variant="secondary">What happens next</Badge>
             <h2 className="mt-4 text-2xl font-semibold tracking-normal">
               One durable loop.
             </h2>
@@ -388,7 +382,6 @@ export default function AiAssistantPage() {
         </div>
       </PublicBand>
 
-      <PublicBand><MovingExamples /></PublicBand>
       <PublicBand>
         <div className="grid gap-3 lg:grid-cols-3">
           <ExpandableSection title="Examples of what your AI can do">
@@ -505,7 +498,7 @@ function DocLink({
   }
 
   return (
-    <Link href={href} className={className}>
+    <Link prefetch={false} href={href} className={className}>
       {content}
     </Link>
   );
@@ -514,15 +507,8 @@ function DocLink({
 function AssistantVisual() {
   return (
     <div className="rounded-md border border-border bg-card p-4 shadow-xl shadow-black/25">
-      <div className="flex items-center justify-between border-b border-border pb-3">
-        <div>
-          <p className="mt-1 text-lg font-semibold">Connect an AI you choose</p>
-        </div>
-        <Badge>
-          <KeyRound aria-hidden="true" />
-          granted
-        </Badge>
-      </div>
+      <PackingRoute className="mx-auto w-48" />
+      <h2 className="text-lg font-medium">Give your chosen AI the right move context.</h2>
       <ol className="divide-y divide-border">
         {[
           ["1", "Create a private move."],
@@ -540,7 +526,6 @@ function AssistantVisual() {
       </ol>
       <div className="mt-1 rounded-md border border-primary/25 bg-primary/5 p-3 text-sm leading-6">
         <span className="flex items-center gap-2 font-medium">
-          <Bot className="size-4 text-primary" aria-hidden="true" />
           You stay in control
         </span>
         <p className="mt-2 text-muted-foreground">

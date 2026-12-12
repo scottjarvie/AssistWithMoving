@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Check, ClipboardPenLine, Sparkles, X } from "lucide-react";
+import { Check, ClipboardPenLine, FilePenLine, X } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
@@ -325,7 +325,7 @@ export function AiTextIntake({
               disabled={!moveId || !sourceText.trim() || working}
               onClick={() => void handleGenerate()}
             >
-              <Sparkles aria-hidden="true" />
+              <FilePenLine aria-hidden="true" />
               Generate suggestions
             </Button>
             <Button

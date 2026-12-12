@@ -13,7 +13,7 @@ import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
   ArrowUpRight,
-  Bot,
+  ClipboardCheck,
   CheckCircle2,
   ImageOff,
   ImagePlus,
@@ -221,7 +221,7 @@ export function QueueEntryDetailSheet({
             {index != null ? `Capture ${index}` : "Capture"}
             {entry.claimedByAgentLabel ? (
               <Badge variant="secondary">
-                <Bot className="size-3" aria-hidden="true" />
+                <ClipboardCheck className="size-3" aria-hidden="true" />
                 {entry.claimedByAgentLabel}
               </Badge>
             ) : null}

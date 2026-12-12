@@ -3,7 +3,6 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import {
   ArrowRight,
-  Bot,
   Cable,
   DoorOpen,
   FileJson,
@@ -36,7 +35,7 @@ const mcpCards = [
   {
     title: "The tool list is the grant",
     copy: "tools/list shows only the tools the current grant covers, so nothing is advertised that would only be refused. describe_connection is always listed and needs no scope.",
-    icon: Bot,
+    icon: Cable,
   },
   {
     title: "Canonical door first",
@@ -209,13 +208,13 @@ export default function McpPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button asChild size="touch">
-              <Link href="/settings/ai">
+              <Link prefetch={false} href="/settings/ai">
                 Open AI connections
                 <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
             <Button asChild variant="outline" size="touch">
-              <Link href="/ai/start">Start setup</Link>
+              <Link prefetch={false} href="/ai/start">Start setup</Link>
             </Button>
           </div>
         </div>
@@ -456,7 +455,7 @@ function McpVisual() {
           <p className="mt-1 text-lg font-semibold">Your AI calls tools</p>
         </div>
         <Badge>
-          <Bot aria-hidden="true" />
+          <Cable aria-hidden="true" />
           tools
         </Badge>
       </div>

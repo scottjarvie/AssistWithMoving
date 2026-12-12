@@ -9,7 +9,9 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
+// Reserve the first font request for body copy. Code samples can fetch Mono on demand.
 const geistMono = Geist_Mono({
+  preload: false,
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
@@ -117,7 +119,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-background text-foreground">
         {process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_LOCAL_DEVELOPMENT_MODE ? <aside className="sticky top-0 z-50 border-b border-border bg-muted px-3 py-2 text-center text-sm text-foreground" data-local-data-mode={process.env.NEXT_PUBLIC_LOCAL_DEVELOPMENT_MODE}>{process.env.NEXT_PUBLIC_LOCAL_DEVELOPMENT_MODE === "live" ? "Local site · Live data · Changes affect your real account." : "Development data · Changes stay here."}</aside> : null}

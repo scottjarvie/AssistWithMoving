@@ -75,7 +75,7 @@ describe("SpacesWorkspacePage", () => {
     );
     expect(screen.getByRole("tab", { name: "Add space" })).toBeInTheDocument();
     expect(
-      screen.getByText("Browse rooms and zones before adding setup records.")
+      screen.getByRole("button", { name: "Search spaces" })
     ).toBeInTheDocument();
     expect(screen.getByText("Kitchen")).toBeInTheDocument();
     expect(screen.getByText("Origin room: 1")).toBeInTheDocument();
