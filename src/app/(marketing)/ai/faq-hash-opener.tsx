@@ -11,14 +11,24 @@
  */
 import { useEffect } from "react";
 
-/** Anchors whose content moved to the Ideas tab. */
-const IDEAS_ANCHORS = new Set([
-  "ideas",
-  "prompts",
-  "examples",
-  "example-prompts",
-  "moving-examples",
-]);
+/**
+ * Anchors whose content moved to the Ideas tab, mapped to the section they now
+ * land on there (null: the top of the tab).
+ */
+const IDEAS_ANCHORS: Record<string, string | null> = {
+  ideas: null,
+  prompts: "prompts",
+  "example-prompts": "prompts",
+  examples: "moving-examples",
+  "moving-examples": "moving-examples",
+};
+
+/** Where an old /ai#anchor now lives on the Ideas tab, or null if it isn't an Ideas anchor. */
+export function ideasDestination(id: string): string | null {
+  if (!Object.hasOwn(IDEAS_ANCHORS, id)) return null;
+  const section = IDEAS_ANCHORS[id];
+  return section ? `/ai/ideas#${section}` : "/ai/ideas";
+}
 
 /** Older section names that now live inside a FAQ entry. */
 const ANCHOR_ALIASES: Record<string, string> = {
@@ -66,8 +76,9 @@ export function FaqHashOpener() {
       userMoved = false;
       const raw = fragmentId(window.location.hash);
       if (!raw) return;
-      if (IDEAS_ANCHORS.has(raw)) {
-        window.location.replace("/ai/ideas");
+      const ideas = ideasDestination(raw);
+      if (ideas) {
+        window.location.replace(ideas);
         return;
       }
       const id = ANCHOR_ALIASES[raw] ?? raw;

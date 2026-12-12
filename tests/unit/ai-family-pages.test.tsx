@@ -14,7 +14,7 @@ vi.mock("next/link", () => ({
 }));
 
 import AiIdeasPage from "@/app/(marketing)/ai/ideas/page";
-import { FaqHashOpener, fragmentId } from "@/app/(marketing)/ai/faq-hash-opener";
+import { FaqHashOpener, fragmentId, ideasDestination } from "@/app/(marketing)/ai/faq-hash-opener";
 import { CopyTextButton } from "@/components/copy-text-button";
 
 afterEach(() => {
@@ -45,6 +45,22 @@ describe("the /ai page family (Law 24)", () => {
     expect(fragmentId("#%")).toBeNull();
     expect(fragmentId("#")).toBeNull();
     expect(fragmentId("#permissions")).toBe("permissions");
+  });
+
+  it("sends old prompt and example anchors to the same section on the Ideas tab", () => {
+    expect(ideasDestination("moving-examples")).toBe("/ai/ideas#moving-examples");
+    expect(ideasDestination("examples")).toBe("/ai/ideas#moving-examples");
+    expect(ideasDestination("prompts")).toBe("/ai/ideas#prompts");
+    expect(ideasDestination("example-prompts")).toBe("/ai/ideas#prompts");
+    expect(ideasDestination("ideas")).toBe("/ai/ideas");
+    expect(ideasDestination("permissions")).toBeNull();
+    expect(ideasDestination("toString")).toBeNull();
+  });
+
+  it("keeps the section ids the Ideas tab redirects point at", () => {
+    render(<AiIdeasPage />);
+    expect(document.getElementById("prompts")).not.toBeNull();
+    expect(document.getElementById("moving-examples")).not.toBeNull();
   });
 
   it("opens the FAQ entry an old #link points at, including renamed sections", async () => {
