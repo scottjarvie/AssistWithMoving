@@ -9,7 +9,9 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
+// Reserve the first font request for body copy. Code samples can fetch Mono on demand.
 const geistMono = Geist_Mono({
+  preload: false,
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
