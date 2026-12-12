@@ -20,6 +20,7 @@ import {
   type QueueWatchItem,
 } from "./queue2Kit/projection";
 import { queueNeedsInput } from "./queue";
+import { applyQueueItemBadgeTransition } from "./queueBadgeCounters";
 
 type QueueItem = Doc<"queueItems">;
 type Counter = Doc<"queuePulseCounters">;
@@ -173,7 +174,9 @@ export async function insertQueueItem(
   doc: Omit<QueueItem, "_id" | "_creationTime">,
 ): Promise<Id<"queueItems">> {
   const id = await ctx.db.insert("queueItems", doc);
-  await applyQueuePulseTransition(ctx, null, await ctx.db.get(id));
+  const after = await ctx.db.get(id);
+  await applyQueuePulseTransition(ctx, null, after);
+  await applyQueueItemBadgeTransition(ctx, null, after);
   return id;
 }
 
@@ -188,7 +191,9 @@ export async function patchQueueItem(
 ): Promise<void> {
   const before = await ctx.db.get(id);
   await ctx.db.patch(id, patch);
-  await applyQueuePulseTransition(ctx, before, await ctx.db.get(id));
+  const after = await ctx.db.get(id);
+  await applyQueuePulseTransition(ctx, before, after);
+  await applyQueueItemBadgeTransition(ctx, before, after);
 }
 
 /** Delete a Queue item (move purge, test reset) and fold the removal. */
@@ -197,6 +202,7 @@ export async function deleteQueueItem(ctx: MutationCtx, id: Id<"queueItems">): P
   if (!before) return;
   await ctx.db.delete(id);
   await applyQueuePulseTransition(ctx, before, null);
+  await applyQueueItemBadgeTransition(ctx, before, null);
 }
 
 /**

@@ -1,3 +1,4 @@
+import { patchCaptureEntry } from "./queueBadgeCounters";
 import { retainPhotoForDeletion } from "./storageDeletion";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -177,7 +178,7 @@ async function scrubLiveQueueReferences(
       now: args.now,
     });
     if (!patch) continue;
-    await ctx.db.patch(entry._id, patch);
+    await patchCaptureEntry(ctx, entry._id, patch);
     updated += 1;
   }
   return updated;

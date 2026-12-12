@@ -1,3 +1,4 @@
+import { patchCaptureEntry } from "./lib/queueBadgeCounters";
 import { oauthClientIdFromClaims } from "./lib/mcpClientIdentity";
 import { oauthIdentity } from "./lib/carriedAccess";
 import { captureNeedsInput, captureReachFilter } from "./lib/queue";
@@ -394,7 +395,7 @@ export const claimQueue = aiMutation({
 
     const claimedIds = [];
     for (const entry of candidates) {
-      await ctx.db.patch(entry._id, {
+      await patchCaptureEntry(ctx, entry._id, {
         status: "claimed",
         claimedByUserId: userId,
         claimedByConnectionId: oauthClientIdFromClaims(args.caller.claims)
@@ -573,7 +574,7 @@ export const submitQueueResult = aiMutation({
           )
         : 0;
 
-    await ctx.db.patch(args.entryId, {
+    await patchCaptureEntry(ctx, args.entryId, {
       status: nextStatus,
       agentSummary: args.agentSummary?.trim() || entry.agentSummary,
       agentQuestion: question || entry.agentQuestion,

@@ -2240,6 +2240,24 @@ export default defineSchema({
       filterFields: ["moveId", "state", "ownerUserId"],
     }),
 
+  moveQueueBadgeCounters: defineTable({
+    householdId: v.id("households"),
+    moveId: v.id("moves"),
+    userId: v.id("users"),
+    suggestions: v.number(),
+    needsYou: v.number(),
+    complete: v.boolean(),
+    updatedAt: v.number(),
+    backfill: v.optional(v.object({
+      phase: v.union(v.literal("queueItems"), v.literal("captures")),
+      cursor: v.union(v.string(), v.null()),
+      suggestions: v.number(),
+      needsYou: v.number(),
+    })),
+  })
+    .index("by_move_user", ["moveId", "userId"])
+    .index("by_user", ["userId"]),
+
   // Queue 2.0 pulse projection: one row per Queue owner, folded in the same
   // transaction as every canonical queueItems write. `ready: false` means the
   // counts are being rebuilt; the pulse refuses with not_ready until a bounded

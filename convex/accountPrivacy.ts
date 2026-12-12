@@ -249,6 +249,7 @@ export const completeAccountDeletion = mutation({
     await startProPassErasure(ctx, user, { source: "moving" });
     // Talk While You Walk staging is private to its walker: release it all now.
     await ctx.scheduler.runAfter(0, internal.walkthroughs.eraseForUser, { userId: user._id });
+    await ctx.scheduler.runAfter(0, internal.queueBadgeCounters.eraseForUser, { userId: user._id });
     await forgetClerkSubject(ctx, user._id, user.clerkUserId);
 
     const completedSummary = {
