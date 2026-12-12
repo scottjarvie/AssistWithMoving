@@ -117,7 +117,7 @@ export function ManifestTools({
         {sort ?? (
           <Button
             type="button"
-            variant="outline"
+            variant={reverse ? "default" : "outline"}
             size="icon-touch"
             aria-label="Reverse sort order"
             aria-pressed={reverse}

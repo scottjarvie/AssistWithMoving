@@ -200,7 +200,7 @@ export function MoveProgress({
                 setSection(s);
                 setExpanded("");
               }}
-              className="min-h-11 rounded-lg px-2 text-sm aria-pressed:bg-secondary aria-pressed:font-medium"
+              className="min-h-11 rounded-lg px-2 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:font-medium"
             >
               {s}
             </button>

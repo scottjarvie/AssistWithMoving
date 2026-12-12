@@ -245,7 +245,7 @@ export function CaptureBar({
       >
         <fieldset disabled={locked} className="min-h-0 min-w-0 overflow-hidden">
           <div className="space-y-2 border-t border-dashed border-border p-2 text-sm">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 [&_button]:inline-flex [&_button]:min-h-11 [&_button]:items-center [&_button]:gap-1 [&_button]:rounded-lg [&_button]:px-1.5 hover:[&_button]:bg-muted">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 [&_button]:inline-flex [&_button]:min-h-11 [&_button]:items-center [&_button]:gap-1 [&_button]:rounded-lg [&_button]:px-1.5 [&_button:not([aria-pressed=true]):hover]:bg-muted">
               <button
                 type="button"
                 title="Record or choose a voice file on supported devices"
@@ -278,7 +278,7 @@ export function CaptureBar({
                     type="button"
                     key={value}
                     aria-pressed={depth === value}
-                    className="aria-pressed:bg-secondary aria-pressed:font-semibold"
+                    className="aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:font-semibold"
                     onClick={() => {
                       setDepth(value);
                       if (value === "Quick") clearOptions();
