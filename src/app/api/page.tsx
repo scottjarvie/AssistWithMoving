@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import {
   ArrowRight,
@@ -184,13 +183,13 @@ function ApiVisual() {
           </li>
         ))}
       </ol>
-      <Link
+      <a
         href="/openapi.json"
         className="mt-4 inline-flex items-center gap-2 text-sm text-primary"
       >
         Open machine-readable OpenAPI
         <ArrowRight className="size-4" aria-hidden="true" />
-      </Link>
+      </a>
     </div>
   );
 }

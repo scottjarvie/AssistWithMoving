@@ -117,7 +117,7 @@ export function PublicPageChrome({
                     {resolvedSecondaryAction.label}
                   </a>
                 ) : (
-                  <Link href={resolvedSecondaryAction.href}>
+                  <Link prefetch={false} href={resolvedSecondaryAction.href}>
                     {resolvedSecondaryAction.label}
                   </Link>
                 )}

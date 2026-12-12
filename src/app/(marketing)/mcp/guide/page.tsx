@@ -208,13 +208,13 @@ export default function McpPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button asChild size="touch">
-              <Link href="/settings/ai">
+              <Link prefetch={false} href="/settings/ai">
                 Open AI connections
                 <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
             <Button asChild variant="outline" size="touch">
-              <Link href="/ai/start">Start setup</Link>
+              <Link prefetch={false} href="/ai/start">Start setup</Link>
             </Button>
           </div>
         </div>
