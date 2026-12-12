@@ -6,26 +6,29 @@ import { FamilyRow } from "@/components/family-row";
 vi.mock("next/navigation", () => ({usePathname: () => "/"}));
 vi.stubGlobal("matchMedia", () => ({matches:false, addEventListener() {}, removeEventListener() {}}));
 vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
-describe("Moving family standard — 2026-11-12", () => {
+describe("Moving family standard", () => {
   it("keeps Moving first, the complete dated roster and Life last", () => {
-    expect(familySites).toHaveLength(20);
+    expect(familySites).toHaveLength(22);
     expect(familySites[0].slug).toBe("moving");
     render(<FamilyRow/>);
     const nav = screen.getByRole("navigation", {name:"Assist With family"});
     expect(nav.querySelector('[aria-current="page"]')).toHaveTextContent("Moving");
     const links = nav.querySelectorAll('ul a');
     expect(links[links.length-1]).toHaveAttribute("href", lifeDirectory);
-    expect(screen.getByRole("button",{name:"All 20"})).toBeInTheDocument();
-    expect(nav.querySelector('a[href*="assistwithfood"]')).toBeNull();
+    expect(screen.getByRole("button",{name:"All 22"})).toBeInTheDocument();
+    expect(screen.getByRole("link", {name:"Food"})).toHaveAttribute("href", "https://assistwithfood.com/");
+    expect(screen.getByRole("link", {name:"Splinterlands"}).querySelector(".family-dot")).toBeInTheDocument();
+    expect(screen.getByText("Research").previousElementSibling).toHaveClass("family-dot-hollow");
+    expect(screen.getByText("Research").closest("a")).toBeNull();
   });
   it("loads the roster surface only when the opener is pressed, then opens it", async () => {
     render(<FamilyRow/>);
-    const opener = screen.getByRole("button",{name:"All 20"});
+    const opener = screen.getByRole("button",{name:"All 22"});
     expect(opener).toHaveAttribute("aria-expanded","false");
-    expect(screen.queryByText("Assist With · 20 sites")).toBeNull();
+    expect(screen.queryByText("Assist With · 22 sites")).toBeNull();
     await userEvent.setup().click(opener);
-    expect(await screen.findByText("Assist With · 20 sites")).toBeInTheDocument();
-    expect(screen.getByRole("button",{name:"All 20", hidden:true})).toHaveAttribute("aria-expanded","true");
+    expect(await screen.findByText("Assist With · 22 sites")).toBeInTheDocument();
+    expect(screen.getByRole("button",{name:"All 22", hidden:true})).toHaveAttribute("aria-expanded","true");
   });
   it("fails invalid manifests closed and renders unsafe destinations as labels", () => {
     expect(validateFamilyManifest({version:2})).toBeNull();
