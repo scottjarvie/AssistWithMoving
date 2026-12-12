@@ -27,6 +27,36 @@ export const INLINE_LINK =
  * side column only: on phones the tabs and the address card come first
  * (Law 25), and the FAQ says the same thing.
  */
+/**
+ * The assistants the hero names (Law 24): the point is "works with whichever
+ * AI you use". These are examples of apps people already have, not a claim
+ * that any of them has finished the end-to-end check; the FAQ's "What works
+ * today?" answer says which has.
+ */
+export const ASSISTANT_EXAMPLES = ["ChatGPT", "Claude", "Gemini", "Grok"] as const;
+
+export function AssistantNames() {
+  return (
+    <>
+      {ASSISTANT_EXAMPLES.map((name, index) => (
+        <span key={name}>
+          <span
+            data-assistant-name=""
+            className="inline-flex items-center whitespace-nowrap rounded-full border border-border bg-secondary px-2.5 align-baseline text-base font-semibold leading-7 text-secondary-foreground"
+          >
+            {name}
+          </span>
+          {index < ASSISTANT_EXAMPLES.length - 2
+            ? ", "
+            : index === ASSISTANT_EXAMPLES.length - 2
+              ? " or "
+              : ""}
+        </span>
+      ))}
+    </>
+  );
+}
+
 export function AiHeroVisual() {
   return (
     <div className="hidden self-start rounded-md border border-border bg-card p-4 shadow-xl shadow-black/25 lg:block">

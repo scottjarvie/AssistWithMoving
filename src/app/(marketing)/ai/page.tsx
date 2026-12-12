@@ -37,6 +37,7 @@ import { IconDisclosure } from "@/components/ui/icon-disclosure";
 import { AiFamilyTabs } from "@/components/ai-family-tabs";
 import {
   AiHeroVisual,
+  AssistantNames,
   ConnectCard,
   FaqItem,
   FaqList,
@@ -239,7 +240,13 @@ export default function AiAssistantPage() {
   return (
     <PublicPageChrome
       title={<>Bring your own AI — <em>you stay in charge</em></>}
-      description="Use the assistant you already have. It keeps your room measurements, packing photos and decisions together, and you can limit or revoke it any time."
+      description={
+        <>
+          Use the AI you already have: <AssistantNames />. It keeps your room
+          measurements, packing photos and decisions together, and you can
+          limit or revoke it any time.
+        </>
+      }
       primaryAction={{ href: "/ai/start", label: "Start AI setup" }}
       secondaryAction={{
         href: "/llms.txt",

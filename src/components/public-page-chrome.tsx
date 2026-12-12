@@ -106,7 +106,7 @@ export function PublicPageChrome({
 }: {
   eyebrow?: string;
   title: React.ReactNode;
-  description: string;
+  description: React.ReactNode;
   children: React.ReactNode;
   primaryAction?: PublicPageAction;
   secondaryAction?: PublicPageAction;
