@@ -1,9 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { FamilySurface } from "@/components/family-surface";
+import { Button } from "@/components/ui/button";
 import { familySites, lifeDirectory, type FamilySite } from "@/lib/family";
+
+// The roster opener ships as a plain button; Radix Dialog/Popover behind
+// FamilySurface load only when someone reaches for it (public pages carry
+// this row in their footer, so it stays out of the first page load).
+const loadSurface = () => import("@/components/family-surface");
+const FamilySurface = lazy(() => loadSurface().then((module) => ({ default: module.FamilySurface })));
 
 function luminance(hex: string) {
   const rgb = hex.match(/[a-f\d]{2}/gi)!.map(value => parseInt(value,16)/255).map(value => value <= .04045 ? value / 12.92 : ((value+.055)/1.055)**2.4);
@@ -41,8 +47,17 @@ export function FamilyRow() {
       {familySites.map(site => <li key={site.slug}>{site.slug === "moving" ? <span className="family-entry family-current" aria-current="page"><SiteContent site={site}/></span> : site.href ? <a className="family-entry" href={site.href}><SiteContent site={site}/></a> : <span className="family-entry"><SiteContent site={site}/></span>}</li>)}
       <li><a className="family-entry" href={lifeDirectory}>Life · all spaces</a></li>
     </ul>
-    {overflow && <div className="family-pin"><FamilySurface label={`All ${familySites.length}`} title={`Assist With · ${familySites.length} sites`} roster trigger={<>All {familySites.length}<ChevronDown aria-hidden="true" /></>}>
-      {close => <div className="family-roster-grid">{familySites.map(site => site.slug === "moving" ? <span key={site.slug} className="family-entry family-current" aria-current="page"><SiteContent site={site} roster/></span> : site.href ? <a key={site.slug} href={site.href} className="family-entry" onClick={close}><SiteContent site={site} roster/></a> : <span key={site.slug} className="family-entry"><SiteContent site={site} roster/></span>)}<a className="family-entry family-life" href={lifeDirectory} onClick={close}>Life · all spaces</a></div>}
-    </FamilySurface></div>}
+    {overflow && <div className="family-pin"><LazyRoster label={`All ${familySites.length}`} trigger={<>All {familySites.length}<ChevronDown aria-hidden="true" /></>} /></div>}
   </nav>;
+}
+
+function LazyRoster({ label, trigger }: { label: string; trigger: ReactNode }) {
+  const [requested, setRequested] = useState(false);
+  const opener = <Button size="icon-touch" variant="ghost" className="family-all" aria-label={label} aria-haspopup="dialog" aria-expanded={requested}
+    onPointerEnter={() => void loadSurface()} onFocus={() => void loadSurface()} onTouchStart={() => void loadSurface()}
+    onClick={() => setRequested(true)}>{trigger}</Button>;
+  if (!requested) return opener;
+  return <Suspense fallback={opener}><FamilySurface label={label} title={`Assist With · ${familySites.length} sites`} roster defaultOpen trigger={trigger}>
+    {close => <div className="family-roster-grid">{familySites.map(site => site.slug === "moving" ? <span key={site.slug} className="family-entry family-current" aria-current="page"><SiteContent site={site} roster/></span> : site.href ? <a key={site.slug} href={site.href} className="family-entry" onClick={close}><SiteContent site={site} roster/></a> : <span key={site.slug} className="family-entry"><SiteContent site={site} roster/></span>)}<a className="family-entry family-life" href={lifeDirectory} onClick={close}>Life · all spaces</a></div>}
+  </FamilySurface></Suspense>;
 }

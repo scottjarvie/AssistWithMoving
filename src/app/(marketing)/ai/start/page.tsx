@@ -35,7 +35,7 @@ const remoteMcpEndpoint = "https://movingmanifest.com/mcp";
 export default function AiStartPage() {
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <PublicHeader />
+      <PublicHeader accountProviders={false} />
       <section className="border-y border-border">
         <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-16">
           <div>
