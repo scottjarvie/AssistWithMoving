@@ -1,30 +1,44 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useId, useRef } from "react";
 
-import { FeedbackForm, FeedbackUserMenuButton } from "@/components/feedbackKit/FeedbackModal";
+import { FeedbackForm } from "@/components/feedbackKit/FeedbackModal";
 import { FEEDBACK_PRODUCT_ID, FEEDBACK_SUPPORT_EMAIL, type FeedbackRouteKey } from "../../../shared/feedback";
 import "./moving-feedback.css";
 
 /**
- * The account-menu Feedback row. The synced kit button opens a native modal
- * dialog nested inside the menu; `FamilySurface` keeps the menu (and so this
- * row and the person's draft) mounted until that dialog closes.
+ * The account-menu "Give us feedback" row (Law 28, Taste Lab round 2). It is
+ * the synced kit's FeedbackModal with Moving's own label: the same trigger
+ * class, the same native modal dialog nested inside the menu, and the kit's
+ * own form. `FamilySurface` keeps the menu (and so this row and the person's
+ * draft) mounted until that dialog closes.
  */
 export function AccountFeedbackItem() {
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // The kit's trigger accepts a class only; announce that it opens a dialog.
-    root.current?.querySelector(":scope > button")?.setAttribute("aria-haspopup", "dialog");
-  }, []);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   return (
-    <div ref={root} className="account-feedback-item">
-      <FeedbackUserMenuButton
-        sourceProductId={FEEDBACK_PRODUCT_ID}
-        sourceRouteKey="account-menu"
-        supportEmail={FEEDBACK_SUPPORT_EMAIL}
-        triggerClassName="account-feedback-trigger"
-      />
+    <div className="account-feedback-item">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        className="feedback-link account-feedback-trigger"
+        onClick={() => dialog.current?.showModal()}
+      >
+        Give us feedback
+      </button>
+      <dialog ref={dialog} className="feedback-dialog" aria-labelledby={titleId}>
+        <div className="feedback-dialog-heading">
+          <h2 id={titleId}>Give us feedback</h2>
+          <button type="button" className="feedback-link" onClick={() => dialog.current?.close()}>
+            Close
+          </button>
+        </div>
+        <FeedbackForm
+          sourceProductId={FEEDBACK_PRODUCT_ID}
+          sourceRouteKey="account-menu"
+          supportEmail={FEEDBACK_SUPPORT_EMAIL}
+        />
+      </dialog>
     </div>
   );
 }

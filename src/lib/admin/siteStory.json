@@ -386,6 +386,7 @@
     "/admin/usage",
     "/admin/users",
     "/ai",
+    "/ai/ideas",
     "/ai/start",
     "/api",
     "/app",

@@ -5,7 +5,7 @@ import { isPublicStaticPage } from "@/lib/public-static-pages";
 
 describe("public static pages skip Clerk in the proxy", () => {
   it("covers the prerendered marketing pages", () => {
-    for (const path of ["/", "/features", "/ai", "/faq", "/support", "/feedback", "/privacy", "/terms", "/about", "/updates", "/mcp/guide", "/api", "/pcs-moving", "/claims-inventory", "/faq/"]) {
+    for (const path of ["/", "/features", "/ai", "/ai/ideas", "/faq", "/support", "/feedback", "/privacy", "/terms", "/about", "/updates", "/mcp/guide", "/api", "/pcs-moving", "/claims-inventory", "/faq/"]) {
       expect(isPublicStaticPage(path), path).toBe(true);
     }
   });

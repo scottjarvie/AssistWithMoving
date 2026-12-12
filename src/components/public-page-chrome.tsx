@@ -40,7 +40,47 @@ const publicNavSecondary = [
   { href: "/updates", label: "Updates" },
 ] as const;
 
-const footerNav = [...publicNavPrimary, ...publicNavSecondary] as const;
+// The footer groups the same links into short labelled columns (Law 28): a
+// designed footer, not a link dump. Every public link above appears here.
+const footerGroups = [
+  {
+    title: "Product",
+    links: [
+      { href: "/features", label: "Features" },
+      { href: "/ai", label: "Your AI" },
+      { href: "/updates", label: "What’s new" },
+    ],
+  },
+  {
+    title: "Moves",
+    links: [
+      { href: "/pcs-moving", label: "PCS moving" },
+      { href: "/claims-inventory", label: "Claims inventory" },
+    ],
+  },
+  {
+    title: "Help",
+    links: [
+      { href: "/faq", label: "FAQ" },
+      { href: "/support", label: "Support" },
+      { href: "/about", label: "About" },
+    ],
+  },
+  {
+    title: "Build",
+    links: [
+      { href: "/api", label: "API" },
+      { href: "/mcp/guide", label: "MCP" },
+    ],
+  },
+  {
+    title: "Legal",
+    links: [
+      { href: "/privacy", label: "Privacy" },
+      { href: "/terms", label: "Terms" },
+    ],
+  },
+] as const;
 
 export type PublicFeatureCard = {
   title: string;
@@ -154,7 +194,7 @@ export function PublicHeader({
         {publicNavPrimary.map((item) => (
           <Link
             key={item.href}
-            className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center text-sm text-muted-foreground hover:text-foreground"
             href={item.href}
           >
             {item.label}
@@ -179,55 +219,52 @@ export function PublicFooter({ compact = false }: { compact?: boolean }) {
     <footer>
       <FamilyRow />
       <div className="border-t border-border">
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-          <div className="max-w-xl space-y-1">
-            {compact ? (
-              <p>{product.name}</p>
-            ) : (
-              <>
-                <p>
-                  {product.name} organizes move records, evidence, and
-                  documentation packets.
-                </p>
-                <p>
-                  Need help? Everything goes through the{" "}
-                  <a
-                    href={supportDeskUrl("home")}
-                    className="text-foreground underline underline-offset-4 hover:text-primary"
-                  >
-                    {supportDesk.name}
-                  </a>
-                  . {product.name} runs no mailbox of its own: write to the desk
-                  from{" "}
-                  <Link
-                    href="/support"
-                    className="text-foreground underline underline-offset-4 hover:text-primary"
-                  >
-                    Support
-                  </Link>{" "}
-                  or Feedback on this site.
-                </p>
-              </>
+        <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-10 text-sm text-muted-foreground sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:px-8">
+          <div className="max-w-md space-y-4">
+            <BrandMark />
+            {compact ? null : (
+              <p>
+                {product.name} organizes move records, evidence, and
+                documentation packets.
+              </p>
             )}
-          </div>
-          <div className="flex flex-wrap gap-4">
-            {footerNav.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="hover:text-foreground"
+            <FooterFeedbackLink />
+            <p>
+              Need help? Everything goes through the{" "}
+              <a
+                href={supportDeskUrl("home")}
+                className="relative text-foreground underline underline-offset-4 hover:text-primary after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-full after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
               >
-                {item.label}
-              </Link>
-            ))}
-            <Link href="/terms" className="hover:text-foreground">
-              Terms
-            </Link>
-            <FooterFeedbackLink className="hover:text-foreground" />
-            <Link href="/support" className="hover:text-foreground">
-              Support
-            </Link>
+                {supportDesk.name}
+              </a>
+              . {product.name} runs no mailbox of its own: write to the desk
+              from Support or Give us feedback on this site.
+            </p>
           </div>
+          <nav
+            aria-label="Footer"
+            className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 md:grid-cols-5"
+          >
+            {footerGroups.map((group) => (
+              <div key={group.title}>
+                <h2 className="text-sm font-semibold text-foreground">
+                  {group.title}
+                </h2>
+                <ul className="mt-2">
+                  {group.links.map((item) => (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        className="inline-flex min-h-11 min-w-11 items-center hover:text-foreground"
+                      >
+                        {item.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
         </div>
       </div>
     </footer>

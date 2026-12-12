@@ -9,6 +9,7 @@ const publicStaticPages = new Set([
   "/",
   "/about",
   "/ai",
+  "/ai/ideas",
   "/api",
   "/claims-inventory",
   "/faq",

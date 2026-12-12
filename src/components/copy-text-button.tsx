@@ -10,11 +10,18 @@ export function CopyTextButton({
   label = "Copy",
   ariaLabel,
   className,
+  iconOnly = false,
 }: {
   text: string;
   label?: string;
   ariaLabel?: string;
   className?: string;
+  /**
+   * `true` shows only the copy glyph at every width; `"phone"` only below the
+   * `sm` breakpoint (Law 25: a copy button never takes a whole phone row). The
+   * label stays the accessible name and the hover title.
+   */
+  iconOnly?: boolean | "phone";
 }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
@@ -47,16 +54,49 @@ export function CopyTextButton({
   }
 
   return (
-    <span className="relative inline-flex min-w-0 max-w-full">
+    <span
+      className={cn(
+        "relative inline-flex min-w-0 max-w-full",
+        iconOnly && "shrink-0",
+      )}
+    >
       <Button
         type="button"
         variant="outline"
         size="sm"
         onClick={copyText}
         aria-label={ariaLabel ?? label}
-        className={cn("min-w-0 max-w-full px-3 whitespace-normal", className)}
+        title={iconOnly ? (ariaLabel ?? label) : undefined}
+        className={cn(
+          "min-w-0 max-w-full px-3 whitespace-normal",
+          iconOnly === true && "size-11 p-0",
+          iconOnly === "phone" && "max-sm:size-11 max-sm:p-0",
+          className,
+        )}
       >
-        <span role={state === "idle" ? undefined : "status"}>
+        {iconOnly ? (
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            aria-hidden="true"
+          >
+            <path d={state === "copied" ? "m2 8 4 4 8-9" : "M6 6h8v8H6zM3 11H2V2h9v1"} />
+          </svg>
+        ) : null}
+        <span
+          role={state === "idle" ? undefined : "status"}
+          className={
+            iconOnly === true
+              ? "sr-only"
+              : iconOnly === "phone"
+                ? "max-sm:sr-only"
+                : undefined
+          }
+        >
           {state === "copied"
             ? "Copied"
             : state === "failed"
