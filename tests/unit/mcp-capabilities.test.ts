@@ -814,8 +814,8 @@ describe("Bring Your AI documentation truth", () => {
   });
 
   it("names no AI product as working, and gives no client-specific setup steps", () => {
-    // Naming a product as an example of the category would still invite the
-    // reading this program must prevent, so these surfaces name none at all.
+    // Naming a product in setup or status copy would invite the reading this
+    // program must prevent ("X works"), so these surfaces name none at all.
     const forbidden =
       /\b(claude|chatgpt|openai|codex|cowork|anthropic|gemini|grok|hermes|copilot|llama|mistral)\b/i;
 
@@ -826,6 +826,18 @@ describe("Bring Your AI documentation truth", () => {
 
       expect(offending, `named client claim in ${path}`).toEqual([]);
     }
+
+    // One sanctioned exception (Scott, 2026-12-12; Taste Bible Law 24): the
+    // /ai hero lists the assistants people already use, as examples of the
+    // category, from a single constant. It sits beside the honest status
+    // ("No AI product has yet completed a full connect…"), carries no setup
+    // steps, and nothing else in the sections file may name a product.
+    const sections = surfaceText("src/app/(marketing)/ai/ai-page-sections.tsx")
+      .split("\n")
+      .filter((line) => forbidden.test(line));
+    expect(sections).toEqual([
+      'export const ASSISTANT_EXAMPLES = ["ChatGPT", "Claude", "Gemini", "Grok"] as const;',
+    ]);
   });
 
   it("names the same canonical endpoint everywhere", () => {

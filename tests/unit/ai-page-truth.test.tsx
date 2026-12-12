@@ -74,6 +74,14 @@ describe("AI guidance truth", () => {
     ).toBeInTheDocument();
   });
 
+  it("names and highlights the assistants people already use, without claiming they pass the check", () => {
+    const { container } = render(<AiAssistantPage />);
+
+    const names = [...container.querySelectorAll("[data-assistant-name]")].map((n) => n.textContent);
+    expect(names).toEqual(["ChatGPT", "Claude", "Gemini", "Grok"]);
+    expect(screen.getByText(/No AI product has yet completed a full connect/)).toBeInTheDocument();
+  });
+
   it("labels the whole connection Partial while the grant screen is Current", () => {
     render(<AiAssistantPage />);
 
