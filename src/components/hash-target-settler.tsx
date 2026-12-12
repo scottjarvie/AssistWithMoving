@@ -5,10 +5,13 @@ import { useEffect } from "react";
 /**
  * Makes `#section` bookmarks land reliably on a server-rendered page.
  *
- * On a cold load the browser sometimes tries the fragment before the page has
- * laid out (or hydration resets it), leaving the reader at the top. This
- * re-aligns the target once on mount, again after `load`, and whenever the
- * page height changes, until the reader scrolls or taps, or 3 seconds pass.
+ * On a cold load the browser sometimes never applies the fragment (the page is
+ * left at the very top). This re-aligns the target once on mount, again after
+ * `load`, and whenever the page height changes, for up to 3 seconds.
+ *
+ * It never overrides the reader: it only moves the page while it is still at
+ * the very top or exactly where this component last put it. Any other scroll
+ * position, including one the reader reached before hydration, stops it.
  */
 export function HashTargetSettler({ ids }: { ids: readonly string[] }) {
   useEffect(() => {
@@ -20,11 +23,36 @@ export function HashTargetSettler({ ids }: { ids: readonly string[] }) {
     }
     if (!ids.includes(id)) return;
 
+    let ownY: number | null = null;
+    let stopped = false;
+
+    const readerMoved = () => {
+      const y = window.scrollY;
+      return ownY === null ? y !== 0 : Math.abs(y - ownY) > 1;
+    };
+
     const settle = () => {
+      if (stopped) return;
       const target = document.getElementById(id);
-      if (target && Math.abs(target.getBoundingClientRect().top) > 1) {
-        target.scrollIntoView({ block: "start", behavior: "instant" as ScrollBehavior });
+      if (!target) return;
+      const aligned = Math.abs(target.getBoundingClientRect().top) <= 1;
+      if (ownY === null && aligned) {
+        // The browser already honoured the bookmark; just watch for growth.
+        ownY = window.scrollY;
+        return;
       }
+      if (readerMoved()) {
+        stop();
+        return;
+      }
+      if (!aligned) {
+        target.scrollIntoView({ block: "start", behavior: "instant" as ScrollBehavior });
+        ownY = window.scrollY;
+      }
+    };
+
+    const onScroll = () => {
+      if (readerMoved()) stop();
     };
 
     const stopEvents = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
@@ -33,15 +61,21 @@ export function HashTargetSettler({ ids }: { ids: readonly string[] }) {
     const timer = window.setTimeout(() => stop(), 3000);
 
     function stop() {
+      stopped = true;
       resize.disconnect();
       window.cancelAnimationFrame(raf);
       window.clearTimeout(timer);
       window.removeEventListener("load", settle);
+      window.removeEventListener("scroll", onScroll);
       for (const name of stopEvents) window.removeEventListener(name, stop);
     }
 
+    // Decide from the position the page is in before anything else can move it.
+    settle();
+    if (stopped) return stop;
     resize.observe(document.body);
     window.addEventListener("load", settle);
+    window.addEventListener("scroll", onScroll, { passive: true });
     for (const name of stopEvents) window.addEventListener(name, stop, { passive: true });
     return stop;
   }, [ids]);

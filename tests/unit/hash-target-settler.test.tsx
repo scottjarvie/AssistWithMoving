@@ -27,6 +27,7 @@ describe("HashTargetSettler", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     window.history.replaceState(null, "", "/");
+    Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
   });
 
   it("brings a listed bookmark to the top when the page loaded short of it", () => {
@@ -48,6 +49,15 @@ describe("HashTargetSettler", () => {
     render(<HashTargetSettler ids={["prompts"]} />);
     scrollIntoView.mockReset();
     window.dispatchEvent(new Event("wheel"));
+    window.dispatchEvent(new Event("load"));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("never pulls back a reader who already scrolled before it mounted", () => {
+    window.history.replaceState(null, "", "/ai/ideas#prompts");
+    Object.defineProperty(window, "scrollY", { value: 921, configurable: true });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ top: -280 } as DOMRect);
+    render(<HashTargetSettler ids={["prompts"]} />);
     window.dispatchEvent(new Event("load"));
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
