@@ -38,7 +38,7 @@ export default function AiIdeasPage() {
     >
       <div className="mx-auto w-full max-w-4xl space-y-6 px-4 pt-8 sm:px-6 lg:px-8">
         <AiFamilyTabs current="ideas" />
-        <section id="prompts" aria-labelledby="prompts-title" className="scroll-mt-24">
+        <section id="prompts" aria-labelledby="prompts-title">
           <h2 id="prompts-title" className="manifest-title">
             Things to <em>ask</em>
           </h2>
