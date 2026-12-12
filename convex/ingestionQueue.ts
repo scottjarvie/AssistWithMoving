@@ -1,3 +1,4 @@
+import { insertCaptureEntry, patchCaptureEntry } from "./lib/queueBadgeCounters";
 import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
 import { captureNeedsInput } from "./lib/queue";
 import { ConvexError, v } from "convex/values";
@@ -198,7 +199,7 @@ export const backfillQueueOwnerUserId = internalMutation({
     let patched = 0;
     for (const entry of page.page) {
       if (entry.ownerUserId === undefined) {
-        await ctx.db.patch(entry._id, { ownerUserId: entry.createdByUserId });
+        await patchCaptureEntry(ctx, entry._id, { ownerUserId: entry.createdByUserId });
         patched += 1;
       }
     }
@@ -362,7 +363,7 @@ export const closeQueueEntriesById = internalMutation({
         skipped.push(String(entryId));
         continue;
       }
-      await ctx.db.patch(entryId, {
+      await patchCaptureEntry(ctx, entryId, {
         status: args.status,
         resolvedAt: now,
         processedAt:
@@ -455,7 +456,7 @@ export const createEntry = mutation({
       expectedMediaCount && mediaPhotoIds.length < expectedMediaCount
         ? ("uploading" as const)
         : undefined;
-    const entryId = await ctx.db.insert("ingestionQueueEntries", {
+    const entryId = await insertCaptureEntry(ctx, {
       householdId: args.householdId,
       moveId: args.moveId,
       status: "queued",
@@ -536,7 +537,7 @@ export const updateEntry = mutation({
       });
     }
 
-    await ctx.db.patch(args.entryId, {
+    await patchCaptureEntry(ctx, args.entryId, {
       ...(args.instructions !== undefined
         ? { instructions: args.instructions.trim() || undefined }
         : {}),
@@ -631,7 +632,7 @@ export const appendMedia = mutation({
       attachedCount: mediaPhotoIds.length,
     });
 
-    await ctx.db.patch(args.entryId, {
+    await patchCaptureEntry(ctx, args.entryId, {
       mediaPhotoIds,
       mediaUploadState,
       updatedAt: now,
@@ -678,7 +679,7 @@ export const setMediaUploadState = mutation({
     const entry = await requireEntry(ctx, args);
     const now = Date.now();
 
-    await ctx.db.patch(args.entryId, {
+    await patchCaptureEntry(ctx, args.entryId, {
       mediaUploadState: args.state,
       ...(args.finalizeCount
         ? { expectedMediaCount: entry.mediaPhotoIds.length }
@@ -734,7 +735,7 @@ export const ageOutStuckUploadingEntries = internalMutation({
         attachedCount: entry.mediaPhotoIds.length,
       });
       if (nextState === "uploading") continue; // defensive: priorState "failed" never yields this
-      await ctx.db.patch(entry._id, {
+      await patchCaptureEntry(ctx, entry._id, {
         mediaUploadState: nextState,
         updatedAt: now,
       });
@@ -773,15 +774,13 @@ export const setEntryStatus = mutation({
       )
     )
       await transitionEntry(ctx, entry, args.status, now);
-    await ctx.db.patch(entry._id, {
+
+    await patchCaptureEntry(ctx, entry._id, {
+      status: args.status,
       needsInput: false,
       needsInputAt: undefined,
       needsInputBy: undefined,
       agentQuestion: undefined,
-    });
-
-    await ctx.db.patch(args.entryId, {
-      status: args.status,
       claimedByUserId: undefined,
       claimedByApiKeyId: undefined,
       claimedByConnectionId: undefined,
@@ -943,7 +942,7 @@ export const claimNext = mutation({
 
     const claimedIds: Id<"ingestionQueueEntries">[] = [];
     for (const entry of candidates) {
-      await ctx.db.patch(entry._id, {
+      await patchCaptureEntry(ctx, entry._id, {
         status: "claimed",
         claimedByUserId: actor.userId,
         claimedByApiKeyId: undefined,
@@ -1059,7 +1058,7 @@ export const submitResult = mutation({
           )
         : 0;
 
-    await ctx.db.patch(args.entryId, {
+    await patchCaptureEntry(ctx, args.entryId, {
       status: nextStatus,
       agentSummary: args.agentSummary?.trim() || entry.agentSummary,
       agentQuestion: question || entry.agentQuestion,

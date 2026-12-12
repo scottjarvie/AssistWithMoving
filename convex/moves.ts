@@ -1,6 +1,7 @@
 import { bumpOwnerRevision } from "./usageLimits";
 import { retainPhotoForDeletion, eraseSessions } from "./lib/storageDeletion";
 import { deleteQueueItem } from "./lib/queuePulseProjection";
+import { deleteCaptureEntry } from "./lib/queueBadgeCounters";
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
@@ -545,9 +546,16 @@ const HOUSEHOLD_FILTER_PURGE_TABLES: Array<{ table: string; index: string }> = [
   { table: "apiRateLimitWindows", index: "by_household" },
 ];
 
+// Append indexes in this list after the original purge stages. In-flight
+// purges store numeric stage positions and must resume on the same index.
+const FINAL_MOVE_INDEXED_PURGE_TABLES = [
+  { table: "moveQueueBadgeCounters", index: "by_move_user" },
+];
+
 export const MOVE_PURGE_TABLE_NAMES: string[] = [
   ...MOVE_INDEXED_PURGE_TABLES.map((entry) => entry.table),
   ...HOUSEHOLD_FILTER_PURGE_TABLES.map((entry) => entry.table),
+  ...FINAL_MOVE_INDEXED_PURGE_TABLES.map((entry) => entry.table),
 ];
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -567,7 +575,7 @@ async function purgeMoveData(
 
   }
 
-  for (const { table, index } of MOVE_INDEXED_PURGE_TABLES) {
+  for (const { table, index } of [...MOVE_INDEXED_PURGE_TABLES, ...FINAL_MOVE_INDEXED_PURGE_TABLES]) {
     const docs = await ctx.db
       .query(table)
       .withIndex(index, (q: any) => q.eq("moveId", moveId))
@@ -594,7 +602,12 @@ async function purgeMoveData(
 // accept new uploads while the authorized purge continues.
 function purgeTables() {
   const photos = MOVE_INDEXED_PURGE_TABLES.find(entry => entry.table === "itemPhotos")!;
-  return [...MOVE_INDEXED_PURGE_TABLES.filter(entry => entry !== photos), photos, ...HOUSEHOLD_FILTER_PURGE_TABLES];
+  return [
+    ...[...MOVE_INDEXED_PURGE_TABLES.filter(entry => entry !== photos), photos]
+      .map(entry => ({ ...entry, household: false })),
+    ...HOUSEHOLD_FILTER_PURGE_TABLES.map(entry => ({ ...entry, household: true })),
+    ...FINAL_MOVE_INDEXED_PURGE_TABLES.map(entry => ({ ...entry, household: false })),
+  ];
 }
 export const purgePage = internalMutation({
   args: { runId: v.id("movePurges"), automatic: v.optional(v.boolean()) },
@@ -608,7 +621,7 @@ export const purgePage = internalMutation({
     if (!entry) { await ctx.db.delete(runId); return null; }
     // Dynamic table/index pairs are a closed, server-owned list above.
     const db = ctx.db as any;
-    const household = args.table >= MOVE_INDEXED_PURGE_TABLES.length;
+    const { household } = entry;
     const page = await db.query(entry.table).withIndex(entry.index, (q: any) => q.eq(household ? "householdId" : "moveId", household ? args.householdId : args.moveId)).paginate({ cursor: args.cursor, numItems: entry.table === "itemPhotos" ? 500 : 100, maximumBytesRead: 1_000_000 });
     const owner = entry.table === "itemPhotos" ? (await ctx.db.get(args.householdId))?.ownerUserId : undefined;
     const noGeneratedObjects = entry.table === "itemPhotos" && !await ctx.db.query("generatedObjects").first();
@@ -621,6 +634,7 @@ export const purgePage = internalMutation({
         owners.add(ownerId);
       }
       else if (entry.table === "queueItems") await deleteQueueItem(ctx, row._id);
+      else if (entry.table === "ingestionQueueEntries") await deleteCaptureEntry(ctx, row._id);
       else if (entry.table !== "photoUploadSessions") await ctx.db.delete(row._id);
     }
     if (entry.table === "photoUploadSessions") await eraseSessions(ctx, page.page);
@@ -728,7 +742,7 @@ export const pendingPurgeRuns = internalQuery({ args: { cursor: v.union(v.string
 export const previewPurgePage = internalQuery({ args: { runId: v.id("movePurges"), table: v.number(), cursor: v.union(v.string(), v.null()) }, handler: async (ctx, args) => {
   const run = await ctx.db.get(args.runId); const entry = purgeTables()[args.table];
   if (!run || !entry) return { count: 0, bytes: 0, next: null };
-  const household = args.table >= MOVE_INDEXED_PURGE_TABLES.length;
+  const { household } = entry;
   const page = await (ctx.db as any).query(entry.table).withIndex(entry.index, (q: any) => q.eq(household ? "householdId" : "moveId", household ? run.householdId : run.moveId)).paginate({ cursor: args.cursor, numItems: 100, maximumBytesRead: 350_000 });
   const rows = page.page.filter((row: any) => !household || row.moveId === run.moveId);
   return { count: rows.length, bytes: rows.reduce((sum: number, row: any) => sum + new TextEncoder().encode(JSON.stringify(row)).byteLength, 0), next: page.isDone ? (args.table + 1 === purgeTables().length ? null : { table: args.table + 1, cursor: null }) : { table: args.table, cursor: page.continueCursor } };

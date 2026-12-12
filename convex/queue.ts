@@ -6,6 +6,11 @@ import {
 } from "./lib/queueService";
 import { captureNeedsInput, queueIsWork, queueNeedsInput } from "./lib/queue";
 import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
+import {
+  captureBadgeContribution,
+  findMoveQueueBadgeCounter,
+  queueItemBadgeContribution,
+} from "./lib/queueBadgeCounters";
 import { patchQueueItem } from "./lib/queuePulseProjection";
 import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
@@ -68,18 +73,27 @@ async function getQueueDirectiveReference<
   return id ? await ctx.db.get(id) : null;
 }
 
+async function requireWebQueuePolicy(
+  ctx: QueryCtx | MutationCtx,
+  householdId: Id<"households">,
+  moveId: Id<"moves">,
+  action: "queue:read" | "queue:write",
+) {
+  await requirePersonConnectionManagement(ctx);
+  const policy = await requireMovePermission(ctx, householdId, moveId, action);
+  if (policy.actor.type !== "user") {
+    throw new ConvexError("Queue web functions require a signed-in user.");
+  }
+  return { userId: policy.actor.userId, role: policy.role };
+}
+
 async function resolveWebQueueActor(
   ctx: QueryCtx | MutationCtx,
   householdId: Id<"households">,
   moveId: Id<"moves">,
   action: "queue:read" | "queue:write",
 ): Promise<QueueAccessActor> {
-  await requirePersonConnectionManagement(ctx);
-  const policy = await requireMovePermission(ctx, householdId, moveId, action);
-  if (policy.actor.type !== "user") {
-    throw new ConvexError("Queue web functions require a signed-in user.");
-  }
-  const userId = policy.actor.userId;
+  const { userId, role } = await requireWebQueuePolicy(ctx, householdId, moveId, action);
   const participant = await ctx.db
     .query("moveParticipants")
     .withIndex("by_move_user", (q) =>
@@ -91,7 +105,7 @@ async function resolveWebQueueActor(
     actorType: "user",
     label: "Signed-in user",
     isManager: canPerformHouseholdAction(
-      policy.role,
+      role,
       "household:manage_members",
     ),
     delegatedOwnerIds:
@@ -1136,89 +1150,77 @@ export const suggestionPage = query({
   },
 });
 
-/** Layout/nav reads only matching indexed flags and suggestions, never the Queue body. */
+async function sumBadgeRows<Row>(rows: AsyncIterable<Row>, contribution: (row: Row) => number) {
+  let total = 0;
+  for await (const row of rows) total += contribution(row);
+  return total;
+}
+
+/** Until a counter is ready, read the same disjoint indexed ranges as before. */
+async function scanBadges(ctx: QueryCtx, moveId: Id<"moves">, userId: Id<"users">) {
+  const queueItems = () => ctx.db.query("queueItems");
+  const captures = () => ctx.db.query("ingestionQueueEntries");
+  const [suggestions, ...needsYouCounts] = await Promise.all([
+    sumBadgeRows(
+      queueItems().withIndex("by_move_owner_review", (q) =>
+        q.eq("moveId", moveId).eq("ownerUserId", userId).eq("suggestionStatus", "open"),
+      ),
+      (item) => queueItemBadgeContribution(item).suggestions,
+    ),
+    sumBadgeRows(
+      queueItems().withIndex("by_move_owner_input", (q) =>
+        q.eq("moveId", moveId).eq("ownerUserId", userId).eq("needsInput", true),
+      ),
+      (item) => queueItemBadgeContribution(item).needsYou,
+    ),
+    sumBadgeRows(
+      queueItems().withIndex("by_move_owner_state_updated", (q) =>
+        q.eq("moveId", moveId).eq("ownerUserId", userId).eq("state", "needsYou"),
+      ),
+      (item) => item.needsInput === undefined ? queueItemBadgeContribution(item).needsYou : 0,
+    ),
+    sumBadgeRows(
+      captures().withIndex("by_move_owner_input", (q) =>
+        q.eq("moveId", moveId).eq("ownerUserId", userId).eq("needsInput", true),
+      ),
+      captureBadgeContribution,
+    ),
+    sumBadgeRows(
+      captures().withIndex("by_move_creator_owner_input", (q) =>
+        q.eq("moveId", moveId).eq("createdByUserId", userId).eq("ownerUserId", undefined).eq("needsInput", true),
+      ),
+      captureBadgeContribution,
+    ),
+    ...(["needsInput", "processed"] as const).flatMap((status) => [
+      sumBadgeRows(
+        captures().withIndex("by_move_owner_input_status", (q) =>
+          q.eq("moveId", moveId).eq("ownerUserId", userId).eq("needsInput", undefined).eq("status", status),
+        ),
+        captureBadgeContribution,
+      ),
+      sumBadgeRows(
+        captures().withIndex("by_move_creator_owner_input_status", (q) =>
+          q.eq("moveId", moveId).eq("createdByUserId", userId).eq("ownerUserId", undefined)
+            .eq("needsInput", undefined).eq("status", status),
+        ),
+        captureBadgeContribution,
+      ),
+    ]),
+  ]);
+  return { suggestions, needsYou: needsYouCounts.reduce((total, count) => total + count, 0) };
+}
+
+/** The navigation subscribes to the actor's own badge totals. */
 export const badges = query({
   args: { householdId: v.id("households"), moveId: v.id("moves") },
-  handler: async (ctx, args) => {
-    const actor = await resolveWebQueueActor(
-      ctx,
-      args.householdId,
-      args.moveId,
-      "queue:read",
-    );
-    let suggestions = 0,
-      needsYou = 0;
-    for await (const item of ctx.db
-      .query("queueItems")
-      .withIndex("by_move_owner_review", (q) =>
-        q
-          .eq("moveId", args.moveId)
-          .eq("ownerUserId", actor.userId)
-          .eq("suggestionStatus", "open"),
-      ))
-      if (item.addedBy === "ai_suggestion" && item.archivedAt === undefined)
-        suggestions++;
-    for await (const item of ctx.db
-      .query("queueItems")
-      .withIndex("by_move_owner_input", (q) =>
-        q
-          .eq("moveId", args.moveId)
-          .eq("ownerUserId", actor.userId)
-          .eq("needsInput", true),
-      ))
-      if (queueIsWork(item)) needsYou++;
-    for await (const item of ctx.db
-      .query("queueItems")
-      .withIndex("by_move_owner_state_updated", (q) =>
-        q
-          .eq("moveId", args.moveId)
-          .eq("ownerUserId", actor.userId)
-          .eq("state", "needsYou"),
-      ))
-      if (item.needsInput === undefined && queueIsWork(item)) needsYou++;
-    for await (const entry of ctx.db
-      .query("ingestionQueueEntries")
-      .withIndex("by_move_owner_input", (q) =>
-        q
-          .eq("moveId", args.moveId)
-          .eq("ownerUserId", actor.userId)
-          .eq("needsInput", true),
-      ))
-      if (entry.status !== "discarded") needsYou++;
-    for (const status of ["needsInput", "processed"] as const)
-      for await (const entry of ctx.db
-        .query("ingestionQueueEntries")
-        .withIndex("by_move_owner_input_status", (q) =>
-          q
-            .eq("moveId", args.moveId)
-            .eq("ownerUserId", actor.userId)
-            .eq("needsInput", undefined)
-            .eq("status", status),
-        ))
-        if (captureNeedsInput(entry)) needsYou++;
-    for await (const entry of ctx.db
-      .query("ingestionQueueEntries")
-      .withIndex("by_move_creator_owner_input", (q) =>
-        q
-          .eq("moveId", args.moveId)
-          .eq("createdByUserId", actor.userId)
-          .eq("ownerUserId", undefined)
-          .eq("needsInput", true),
-      ))
-      if (entry.status !== "discarded") needsYou++;
-    for (const status of ["needsInput", "processed"] as const)
-      for await (const entry of ctx.db
-        .query("ingestionQueueEntries")
-        .withIndex("by_move_creator_owner_input_status", (q) =>
-          q
-            .eq("moveId", args.moveId)
-            .eq("createdByUserId", actor.userId)
-            .eq("ownerUserId", undefined)
-            .eq("needsInput", undefined)
-            .eq("status", status),
-        ))
-        if (captureNeedsInput(entry)) needsYou++;
-    return { suggestions, needsYou };
+  handler: async (ctx, { householdId, moveId }) => {
+    // The badge never acts for delegated owners. The permission check has
+    // already read participation, so it does not need the full Queue actor.
+    const { userId } = await requireWebQueuePolicy(ctx, householdId, moveId, "queue:read");
+    const counter = await findMoveQueueBadgeCounter(ctx, { moveId, userId });
+    return counter?.complete
+      ? { suggestions: counter.suggestions, needsYou: counter.needsYou }
+      : scanBadges(ctx, moveId, userId);
   },
 });
 

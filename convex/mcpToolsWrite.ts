@@ -1,3 +1,4 @@
+import { insertCaptureEntry } from "./lib/queueBadgeCounters";
 import { validateInventoryQuery } from "./lib/inventorySearch";
 import {readConnection} from "./lib/carriedAccess";
 import {requireQueueConnection} from "./lib/queueConnection";
@@ -671,7 +672,7 @@ export const captureToQueue = aiMutation({
       }
       // Validate the structured starting/present refs belong to this move too.
       await assertCaptureStructuredRefs(ctx, args.moveId, draft);
-      const entryId = await ctx.db.insert("ingestionQueueEntries", {
+      const entryId = await insertCaptureEntry(ctx, {
         addOperationId,
         addedBy: "ai_on_request",
         agentLabel: "Connected AI",

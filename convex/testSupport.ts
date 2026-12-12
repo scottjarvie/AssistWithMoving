@@ -1,5 +1,6 @@
 import { retainPhotoForDeletion, eraseSessions } from "./lib/storageDeletion";
 import { deleteQueueItem } from "./lib/queuePulseProjection";
+import { deleteCaptureEntry } from "./lib/queueBadgeCounters";
 import { v } from "convex/values";
 
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
@@ -314,11 +315,15 @@ async function cleanupMove(
       .withIndex("by_move_updated", (q) => q.eq("moveId", moveId))
       .collect()
   );
-  counts.ingestionQueueEntries += await deleteDocs(
+  const captures = await ctx.db.query("ingestionQueueEntries")
+    .withIndex("by_move_created", (q) => q.eq("moveId", moveId))
+    .collect();
+  for (const capture of captures) await deleteCaptureEntry(ctx, capture._id);
+  counts.ingestionQueueEntries += captures.length;
+  await deleteDocs(
     ctx,
-    await ctx.db
-      .query("ingestionQueueEntries")
-      .withIndex("by_move_created", (q) => q.eq("moveId", moveId))
+    await ctx.db.query("moveQueueBadgeCounters")
+      .withIndex("by_move_user", (q) => q.eq("moveId", moveId))
       .collect()
   );
 
