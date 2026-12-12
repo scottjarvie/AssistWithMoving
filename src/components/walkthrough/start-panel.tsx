@@ -65,7 +65,7 @@ export function WalkthroughStartPanel({
 
       <div className="mt-4 space-y-1 border-t border-border pt-3">
         <label htmlFor={clipId} className="flex min-h-11 items-start gap-2.5 text-sm">
-          <input id={clipId} type="checkbox" checked={keepClip} onChange={(event) => onKeepClipChange(event.target.checked)}
+          <input id={clipId} type="checkbox" checked={keepClip} disabled={disabled} onChange={(event) => onKeepClipChange(event.target.checked)}
             className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]" />
           <span>
             Also keep the original video for seven days
@@ -74,7 +74,7 @@ export function WalkthroughStartPanel({
         </label>
         {transcribeSupported ? (
           <label htmlFor={wordsId} className="flex min-h-11 items-start gap-2.5 text-sm">
-            <input id={wordsId} type="checkbox" checked={transcribe} onChange={(event) => onTranscribeChange(event.target.checked)}
+            <input id={wordsId} type="checkbox" checked={transcribe} disabled={disabled} onChange={(event) => onTranscribeChange(event.target.checked)}
               className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]" />
             <span>
               Write down what I say as I walk

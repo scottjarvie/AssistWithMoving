@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 
@@ -23,6 +23,18 @@ import { WalkthroughStartPanel, type StartStatus } from "./start-panel";
 // Half the relay link lifetime, so every link on screen has at least five minutes left.
 const URL_EPOCH_MS = 5 * 60_000;
 const subscribeNever = () => () => undefined;
+const WalkthroughReview = lazy(() => import("../../../lib/walkthroughV2/WalkthroughReview")
+  .then(({ WalkthroughReview }) => ({ default: WalkthroughReview })));
+
+type ReviewDraft = {
+  source: "live" | "import";
+  bundle: WalkthroughCaptureBundle;
+  chapterLabels: string[];
+  transcript: TranscriptSegment[];
+  video?: File;
+};
+
+type PendingReview = ReviewDraft & { signal: AbortSignal };
 
 function progressLabel(progress: CaptureProgress) {
   if (progress.phase === "audio") return "Listening back to the audio…";
@@ -63,13 +75,15 @@ export function WalkthroughWorkspacePage() {
   const transcribe = transcribeChoice ?? (transcribeSupported && !coarsePointer);
   const [capturing, setCapturing] = useState(false);
   const [status, setStatus] = useState<StartStatus | null>(null);
+  const [review, setReview] = useState<PendingReview | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
   const [selection, setSelection] = useState<GallerySelection>(null);
   const [busy, setBusy] = useState(false);
   const [confirmCleanUp, setConfirmCleanUp] = useState(false);
-  const importAbort = useRef<AbortController | null>(null);
-  // Leaving the page stops reading an imported video.
+  const captureAbort = useRef<AbortController | null>(null);
+  // Leaving the page stops reading an imported video or uploading a review.
   useEffect(() => {
-    const pending = importAbort;
+    const pending = captureAbort;
     return () => pending.current?.abort();
   }, []);
 
@@ -77,23 +91,48 @@ export function WalkthroughWorkspacePage() {
     beginStaging, generateUploadUrls, stageFrame, stageSheet, stageAudio, stageClip, finishStaging, abandon: abandonStaging,
   }), [beginStaging, generateUploadUrls, stageFrame, stageSheet, stageAudio, stageClip, finishStaging, abandonStaging]);
 
-  const save = useCallback(async (source: "live" | "import", bundle: WalkthroughCaptureBundle, chapterLabels: string[], transcript: TranscriptSegment[]) => {
-    if (!ready) return;
-    if (!bundle.candidates.length) {
+  const openReview = useCallback((draft: ReviewDraft, controller = new AbortController()) => {
+    if (!draft.bundle.candidates.length && !draft.video && !draft.bundle.videoClip) {
       setStatus({ tone: "error", label: "No clear frames came out of that walk. Try a little slower, with more light." });
       return;
     }
+    captureAbort.current = controller;
+    setStatus(null);
+    setReview({ ...draft, signal: controller.signal });
+  }, []);
+
+  function discardReview() {
+    captureAbort.current?.abort();
+    captureAbort.current = null;
+    setReview(null);
+  }
+
+  async function saveReview(draft: PendingReview, bundle: WalkthroughCaptureBundle) {
+    const { signal } = draft;
+    if (signal.aborted) return;
+    if (!ready) throw new Error("This move is unavailable. Try again when it is ready.");
+    const label = "Saving to your Rescue Gallery…";
+    setSaving(label);
     try {
       const result = await uploadWalkthrough(uploadApi, {
-        ...ready, source, bundle, chapterLabels, transcript, retainVideoClip: keepClip,
-        ...(source === "import" ? { measuredDurationSec: bundle.durationSec } : {}),
-      }, ({ done, total }) => setStatus({ tone: "working", label: "Saving to your Rescue Gallery…", done, total }));
-      setStatus(null);
+        ...ready, source: draft.source, bundle, chapterLabels: draft.chapterLabels, transcript: draft.transcript,
+        retainVideoClip: Boolean(bundle.videoClip),
+        ...(draft.source === "import" ? { measuredDurationSec: bundle.durationSec } : {}),
+      }, ({ done, total }) => {
+        if (!signal.aborted) setSaving(`${label} ${done} of ${total}`);
+      }, signal);
+      if (signal.aborted) return;
+      captureAbort.current = null;
+      setReview(null);
       toast.success(`${result.frames} frames are waiting below. Keep the ones that matter.`);
-    } catch (error) {
-      setStatus({ tone: "error", label: error instanceof Error ? error.message : "The walk could not be saved. Try again." });
+    } finally {
+      if (!signal.aborted) setSaving(null);
     }
-  }, [ready, uploadApi, keepClip]);
+  }
+
+  const focusReview = useCallback((element: HTMLDivElement | null) => {
+    element?.focus();
+  }, []);
 
   const onCaptureProgress = useCallback((progress: CaptureProgress | null) => {
     setStatus(progress ? { tone: "working", label: progressLabel(progress), done: progress.completed, total: progress.total } : null);
@@ -101,16 +140,17 @@ export function WalkthroughWorkspacePage() {
 
   async function importVideo(file: File) {
     if (!policy) return;
-    importAbort.current?.abort();
+    captureAbort.current?.abort();
     const controller = new AbortController();
-    importAbort.current = controller;
+    captureAbort.current = controller;
     setStatus({ tone: "working", label: "Opening the video…" });
     try {
       const { extractWalkthroughFromVideoFile } = await import("../../../lib/walkthroughV2/browserCapture");
       const bundle = await extractWalkthroughFromVideoFile(file, {
         maxSeconds: policy.maxSeconds, keepVideoClip: keepClip, signal: controller.signal, onProgress: onCaptureProgress,
       });
-      await save("import", bundle, [], []);
+      if (controller.signal.aborted) return;
+      openReview({ source: "import", bundle, chapterLabels: [], transcript: [], video: file }, controller);
     } catch (error) {
       if (controller.signal.aborted) return;
       setStatus({ tone: "error", label: error instanceof Error ? error.message : "That video could not be read." });
@@ -188,11 +228,29 @@ export function WalkthroughWorkspacePage() {
         transcribeSupported={transcribeSupported}
         onTranscribeChange={setTranscribe}
         status={status}
-        disabled={!policy || working || capturing}
+        disabled={!policy || working || capturing || Boolean(review)}
         onStartLive={() => { setStatus(null); setCapturing(true); }}
         onPickFile={(file) => void importVideo(file)}
         onDismissStatus={() => setStatus(null)}
       />
+
+      {review ? (
+        <div ref={focusReview} tabIndex={-1} role="region" aria-label="Walkthrough review"
+          className="rounded-lg border border-border bg-card p-4 outline-none sm:p-5
+            [--walkthrough-surface:var(--card)] [--walkthrough-ink:var(--foreground)] [--walkthrough-muted:var(--muted-foreground)]
+            [--walkthrough-action:var(--primary)] [--walkthrough-action-ink:var(--primary-foreground)]
+            [--walkthrough-danger:var(--destructive)] [--walkthrough-backdrop:color-mix(in_srgb,var(--background)_65%,transparent)]">
+          <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Opening photo review…</p>}>
+            <WalkthroughReview
+              capture={review.bundle}
+              video={review.video}
+              saving={saving}
+              onDiscard={saving ? undefined : discardReview}
+              onSave={(bundle) => saveReview(review, bundle)}
+            />
+          </Suspense>
+        </div>
+      ) : null}
 
       {gallery ? (
         <RescueGalleryView
@@ -239,7 +297,7 @@ export function WalkthroughWorkspacePage() {
           onProgress={onCaptureProgress}
           onStopped={() => setCapturing(false)}
           onFailed={(message) => setStatus({ tone: "error", label: message })}
-          onFinished={({ bundle, chapterLabels, transcript }) => void save("live", bundle, chapterLabels, transcript)}
+          onFinished={(result) => openReview({ source: "live", ...result })}
           onClose={() => { setCapturing(false); setStatus(null); }}
         />
       ) : null}

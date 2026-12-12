@@ -1,19 +1,22 @@
-// assist-walkthrough-v2-browser-capture v2.0.0 sha256:15f537498c66b74567fa6e8a0ee1266f878e9f55cc98fbdefea914cdff24d026
+// assist-walkthrough-v2-browser-capture v2.1.0 sha256:71acec76a36e3fde32dad615421a208e1ee3599ba7cd6846cbad7e169c5d5de8
 // Synced from assistwithlife shared/walkthrough-v2/browserCapture.ts. Do not edit here; change it upstream and re-sync.
 import {
   WALKTHROUGH_DEFAULT_SECONDS, WALKTHROUGH_HARD_MAX_SECONDS, WALKTHROUGH_MAX_CANDIDATES,
-  chapterNumberAt, computeContactSheetPlan, computeDetailCrop, laplacianVariance, selectAdaptiveKeyframes, toGray,
+  chapterNumberAt, computeContactSheetPlan, computeDetailCrop, fitWalkthroughFrame, laplacianVariance,
+  renumberWalkthroughFrames, selectAdaptiveKeyframes, toGray, walkthroughOrientation,
   type ContactSheetPlan, type CropBox, type LuminanceImage, type WalkthroughCandidate, type WalkthroughFrameSample,
+  type WalkthroughOrientation,
 } from "./core";
 import { extractWalkthroughSpeech, unavailableSpeech, withAbort, type SpeechResult } from "./browserAudio";
 
-export const WALKTHROUGH_V2_BROWSER_VERSION = "2.0.0";
+export const WALKTHROUGH_V2_BROWSER_VERSION = "2.1.0";
 const ANALYSIS_EDGE = 192;
 const STILL_EDGE = 1600;
 const SHEET_TARGET_BYTES = 300_000;
 const RECORDED_VIDEO_BYTE_LIMIT = 128 * 1024 * 1024;
 
-type EncodedStill = { blob: Blob; detailCrop?: { blob: Blob; box: CropBox } };
+/** An encoded JPEG still. `width` and `height` are its pixel size, in the video's displayed orientation. */
+type EncodedStill = { blob: Blob; width?: number; height?: number; detailCrop?: { blob: Blob; box: CropBox } };
 type Sample = WalkthroughFrameSample & { chapterOverride?: number; still?: EncodedStill };
 export type CapturedWalkthroughCandidate = WalkthroughCandidate & EncodedStill;
 export type CapturedContactSheet = ContactSheetPlan & { blob: Blob };
@@ -23,6 +26,10 @@ export type WalkthroughCaptureBundle = SpeechResult & {
   candidates: CapturedWalkthroughCandidate[];
   contactSheets: CapturedContactSheet[];
   videoClip?: Blob;
+  /** Displayed video size (rotation applied), so hosts can lay out portrait video without bars. */
+  frameWidth?: number;
+  frameHeight?: number;
+  orientation?: WalkthroughOrientation;
 };
 
 export type WalkthroughCaptureOptions = {
@@ -105,8 +112,13 @@ function canvas2D(width: number, height: number, read = false): CanvasRenderingC
 }
 
 function scaledCanvas(width: number, height: number, edge: number, read = false) {
-  const scale = Math.min(1, edge / Math.max(width, height));
-  return canvas2D(width * scale, height * scale, read);
+  const size = fitWalkthroughFrame(width, height, edge);
+  return canvas2D(size.width, size.height, read);
+}
+
+/** The comparison grid keeps the frame's orientation and always holds 432 cells. */
+function lumaGrid(width: number, height: number) {
+  return walkthroughOrientation(width, height) === "portrait" ? canvas2D(18, 24, true) : canvas2D(24, 18, true);
 }
 
 function encodeCanvas(canvas: HTMLCanvasElement, mime: string, quality: number): Promise<Blob> {
@@ -137,6 +149,7 @@ function analyze(video: HTMLVideoElement, ctx: CanvasRenderingContext2D, grid: C
   return {
     analysis,
     luma: toGray(grid.getImageData(0, 0, grid.canvas.width, grid.canvas.height).data, grid.canvas.width, grid.canvas.height),
+    lumaWidth: grid.canvas.width,
     sharpnessScore: laplacianVariance(gray, width, height),
   };
 }
@@ -148,15 +161,21 @@ function stillRenderer(video: HTMLVideoElement, edge = STILL_EDGE) {
   return {
     async render(analysis?: LuminanceImage): Promise<EncodedStill> {
       full.drawImage(video, 0, 0, full.canvas.width, full.canvas.height);
+      const size = { width: full.canvas.width, height: full.canvas.height };
       const box = analysis && computeDetailCrop(videoWidth, videoHeight, analysis);
-      if (!box) return { blob: await encodeStill(full.canvas) };
+      if (!box) return { blob: await encodeStill(full.canvas), ...size };
       detail ??= canvas2D(box.width, box.height);
       detail.drawImage(video, box.x, box.y, box.width, box.height, 0, 0, box.width, box.height);
       const [blob, crop] = await Promise.all([encodeStill(full.canvas), encodeStill(detail.canvas)]);
-      return { blob, detailCrop: { blob: crop, box } };
+      return { blob, ...size, detailCrop: { blob: crop, box } };
     },
     release() { releaseCanvas(full); releaseCanvas(detail); },
   };
+}
+
+function frameShape(video: HTMLVideoElement) {
+  const { videoWidth: frameWidth, videoHeight: frameHeight } = video;
+  return { frameWidth, frameHeight, orientation: walkthroughOrientation(frameWidth, frameHeight) };
 }
 
 function marksWithin(marks: readonly number[], durationSec: number): number[] {
@@ -185,7 +204,7 @@ async function extractCandidates(
   if (!video.videoWidth || !video.videoHeight) throw new Error("The walkthrough contains no readable video.");
   const seekAt = (seconds: number) => seek(video, Math.min(seconds, Math.max(0, mediaDurationSec - 0.001)), signal);
   const small = scaledCanvas(video.videoWidth, video.videoHeight, ANALYSIS_EDGE, true);
-  const grid = canvas2D(24, 18, true);
+  const grid = lumaGrid(video.videoWidth, video.videoHeight);
   let renderer: ReturnType<typeof stillRenderer> | undefined;
   try {
     const times = sampleTimes(mediaDurationSec, voice, chapters);
@@ -198,8 +217,8 @@ async function extractCandidates(
     if (!allManuallyCaptured) {
       for (const request of requests) {
         await seekAt(request.timestampSec);
-        const { luma, sharpnessScore } = analyze(video, small, grid);
-        samples.push({ ...request, luma, sharpnessScore });
+        const { luma, lumaWidth, sharpnessScore } = analyze(video, small, grid);
+        samples.push({ ...request, luma, lumaWidth, sharpnessScore });
         onProgress?.({ phase: "sampling", completed: samples.length - manual.length, total: requests.length });
       }
     }
@@ -246,10 +265,13 @@ async function drawTile(
     const ready = waitForMedia(img, "load", signal);
     img.src = url;
     await ready;
-    const scale = Math.min(tile.width / img.naturalWidth, tile.height / img.naturalHeight);
-    const width = img.naturalWidth * scale;
-    const height = img.naturalHeight * scale;
-    ctx.drawImage(img, tile.x + (tile.width - width) / 2, tile.y + (tile.height - height) / 2, width, height);
+    // Tiles take the frames' own shape, so filling the tile crops at most a rounding sliver and
+    // never letterboxes a portrait frame.
+    const scale = Math.max(tile.width / img.naturalWidth, tile.height / img.naturalHeight);
+    const sourceWidth = tile.width / scale;
+    const sourceHeight = tile.height / scale;
+    ctx.drawImage(img, (img.naturalWidth - sourceWidth) / 2, (img.naturalHeight - sourceHeight) / 2, sourceWidth, sourceHeight,
+      tile.x, tile.y, tile.width, tile.height);
     ctx.strokeStyle = "rgba(255,255,255,0.13)";
     ctx.strokeRect(tile.x + 0.5, tile.y + 0.5, tile.width - 1, tile.height - 1);
 
@@ -268,11 +290,33 @@ async function drawTile(
   }
 }
 
+/** Width ÷ height shared by most frames, measured from their stills. */
+async function dominantAspect(candidates: readonly CapturedWalkthroughCandidate[], signal?: AbortSignal): Promise<number | undefined> {
+  const counts = new Map<number, number>();
+  for (const frame of candidates) {
+    let { width, height } = frame;
+    if (!(width && height)) {
+      signal?.throwIfAborted();
+      if (typeof createImageBitmap !== "function") continue;
+      const bitmap = await createImageBitmap(frame.blob).catch(() => undefined);
+      width = bitmap?.width;
+      height = bitmap?.height;
+      bitmap?.close();
+    }
+    if (!(width && height)) continue;
+    const ratio = Math.round(width / height * 100) / 100;
+    counts.set(ratio, (counts.get(ratio) ?? 0) + 1);
+  }
+  let best: number | undefined;
+  for (const [ratio, count] of counts) if (best === undefined || count > counts.get(best)!) best = ratio;
+  return best;
+}
+
 export async function renderContactSheets(
   candidates: readonly CapturedWalkthroughCandidate[], options: Pick<WalkthroughCaptureOptions, "signal" | "onProgress"> = {},
 ): Promise<CapturedContactSheet[]> {
-  const plans = computeContactSheetPlan(candidates);
-  if (!plans.length) return [];
+  if (!candidates.length) return [];
+  const plans = computeContactSheetPlan(candidates, { aspectRatio: await dominantAspect(candidates, options.signal) });
   const byNumber = new Map(candidates.map((frame) => [frame.frameNumber, frame]));
   const ctx = canvas2D(plans[0].width, plans[0].height);
   const sheets: CapturedContactSheet[] = [];
@@ -313,7 +357,7 @@ export async function extractWalkthroughFromVideoFile(
     const speech = await extractWalkthroughSpeech(file, durationSec, signal);
     onProgress?.({ phase: "audio", completed: 1, total: 1 });
     const candidates = await extractCandidates(video, durationSec, durationSec, chapterMarksSec, speech.voicePauseMarksSec, [], manual, options);
-    return { durationSec, ...speech, chapterMarksSec, candidates };
+    return { durationSec, ...speech, chapterMarksSec, candidates, ...frameShape(video) };
   });
   return {
     ...result,
@@ -499,12 +543,15 @@ export async function createLiveWalkthroughRecorder(
     onProgress?.({ phase: "audio", completed: 1, total: 1 });
     const chapters = marksWithin(chapterMarksSec, durationSec);
     const activeOptions = { ...options, signal };
-    const candidates = await withVideo(file, signal, (element) => extractCandidates(
-      element, Number.isFinite(element.duration) ? Math.min(element.duration, durationSec) : durationSec,
-      durationSec, chapters, speech.voicePauseMarksSec, snaps, [], activeOptions,
-    ));
+    const { candidates, shape } = await withVideo(file, signal, async (element) => ({
+      shape: frameShape(element),
+      candidates: await extractCandidates(
+        element, Number.isFinite(element.duration) ? Math.min(element.duration, durationSec) : durationSec,
+        durationSec, chapters, speech.voicePauseMarksSec, snaps, [], activeOptions,
+      ),
+    }));
     return {
-      durationSec, ...speech, chapterMarksSec: chapters, candidates,
+      durationSec, ...speech, chapterMarksSec: chapters, candidates, ...shape,
       contactSheets: await renderContactSheets(candidates, activeOptions),
       ...(options.keepVideoClip === true ? { videoClip: file } : {}),
     };
@@ -574,12 +621,12 @@ export async function createLiveWalkthroughRecorder(
       if (snaps.length >= WALKTHROUGH_MAX_CANDIDATES) throw new RangeError("A walkthrough can have up to 60 snaps.");
       const chapterOverride = chapterMarksSec.length + 1;
       snapCanvas ??= scaledCanvas(preview.videoWidth, preview.videoHeight, ANALYSIS_EDGE, true);
-      snapGrid ??= canvas2D(24, 18, true);
+      snapGrid ??= lumaGrid(preview.videoWidth, preview.videoHeight);
       snapRenderer ??= stillRenderer(preview, 1920);
-      const { analysis, luma, sharpnessScore } = analyze(preview, snapCanvas, snapGrid);
+      const { analysis, luma, lumaWidth, sharpnessScore } = analyze(preview, snapCanvas, snapGrid);
       pendingSnap = snapRenderer.render(analysis).then((still) => {
         signal.throwIfAborted();
-        snaps.push({ timestampSec, luma, sharpnessScore, chapterOverride, isManualSnap: true, still });
+        snaps.push({ timestampSec, luma, lumaWidth, sharpnessScore, chapterOverride, isManualSnap: true, still });
         return { timestampSec, isManualSnap: true, ...still };
       });
       try {
@@ -594,4 +641,66 @@ export async function createLiveWalkthroughRecorder(
     getActiveDurationSec,
     finished,
   };
+}
+
+export type WalkthroughFramePick = EncodedStill & {
+  timestampSec: number;
+  sharpnessScore: number;
+  width: number;
+  height: number;
+  isManualSnap: true;
+};
+
+/**
+ * Encode the frame a video element is showing now, at its displayed orientation. Use it for a
+ * "Pick a frame" scrubber so the photo is exactly the frame the person chose.
+ */
+export async function captureWalkthroughFrame(
+  video: HTMLVideoElement, options: { edge?: number; signal?: AbortSignal } = {},
+): Promise<WalkthroughFramePick> {
+  options.signal?.throwIfAborted();
+  if (!video.videoWidth || !video.videoHeight || video.readyState < 2) throw new Error("The video frame is not ready yet.");
+  const small = scaledCanvas(video.videoWidth, video.videoHeight, ANALYSIS_EDGE, true);
+  const grid = lumaGrid(video.videoWidth, video.videoHeight);
+  const renderer = stillRenderer(video, options.edge ?? STILL_EDGE);
+  try {
+    const { analysis, sharpnessScore } = analyze(video, small, grid);
+    const still = await renderer.render(Math.max(video.videoWidth, video.videoHeight) > 1920 ? analysis : undefined);
+    options.signal?.throwIfAborted();
+    return {
+      ...still, width: still.width ?? video.videoWidth, height: still.height ?? video.videoHeight,
+      timestampSec: video.currentTime, sharpnessScore, isManualSnap: true,
+    };
+  } finally {
+    renderer.release();
+    releaseCanvas(small);
+    releaseCanvas(grid);
+  }
+}
+
+/** Seek a video file to `timestampSec` and encode that frame. */
+export async function captureWalkthroughFrameAt(
+  file: Blob, timestampSec: number, options: { edge?: number; signal?: AbortSignal } = {},
+): Promise<WalkthroughFramePick> {
+  if (!Number.isFinite(timestampSec) || timestampSec < 0) throw new RangeError("Pick a time inside the video.");
+  return withVideo(file, options.signal, async (video) => {
+    const duration = await measure(video, options.signal);
+    await seek(video, Math.min(timestampSec, Math.max(0, duration - 0.001)), options.signal);
+    return captureWalkthroughFrame(video, options);
+  });
+}
+
+/**
+ * Apply a review: keep only the chosen frames (including picks), number them 1…n in time order
+ * like a fresh capture, and redraw the contact sheets so sheet labels match the saved stills.
+ */
+export async function finalizeWalkthroughReview(
+  bundle: WalkthroughCaptureBundle, kept: readonly CapturedWalkthroughCandidate[],
+  options: Pick<WalkthroughCaptureOptions, "signal" | "onProgress"> = {},
+): Promise<WalkthroughCaptureBundle> {
+  if (kept.length > WALKTHROUGH_MAX_CANDIDATES) throw new RangeError("A walkthrough can have up to 60 frames.");
+  const candidates = renumberWalkthroughFrames(kept).map((frame) => ({
+    ...frame, hasDetailCrop: frame.detailCrop !== undefined,
+  }));
+  return { ...bundle, candidates, contactSheets: await renderContactSheets(candidates, options) };
 }
