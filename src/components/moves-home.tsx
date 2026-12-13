@@ -308,7 +308,7 @@ export function MovesHome() {
       {needsHousehold ? (
         <FirstMoveSetupCard />
       ) : loadingMoves ? (
-        <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
           <Skeleton className="h-44 rounded-md" />
           <Skeleton className="h-44 rounded-md" />
           <Skeleton className="h-44 rounded-md" />
@@ -316,7 +316,7 @@ export function MovesHome() {
       ) : activeMoves.length ? (
         visibleMoves.length ? (
           <div
-            className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3"
+            className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3"
             role="list"
             aria-label="Moves"
           >
@@ -445,7 +445,7 @@ function MoveCard({
               </Tooltip>
             ) : null}
             <div className="min-w-0">
-              <CardTitle className="break-words text-base font-semibold sm:text-lg">
+              <CardTitle className="wrap-anywhere text-base font-semibold sm:text-lg">
                 {move.title}
               </CardTitle>
               <CardDescription className="mt-0.5 wrap-anywhere">

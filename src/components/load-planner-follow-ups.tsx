@@ -92,7 +92,7 @@ export function MovableUnitFollowUpQueue({
           ariaLabel="Copy movable unit follow-up list for assistant"
         />
       </div>
-      <div className="mt-3 grid gap-2 pb-3 lg:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-2 pb-3 lg:grid-cols-2">
         {followUps.map(({ unit, followUps, filter }) => (
           <MovableUnitFollowUpCard
             key={unit.id}
@@ -285,12 +285,12 @@ export function MovableUnitMeasurementRoute({
         gap to filter the table to the units worth measuring next.
       </p>
       {groups.length ? (
-        <div className="mt-3 grid gap-2 lg:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-2 lg:grid-cols-2">
           {groups.slice(0, 4).map((group) => (
             <div
               key={group.roomLabel}
               aria-label={`Measurement route for ${group.roomLabel}`}
-              className="rounded-md bg-muted/40 p-3"
+              className="min-w-0 rounded-md bg-muted/40 p-3 wrap-anywhere"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
