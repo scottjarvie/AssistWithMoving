@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import packageJson from "../../package.json";
 import releaseNotes from "@/data/release-notes.json";
 import {
-  formatReleaseTimestamp,
+  formatReleaseDate,
+  formatReleaseTime,
   getReleaseItems,
   impactTiers,
   releaseCategories,
@@ -39,6 +40,10 @@ function readLedger() {
     sources: LedgerSource[];
   };
 }
+
+// The date heads each release; the clock time waits inside it (Law 44).
+const formatReleaseTimestamp = (releasedAt: string, timezone?: string) =>
+  `${formatReleaseDate(releasedAt, timezone)}, ${formatReleaseTime(releasedAt, timezone)}`;
 
 describe("release notes", () => {
   it("keeps the visible app version aligned to the proposed latest release", () => {

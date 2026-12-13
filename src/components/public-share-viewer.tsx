@@ -14,6 +14,7 @@ import {
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { BrandHeader } from "@/components/brand-mark";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -428,13 +429,13 @@ export function PublicShareViewer({ token }: { token: string }) {
 
   if (loading) {
     return (
-      <main className="min-h-screen p-4 sm:p-6">
-        <div className="mx-auto max-w-6xl space-y-3">
+      <PublicShareShell>
+        <div className="space-y-3">
           <Skeleton className="h-36 w-full" />
           <Skeleton className="h-64 w-full" />
           <Skeleton className="h-48 w-4/5" />
         </div>
-      </main>
+      </PublicShareShell>
     );
   }
 
@@ -797,7 +798,10 @@ function PublicPlanManifestRows({
 function PublicShareShell({ children }: { children: React.ReactNode }) {
   return (
     <main className="min-h-screen bg-background p-4 text-foreground sm:p-6">
-      <div className="mx-auto max-w-6xl">{children}</div>
+      <div className="mx-auto max-w-6xl">
+        <BrandHeader className="mb-4 print:hidden" />
+        {children}
+      </div>
     </main>
   );
 }

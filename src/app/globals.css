@@ -321,7 +321,7 @@
 .account-feedback { padding: 8px; font-size: 14px; }
 .account-feedback button { min-height: 44px; min-width: 44px; text-decoration: underline; }
 .family-row { height: 56px; max-width: 100%; border-top: 1px solid var(--border); background: var(--background); }
-.family-rail { gap: 4px; white-space: nowrap; padding-block: 5px; }
+.family-rail { --awk-familyrail-fade: 14px; gap: 4px; white-space: nowrap; padding-block: 5px; }
 .family-kicker { font-size: 11px; color: var(--muted-foreground); padding-right: 8px; }
 .family-entry { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 6px 12px; border-radius: var(--radius); font-size: 13px; }
 .family-entry small { font-size: 10px; color: var(--muted-foreground); }
@@ -330,7 +330,8 @@
 .family-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--family-dot-light); @variant dark { background: var(--family-dot-dark); } }
 .family-dot-hollow { border: 1.5px solid var(--family-dot-light); background: transparent; @variant dark { border-color: var(--family-dot-dark); background: transparent; } }
 .family-current .family-dot { background: currentColor; }
-.family-pin { padding-inline: 4px; }
+/* FamilyRow ends the rail on a whole name; the spare room sits before "All N". */
+.family-pin { padding-inline: 4px; margin-inline-start: auto; }
 .family-all { width: auto; min-width: 84px; padding-inline: 10px; font-size: 13px; background: var(--background); }
 .family-all svg { width: 14px; }
 .family-roster.family-popover { width: 560px; }
@@ -355,7 +356,8 @@
 :root { color-scheme: light dark; }
 :root.light { color-scheme: light; }
 :root.dark { color-scheme: dark; }
-.manifest-title, .moving-home :is(h1,h2), #main-content h1 {
+/* Footer column headings stay in the interface face on every page. */
+.manifest-title, .moving-home :is(h1,h2):not(:where(footer *)), #main-content h1 {
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 500;
   line-height: 1.06;

@@ -22,6 +22,10 @@ export default function MarketingPage() {
         <section className="moving-hero">
           <div>
             <h1>Keep the whole move <em>coherent.</em></h1>
+            {/* The family promise (Law 43). */}
+            <p className="moving-promise">
+              Assisting your AI to assist you with moving
+            </p>
             <p className="moving-lede">
               Label the boxes, map the rooms, and keep the photos and mover
               quotes together. Your AI can pick up where you left off, even
@@ -35,9 +39,6 @@ export default function MarketingPage() {
           </div>
           <div>
             <PackingRoute className="mx-auto w-full max-w-lg" />
-            <p className="moving-caption">
-              Assist your AI, so it can assist you with moving.
-            </p>
           </div>
         </section>
         <section className="moving-section">

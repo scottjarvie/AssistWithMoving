@@ -12,7 +12,7 @@ export function MovingParts() {
       <MovingDrawing kind={i} />
       <div>
         <p className="moving-tags">{movingParts[i].tags}</p>
-        <h3>{movingParts[i].name}</h3>
+        <h3>{movingParts[i].title}</h3>
         <dl>
           <div>
             <dt>Your AI</dt>
@@ -24,8 +24,9 @@ export function MovingParts() {
           </div>
         </dl>
         <MovingPromptLadder
-          label={`Ask your AI: ${movingParts[i].name}`}
+          label={`Ask your AI: ${movingParts[i].title}`}
           prompts={[movingParts[i]]}
+          titles={false}
         />
       </div>
     </div>
@@ -36,14 +37,14 @@ export function MovingParts() {
         <div className="moving-stepper" aria-label="Parts of your move">
           {movingParts.map((p, i) => (
             <button
-              key={p.name}
+              key={p.title}
               type="button"
               aria-pressed={part === i}
               aria-controls="moving-selected-part"
               onClick={() => setPart(i)}
             >
               <span aria-hidden="true" />
-              {p.name}
+              {p.title}
             </button>
           ))}
         </div>
@@ -51,7 +52,7 @@ export function MovingParts() {
       </div>
       <div className="moving-phone-parts">
         {movingParts.map((p, i) => (
-          <div className="moving-fold" key={p.name}>
+          <div className="moving-fold" key={p.title}>
             <h3>
               <button
                 type="button"
@@ -59,7 +60,7 @@ export function MovingParts() {
                 aria-controls={`moving-part-${i}`}
                 onClick={() => setPart(i)}
               >
-                {p.name}
+                {p.title}
                 <span aria-hidden="true">{part === i ? "−" : "+"}</span>
               </button>
             </h3>

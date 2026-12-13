@@ -76,23 +76,30 @@ export function getReleaseItems(
     );
 }
 
-export function formatReleaseTimestamp(
+const RELEASE_TIMEZONE = "America/Phoenix";
+
+/** The date alone: all a closed release shows (Law 44). */
+export function formatReleaseDate(
   releasedAt: string,
-  timezone = "America/Phoenix",
+  timezone = RELEASE_TIMEZONE,
 ) {
-  const date = new Date(releasedAt);
-  const dateText = new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat("en-US", {
     month: "long",
     day: "numeric",
     year: "numeric",
     timeZone: timezone,
-  }).format(date);
-  const timeText = new Intl.DateTimeFormat("en-US", {
+  }).format(new Date(releasedAt));
+}
+
+/** The clock time, shown once a release is opened. */
+export function formatReleaseTime(
+  releasedAt: string,
+  timezone = RELEASE_TIMEZONE,
+) {
+  return new Intl.DateTimeFormat("en-US", {
     hour: "numeric",
     minute: "2-digit",
     timeZone: timezone,
     timeZoneName: "short",
-  }).format(date);
-
-  return `${dateText}, ${timeText}`;
+  }).format(new Date(releasedAt));
 }

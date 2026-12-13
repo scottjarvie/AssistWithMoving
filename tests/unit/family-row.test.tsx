@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { familySites, lifeDirectory, validateFamilyManifest } from "@/lib/family";
-import { FamilyRow } from "@/components/family-row";
+import { FamilyRow, wholeNameRailWidth } from "@/components/family-row";
 vi.mock("next/navigation", () => ({usePathname: () => "/"}));
 vi.stubGlobal("matchMedia", () => ({matches:false, addEventListener() {}, removeEventListener() {}}));
 vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -29,6 +29,11 @@ describe("Moving family standard", () => {
     await userEvent.setup().click(opener);
     expect(await screen.findByText("Assist With · 22 sites")).toBeInTheDocument();
     expect(screen.getByRole("button",{name:"All 22", hidden:true})).toHaveAttribute("aria-expanded","true");
+  });
+  it("ends the rail on the last whole name", () => {
+    expect(wholeNameRailWidth([100, 180, 250, 330], 300)).toBe(258);
+    expect(wholeNameRailWidth([100, 180, 250, 330], 338)).toBe(338);
+    expect(wholeNameRailWidth([400], 300)).toBe(300);
   });
   it("fails invalid manifests closed and renders unsafe destinations as labels", () => {
     expect(validateFamilyManifest({version:2})).toBeNull();

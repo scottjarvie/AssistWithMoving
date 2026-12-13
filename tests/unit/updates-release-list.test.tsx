@@ -126,6 +126,11 @@ describe("UpdatesReleaseList", () => {
     );
     expect(olderBody).toHaveAttribute("hidden");
 
+    // Law 44: the date alone until the release is opened.
+    const olderArticle = container.querySelector(`article:has([aria-controls="${olderBody?.id}"])`);
+    expect(olderArticle?.querySelector("time")).toHaveTextContent(/^\w+ \d{1,2}, \d{4}$/);
+    expect(olderBody?.querySelector("p + p")).toHaveTextContent(/^Released at \d{1,2}:\d{2} [AP]M/);
+
     await user.click(olderToggle);
     expect(olderToggle).toHaveAttribute("aria-expanded", "true");
     expect(olderBody).not.toHaveAttribute("hidden");

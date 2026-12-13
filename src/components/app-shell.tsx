@@ -40,7 +40,7 @@ export function AppShell({
               aria-label="Assist With Moving home"
               className="inline-flex min-h-11 min-w-11 shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring"
             >
-              <BrandMark compactOnMobile />
+              <BrandMark shorten="phone" />
             </Link>
             <span className="hidden sm:inline-flex">
               <ShellSectionEyebrow />

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { BrandHeader } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 
 export default function Error({
@@ -12,8 +13,9 @@ export default function Error({
   reset: () => void;
 }) {
   return (
-    <main className="grid min-h-screen place-items-center px-4">
-      <div className="max-w-md text-center">
+    <main className="grid min-h-screen grid-rows-[auto_1fr] px-4 sm:px-6 lg:px-8">
+      <BrandHeader className="mx-auto w-full max-w-7xl py-4" />
+      <div className="max-w-md place-self-center pb-20 text-center">
         <p className="font-mono text-sm text-destructive">
           {error.digest ?? "runtime-error"}
         </p>

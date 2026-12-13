@@ -21,6 +21,12 @@ describe("product constants", () => {
 });
 
 describe("BrandMark", () => {
+  it("shortens the name on phones instead of dropping it (Law 38)", () => {
+    render(<BrandMark shorten="phone" />);
+    expect(screen.getByText("Moving", { exact: true })).toHaveClass("sm:hidden");
+    expect(screen.getByText("Assist With Moving")).toHaveClass("hidden", "sm:inline");
+  });
+
   it("renders the product name", () => {
     render(<BrandMark />);
     expect(screen.getByText("Assist With Moving")).toBeInTheDocument();
