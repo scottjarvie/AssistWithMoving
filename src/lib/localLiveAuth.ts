@@ -19,7 +19,7 @@ export const LOCAL_SANDBOX_ISSUER = "https://glorious-swine-50.clerk.accounts.de
 export const LOCAL_SANDBOX_ORIGINS = MOVING_LOCAL_SANDBOX_ORIGINS;
 const sandboxPublicKeys = createRemoteJWKSet(new URL(`${LOCAL_SANDBOX_ISSUER}/.well-known/jwks.json`), { timeoutDuration: 5000 });
 export function localSandboxEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.LOCAL_DEVELOPMENT_MODE === "sandbox"
+  return env.NODE_ENV === "development" && env.LOCAL_DEVELOPMENT_MODE === "sandbox"
     && !env.VERCEL && !env.CI && !env.CLERK_SECRET_KEY
     && env.CONVEX_DEPLOYMENT === "dev:grateful-jaguar-369"
     && env.NEXT_PUBLIC_CONVEX_URL === "https://grateful-jaguar-369.convex.cloud";
