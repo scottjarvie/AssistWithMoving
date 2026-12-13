@@ -38,6 +38,7 @@ html:root .feedback-error { border-color: var(--status-critical); color: var(--s
  */
 html:root .feedback-kit { position: relative; }
 html:root .feedback-send { position: absolute; right: 0; bottom: 0; margin-top: 0; }
+html:root .feedback-error { margin-top: 0.875rem; }
 html:root .feedback-kit:has(.feedback-send) .feedback-fallback {
   display: flex;
   flex-wrap: wrap;
