@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "next dev -p 3827",
-    "build": "next build",
+    "build": "node scripts/next-build.mjs",
     "start": "next start -p 3827",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
