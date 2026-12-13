@@ -63,14 +63,15 @@ function dismissalAttempts(message: HTMLTextAreaElement) {
 }
 
 describe.each([
-  ["desktop popover", false],
-  ["phone sheet", true],
+  ["desktop menu", false],
+  ["phone menu", true],
 ])("account %s with the Feedback dialog open", (_surface, phone) => {
   it("stays open and keeps the draft through Escape, Tab, Shift+Tab, scroll, outside pointer and outside focus", async () => {
     guard.phone = phone;
     const { dialog, message } = await openFeedbackFromMenu();
     dismissalAttempts(message);
-    if (phone) fireEvent.click(document.querySelector(".family-scrim")!);
+    // Law 15: a top-right menu opens as a dropdown on phones too, never a sheet.
+    expect(document.querySelector(".family-sheet")).toBeNull();
     await act(async () => {});
     expect(menuOpen()).toBe(true);
     expect(dialog).toHaveAttribute("open");

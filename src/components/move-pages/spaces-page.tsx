@@ -186,7 +186,7 @@ export function SpacesWorkspacePage() {
                   ))}
                 </div>
               ) : spaces.length === 0 ? (
-                <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+                <div className="py-2 text-sm leading-6 text-muted-foreground">
                   No spaces yet. Add origin and destination rooms first;
                   transport resources/zones can be linked as the workflow
                   matures.
@@ -203,17 +203,17 @@ export function SpacesWorkspacePage() {
                       className={
                         tools.list
                           ? "manifest-list grid gap-2"
-                          : "grid gap-2 md:grid-cols-2 xl:grid-cols-3"
+                          : "grid sm:gap-2 md:grid-cols-2 xl:grid-cols-3"
                       }
                     >
                       {group.spaces.map((space) => (
                         <div
                           key={space._id}
-                          className="min-w-0 rounded-lg border border-border bg-background p-3"
+                          className="relative min-w-0 border-b border-border py-3 pr-12 sm:rounded-lg sm:border sm:pl-3"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <p className="truncate font-medium">
+                              <p className="font-medium wrap-anywhere">
                                 {space.name}
                               </p>
                               <p className="mt-1 line-clamp-2 whitespace-normal break-words text-xs leading-5 text-muted-foreground">
@@ -222,9 +222,8 @@ export function SpacesWorkspacePage() {
                                   .join(" - ") || "No details yet"}
                               </p>
                             </div>
-                            <Badge variant="outline">{space.status}</Badge>
                           </div>
-                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2">
                             <Badge
                               variant={
                                 space.photoCount ? "secondary" : "outline"
@@ -234,8 +233,12 @@ export function SpacesWorkspacePage() {
                                 className="mr-1 size-3"
                                 aria-hidden="true"
                               />
-                              {space.photoCount} photos
+                              {space.photoCount}{" "}
+                              {space.photoCount === 1 ? "photo" : "photos"}
                             </Badge>
+                            {space.status !== "active" ? (
+                              <Badge variant="outline">{space.status}</Badge>
+                            ) : null}
                             {space.transportResourceId ? (
                               <Badge variant="outline">resource linked</Badge>
                             ) : null}
@@ -277,7 +280,7 @@ export function SpacesWorkspacePage() {
                 onSubmit={handleCreate}
               >
                 <select
-                  className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                  className="h-11 rounded-md border border-input bg-background px-2 text-base md:text-sm"
                   value={kind}
                   aria-label="Space kind"
                   onChange={(event) => setKind(event.target.value as SpaceKind)}

@@ -28,9 +28,9 @@ vi.mock("convex/react", () => ({
   useAction: () => vi.fn(async () => ({ url: null })),
 }));
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
+  ...(await import("../helpers/live-navigation")),
   useRouter: () => ({ push: mockData.push }),
-  usePathname: () => "/app/spaces-transport",
 }));
 
 vi.mock("@/components/move-workspace-context", () => ({

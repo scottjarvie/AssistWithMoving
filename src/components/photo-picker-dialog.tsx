@@ -215,7 +215,7 @@ function PhotoPickerDialogBody({
             ))}
           </div>
         ) : visible.length === 0 ? (
-          <div className="rounded-md border border-dashed border-border p-6 text-sm leading-6 text-muted-foreground">
+          <div className="py-3 text-sm leading-6 text-muted-foreground">
             {unattachedOnly
               ? "No unattached photos — every photo is already filed. Switch off “Unattached only” to reuse any photo in the move."
               : "No other photos in this move yet."}

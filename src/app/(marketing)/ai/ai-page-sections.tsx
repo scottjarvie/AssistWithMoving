@@ -15,12 +15,7 @@ import { CopyTextButton } from "@/components/copy-text-button";
 import { PackingRoute } from "@/components/packing-route";
 import { IconDisclosure } from "@/components/ui/icon-disclosure";
 
-/**
- * An inline text link whose tap target is still 44px: a centred ::after hit
- * area grows the target without growing the line.
- */
-export const INLINE_LINK =
-  "relative font-medium text-foreground underline underline-offset-4 hover:text-primary after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-full after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";
+export { INLINE_LINK } from "@/lib/inline-link";
 
 /**
  * The hero's side panel: who stays in charge, in one short card. A desktop
@@ -59,12 +54,12 @@ export function AssistantNames() {
 
 export function AiHeroVisual() {
   return (
-    <div className="hidden self-start rounded-md border border-border bg-card p-4 shadow-xl shadow-black/25 lg:block">
+    <div className="hidden self-start rounded-md border border-border bg-card p-4 lg:block">
       <PackingRoute className="mx-auto w-48" />
       <h2 className="text-lg font-medium">
         Give your chosen AI the right move context.
       </h2>
-      <div className="mt-3 rounded-md border border-primary/25 bg-primary/5 p-3 text-sm leading-6">
+      <div className="mt-3 rounded-md bg-primary/5 p-3 text-sm leading-6">
         <p className="font-medium">You stay in control</p>
         <p className="mt-1 text-muted-foreground">
           Sign-in ties calls to your account, the grant decides what may be
@@ -92,7 +87,7 @@ export function ConnectCard({
   return (
     <section
       aria-labelledby="connect-address-title"
-      className="rounded-xl border border-primary/30 bg-primary/5 p-4 sm:p-6"
+      className="rounded-xl bg-primary/5 p-4 sm:p-6"
     >
       <h2
         id="connect-address-title"

@@ -244,7 +244,7 @@ export function CaptureBar({
         className={`grid motion-safe:transition-[grid-template-rows] motion-safe:duration-200 ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
       >
         <fieldset disabled={locked} className="min-h-0 min-w-0 overflow-hidden">
-          <div className="space-y-2 border-t border-dashed border-border p-2 text-sm">
+          <div className="space-y-2 border-t border-border p-2 text-sm">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 [&_button]:inline-flex [&_button]:min-h-11 [&_button]:items-center [&_button]:gap-1 [&_button]:rounded-lg [&_button]:px-1.5 [&_button:not([aria-pressed=true]):hover]:bg-muted">
               <button
                 type="button"
@@ -278,7 +278,7 @@ export function CaptureBar({
                     type="button"
                     key={value}
                     aria-pressed={depth === value}
-                    className="aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:font-semibold"
+                    className="min-w-11 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:font-semibold"
                     onClick={() => {
                       setDepth(value);
                       if (value === "Quick") clearOptions();

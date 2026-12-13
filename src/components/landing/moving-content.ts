@@ -1,56 +1,77 @@
-// Parts follow the current moving loop; examples come from the existing
-// HowItWorksPanel and /features. Moving has no separate ideas catalogue.
-export const movingParts = [
+import type { MovingPrompt } from "./moving-prompts";
+
+// Parts follow the current moving loop. Each carries one prompt to copy, shown
+// on /features beside the part and together on /ai/ideas.
+export const movingParts: readonly (MovingPrompt & {
+  name: string;
+  tags: string;
+  ai: string;
+  kept: string;
+})[] = [
   {
     name: "Start the move",
     tags: "Moves · Places",
     ai: "Helps frame where, when and why.",
     kept: "Move context, places and saved planning results.",
-    idea: "Capture where, when, why, and the decisions that shape everything else.",
+    level: 1,
+    icon: "moving-checklist",
+    prompt: "Set up my move: where from, where to, when, and what we still have to decide.",
   },
   {
     name: "Know what goes",
     tags: "Items · Rooms",
     ai: "Helps organize belongings and estimates.",
     kept: "Rooms, owners, disposition, values and review flags.",
-    idea: "Find unboxed items before load day.",
+    level: 1,
+    icon: "moving-inventory",
+    prompt: "Which items still aren’t in a box, and which of them leave first?",
   },
   {
     name: "Pack and label",
     tags: "Boxes · Items",
     ai: "Suggests box contents and spots duplicates.",
     kept: "Box codes, contents and printable QR labels.",
-    idea: "Create short box codes, add contents, print QR labels, and open a secure lookup route when a mystery box appears.",
+    level: 2,
+    icon: "moving-box",
+    prompt: "Give these boxes short codes, list what is inside each one, and flag any duplicates.",
   },
   {
     name: "Plan the load",
     tags: "Loads · Boxes",
     ai: "Helps think through assignments and capacity.",
     kept: "Transport resources, trips, assignments and capacity warnings.",
-    idea: "Keep personal transport and first-night items visible.",
+    level: 3,
+    icon: "moving-truck",
+    prompt: "Split our boxes between the truck and the car. Keep personal and first-night things with us.",
   },
   {
     name: "Keep the proof",
     tags: "Evidence · Items",
     ai: "Helps organize photos and source checks.",
     kept: "Private photos, condition notes and supporting evidence.",
-    idea: "Track claim evidence while packing normally.",
+    level: 2,
+    icon: "photo-library",
+    prompt: "Which valuable items are missing a photo, a receipt or a serial number?",
   },
   {
     name: "Prepare a handoff",
     tags: "Packets · Evidence",
     ai: "Helps prepare documentation for the right recipient.",
     kept: "Scoped documentation profiles and packet exports.",
-    idea: "Export mover-safe packets without private values.",
+    level: 2,
+    icon: "share-action",
+    prompt: "Draft what belongs in a mover packet, and leave out private values.",
   },
   {
     name: "Pick up again",
     tags: "Moves · Queue",
     ai: "Returns to the context you have saved.",
     kept: "Questions, Queue work and saved results.",
-    idea: "Review decisions, estimates, plans, source checks, evidence, and scoped packets later.",
+    level: 2,
+    icon: "moving-room",
+    prompt: "What did we decide last time, what changed since, and what is still open?",
   },
-] as const;
+];
 export const movingKeeps = [
   ["Moves", "The dates, places and context for one move."],
   [

@@ -11,6 +11,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 
+vi.mock("next/navigation", () => import("../helpers/live-navigation"));
+vi.mock("next/link", async () => ({
+  default: (await import("../helpers/live-navigation")).LiveLink,
+}));
+
 const apiMock = vi.hoisted(() => ({
   boxes: {
     create: "boxes.create",
@@ -718,6 +723,8 @@ describe("LoadPlannerBoard task tabs", () => {
     expect(
       await screen.findByPlaceholderText(
         "Search box codes, rooms, labels, or contents",
+        {},
+        { timeout: 15_000 },
       ),
     ).toBeInTheDocument();
     expect(await screen.findByText("BOX-001")).toBeInTheDocument();
@@ -972,13 +979,13 @@ describe("LoadPlannerBoard task tabs", () => {
 
     await user.click(screen.getByRole("tab", { name: "Loose items: 47 items" }));
 
-    expect(await screen.findByText(/Showing 12 of 47/)).toBeInTheDocument();
+    expect(await screen.findByText("1–12 of 47")).toBeInTheDocument();
     expect(screen.getByText("Loose item 12")).toBeInTheDocument();
     expect(screen.queryByText("Loose item 13")).not.toBeInTheDocument();
   });
 
-  // Large-dataset tests use 120 units: still two pages (page size 100) so
-  // pagination is exercised while keeping jsdom renders as cheap as possible.
+  // Large-dataset tests use 120 units: five pages of 25, so paging and
+  // selecting across pages are both exercised.
   // The generous 45s timeouts absorb full-suite CPU contention on slow
   // machines — these tests run 5-13s isolated but have been observed blowing
   // 20s when the whole suite runs in parallel.
@@ -998,28 +1005,35 @@ describe("LoadPlannerBoard task tabs", () => {
       ).toBeInTheDocument();
 
       let unitsTable = screen.getByRole("table", { name: "Movable units" });
-      expect(within(unitsTable).getAllByRole("row")).toHaveLength(101);
+      expect(within(unitsTable).getAllByRole("row")).toHaveLength(26);
       expect(within(unitsTable).getByText("BOX-001")).toBeInTheDocument();
-      expect(within(unitsTable).getByText("BOX-100")).toBeInTheDocument();
-      expect(within(unitsTable).queryByText("BOX-101")).not.toBeInTheDocument();
-      expect(screen.getByText(/Showing 1–100 of 120/)).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+      expect(within(unitsTable).getByText("BOX-025")).toBeInTheDocument();
+      expect(within(unitsTable).queryByText("BOX-026")).not.toBeInTheDocument();
+      expect(screen.getByText("1–25 of 120")).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Previous page" }),
+      ).toHaveAttribute("aria-disabled", "true");
 
-      await user.click(screen.getByRole("button", { name: "Next" }));
+      await user.click(screen.getByRole("link", { name: "Page 5" }));
 
       unitsTable = screen.getByRole("table", { name: "Movable units" });
       expect(within(unitsTable).queryByText("BOX-001")).not.toBeInTheDocument();
       expect(within(unitsTable).getByText("BOX-101")).toBeInTheDocument();
       expect(within(unitsTable).getByText("BOX-120")).toBeInTheDocument();
-      expect(screen.getByText(/Showing 101–120 of 120/)).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Previous" })).toBeEnabled();
-      expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+      expect(screen.getByText("101–120 of 120")).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Previous page" }),
+      ).not.toHaveAttribute("aria-disabled");
+      expect(
+        screen.getByRole("link", { name: "Next page" }),
+      ).toHaveAttribute("aria-disabled", "true");
       expect(within(metrics).getByLabelText("Units: 120")).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: /Need load\s+120/ }));
 
-      expect(screen.getByText(/Showing 1–100 of 120/)).toBeInTheDocument();
+      // A new filter starts again at its first page.
+      expect(screen.getByText("1–25 of 120")).toBeInTheDocument();
+      expect(window.location.search).not.toContain("page=");
     },
     45_000,
   );
@@ -1035,10 +1049,10 @@ describe("LoadPlannerBoard task tabs", () => {
       await user.click(screen.getByRole("button", { name: "Select visible" }));
 
       expect(
-        screen.getByText(/100 selected total, 100 selected in/),
+        screen.getByText(/25 selected total, 25 selected in/),
       ).toBeInTheDocument();
       expect(
-        screen.getByText(/All 100 on this page selected/),
+        screen.getByText(/All 25 on this page selected/),
       ).toBeInTheDocument();
 
       await user.click(
@@ -1046,7 +1060,7 @@ describe("LoadPlannerBoard task tabs", () => {
       );
 
       expect(
-        screen.getByText(/120 selected total, 100 selected in/),
+        screen.getByText(/120 selected total, 25 selected in/),
       ).toBeInTheDocument();
       // The affordance resolves to a confirmation with an escape hatch once
       // everything matching is selected.
@@ -1081,7 +1095,7 @@ describe("LoadPlannerBoard task tabs", () => {
         screen.getByRole("button", { name: "Select all 120 matching" }),
       );
       expect(
-        screen.getByText(/120 selected total, 100 selected in/),
+        screen.getByText(/120 selected total, 25 selected in/),
       ).toBeInTheDocument();
 
       // Narrow the search after selecting everything: BOX-00 matches only
@@ -1134,10 +1148,10 @@ describe("LoadPlannerBoard task tabs", () => {
       renderLoadPlannerBoard();
 
       await user.click(screen.getByLabelText("Select Box 1"));
-      await user.click(screen.getByRole("button", { name: "Next" }));
+      await user.click(screen.getByRole("link", { name: "Page 5" }));
       await user.click(screen.getByRole("button", { name: "Select visible" }));
 
-      // 1 hand-picked on page 1 + the 20 units on page 2 (additive union,
+      // 1 hand-picked on page 1 + the 20 units on the last page (additive union,
       // matching the row-checkbox semantics).
       expect(
         screen.getByText(/21 selected total, 20 selected in/),

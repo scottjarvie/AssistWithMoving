@@ -89,7 +89,7 @@ export function MoveOperationsNav() {
         href={href}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+          "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors",
           active
             ? "bg-sidebar-accent text-sidebar-accent-foreground"
             : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -104,13 +104,10 @@ export function MoveOperationsNav() {
   return (
     <nav
       aria-label="Move operations"
-      className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card/40 p-1.5"
+      className="-mx-4 flex items-center gap-1 overflow-x-auto border-b border-border px-2 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
     >
       {configLinks.map(renderLink)}
-      <span className="mx-1 hidden h-5 w-px bg-border sm:inline-block" aria-hidden="true" />
-      <span className="px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        Operations
-      </span>
+      <span className="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden="true" />
       {operations.map(renderLink)}
     </nav>
   );

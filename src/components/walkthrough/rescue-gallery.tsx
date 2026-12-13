@@ -88,7 +88,7 @@ export function RescueGalleryView({ walkthroughs, now, selection, busy, onSelect
       </div>
 
       {walkthroughs.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+        <p className="py-3 text-center text-sm text-muted-foreground">
           Nothing waiting. Walk a room and the frames land here.
         </p>
       ) : null}

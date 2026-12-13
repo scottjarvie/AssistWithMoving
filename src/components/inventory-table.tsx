@@ -2,8 +2,6 @@
 
 import {
   type FormEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
   useCallback,
   useMemo,
   useState,
@@ -12,10 +10,10 @@ import {
   type ColumnDef,
   type ColumnFiltersState,
   type RowSelectionState,
-  type SortingState,
   type VisibilityState,
 } from "@tanstack/react-table";
 import { useMutation, useQuery } from "convex/react";
+import { useUrlSorting, useUrlState } from "@/components/url-state";
 import { usePhotoDisplayUrl } from "@/lib/use-photo-display-url";
 import { RecordPhotoPage, useRecordCover } from "@/components/photo-thumbnail-page";
 import {
@@ -23,7 +21,6 @@ import {
   ClipboardList,
   Columns3,
   ImageOff,
-  ListFilter,
   Package,
   PackagePlus,
   PanelRightOpen,
@@ -54,7 +51,6 @@ import {
   DataTableColumnHeader,
   InlineCheckboxCell,
   InlineSelectCell,
-  isRowOpenIgnoredTarget,
 } from "@/components/ui/data-table";
 import {
   DropdownMenu,
@@ -86,6 +82,7 @@ import type { InventoryItem, InventoryItemPatch } from "@/lib/inventory-types";
 import {
   compareBy,
   DEFAULT_SORT_FIELD,
+  INVENTORY_SORT_OPTIONS,
   type SortableEntry,
   type SortFieldId,
 } from "@/lib/inventory-sort";
@@ -111,6 +108,9 @@ const dispositionGroupMembers: Record<
   donate: ["donate"],
 };
 
+const inventoryFilterKeys = inventorySavedFilters.map((filter) => filter.key);
+const sortFieldIds = INVENTORY_SORT_OPTIONS.map((option) => option.id);
+
 const dispositionGroupChips: Array<{
   key: DispositionGroup;
   label: string;
@@ -121,6 +121,7 @@ const dispositionGroupChips: Array<{
   { key: "trash", label: "Trash" },
   { key: "donate", label: "Donate" },
 ];
+const dispositionGroupKeys = dispositionGroupChips.map((chip) => chip.key);
 
 // Stored enum stays `dump`; only the visible label maps to "Trash".
 function dispositionLabel(disposition: InventoryItem["disposition"]) {
@@ -153,6 +154,13 @@ const inventoryTaskHashes = {
   "#inventory": "browse",
   "#inventory-records": "browse",
 } as const satisfies Partial<Record<string, InventoryTaskTab>>;
+
+/** Each panel keeps its own id, because links open straight to it. */
+const inventoryTaskPanels: Record<InventoryTaskTab, string> = {
+  browse: "inventory-records",
+  add: "add-inventory",
+  bulk: "bulk-inventory",
+};
 
 const inventoryTaskTabs: Array<{
   value: InventoryTaskTab;
@@ -431,27 +439,21 @@ function InventoryItemCard({
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
 }) {
-  function handleCardClick(event: ReactMouseEvent) {
-    if (isRowOpenIgnoredTarget(event.target)) return;
-    onOpenDetails();
-  }
-  function handleCardKeyDown(event: ReactKeyboardEvent) {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    if (isRowOpenIgnoredTarget(event.target)) return;
-    event.preventDefault();
-    onOpenDetails();
-  }
   const meta = itemMetaLine(item);
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-label={`Open ${item.name}`}
-      onClick={handleCardClick}
-      onKeyDown={handleCardKeyDown}
-      className="flex cursor-pointer items-center gap-2.5 rounded-md border border-border bg-card p-2 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring"
+      role="listitem"
+      className="relative flex min-w-0 items-center gap-2.5 rounded-md border border-border bg-card p-2 transition-colors hover:bg-muted/40"
     >
+      {/* The row opens from anywhere but its checkbox, which stays a separate
+          control beside this one rather than inside it. */}
+      <button
+        type="button"
+        aria-label={`Open ${item.name}`}
+        onClick={onOpenDetails}
+        className="absolute inset-y-0 left-12 right-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+      />
       <label
         className="flex min-h-11 min-w-9 items-center justify-center"
         aria-label={`Select ${item.name}`}
@@ -565,11 +567,21 @@ export function InventoryTable({
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
 }) {
-  const [search, setSearch] = useState("");
-  const [dispositionGroup, setDispositionGroup] =
-    useState<DispositionGroup>("all");
-  const [savedFilter, setSavedFilter] = useState<InventoryFilterKey>("all");
-  const [ownerFilter, setOwnerFilter] = useState<InventoryOwnerFilter>("all");
+  const [search, setSearch] = useUrlState<string>("q", "");
+  const [dispositionGroup, setDispositionGroup] = useUrlState<DispositionGroup>(
+    "plan",
+    "all",
+    { allowed: dispositionGroupKeys },
+  );
+  const [savedFilter, setSavedFilter] = useUrlState<InventoryFilterKey>(
+    "view",
+    "all",
+    { allowed: inventoryFilterKeys },
+  );
+  const [ownerFilter, setOwnerFilter] = useUrlState<InventoryOwnerFilter>(
+    "owner",
+    "all",
+  );
   const [newItemName, setNewItemName] = useState("");
   const [newItemRoom, setNewItemRoom] = useState("");
   const [newItemCategory, setNewItemCategory] = useState("");
@@ -581,8 +593,12 @@ export function InventoryTable({
   // work. These disable the relevant buttons while their mutation runs.
   const [creating, setCreating] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const [sortField, setSortField] = useState<SortFieldId>(DEFAULT_SORT_FIELD);
+  const [sorting, setSorting] = useUrlSorting();
+  const [sortField, setSortField] = useUrlState<SortFieldId>(
+    "sort",
+    DEFAULT_SORT_FIELD,
+    { allowed: sortFieldIds },
+  );
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(
     visibleDefaultColumns,
@@ -1131,6 +1147,7 @@ export function InventoryTable({
                 const count = inventoryTaskCounts[task.value];
                 return {
                   ...task,
+                  panelId: inventoryTaskPanels[task.value],
                   count,
                   countLabel:
                     count === undefined
@@ -1162,7 +1179,7 @@ export function InventoryTable({
               <div
                 role="group"
                 aria-label="Disposition filter"
-                className="flex gap-2 overflow-x-auto rounded-md border border-border bg-background p-2 [scroll-padding-inline:12px]"
+                className="flex gap-2 overflow-x-auto p-1 [scroll-padding-inline:12px]"
               >
                 {dispositionGroupChips.map((chip) => {
                   const active = dispositionGroup === chip.key;
@@ -1201,31 +1218,20 @@ export function InventoryTable({
 
               <section
                 aria-labelledby="inventory-filter-heading"
-                className="rounded-md border border-border bg-muted/20 p-3"
+                className="border-b border-border pb-2"
               >
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3
-                      id="inventory-filter-heading"
-                      className="flex items-center gap-2 text-sm font-medium"
-                    >
-                      <ListFilter
-                        className="size-4 text-primary"
-                        aria-hidden="true"
-                      />
-                      Find and filter
-                    </h3>
-                  </div>
-                </div>
+                <h3 id="inventory-filter-heading" className="sr-only">
+                  Find and filter
+                </h3>
 
                 <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_220px_auto]">
-                  <div className="relative min-w-0">
+                  <div className="relative h-11 min-w-0">
                     <Search
                       className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                       aria-hidden="true"
                     />
                     <Input
-                      className="h-11 pl-8 md:h-9"
+                      className="h-11 pl-8"
                       value={search}
                       onChange={(event) => setSearch(event.target.value)}
                       placeholder="Search items, rooms, people, categories"
@@ -1233,7 +1239,7 @@ export function InventoryTable({
                     />
                   </div>
                   <select
-                    className="h-11 rounded-md border border-input bg-background px-2 text-base md:h-9 md:text-sm"
+                    className="h-11 rounded-md border border-input bg-background px-2 text-base md:text-sm"
                     value={ownerFilter}
                     aria-label="Owner or contact filter"
                     onChange={(event) =>
@@ -1248,7 +1254,7 @@ export function InventoryTable({
                       </option>
                     ))}
                   </select>
-                  <details className="rounded-md border border-border bg-background px-3 py-2">
+                  <details className="border-b border-border md:border-0">
                     <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
                       <Columns3
                         className="size-4 text-primary"
@@ -1303,7 +1309,7 @@ export function InventoryTable({
                   </details>
                 </div>
 
-                <details className="mt-2 rounded-md border border-border bg-background px-3 py-2 md:hidden">
+                <details className="md:hidden">
                   <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
                     Saved views
                     <span className="font-normal text-muted-foreground">
@@ -1411,6 +1417,7 @@ export function InventoryTable({
                 }}
                 getRowOpenLabel={(item) => `Open ${item.name} details`}
                 ariaLabel="Inventory records table"
+                pagerLabel="Items"
                 enableRowSelection
                 loading={Boolean(loadingItems)}
                 sorting={sorting}
@@ -1593,7 +1600,7 @@ export function InventoryTable({
 
             <TabsContent value="add" id="add-inventory">
               <form
-                className="grid gap-2 rounded-md border border-border bg-muted/20 p-3 md:grid-cols-[minmax(0,1.2fr)_160px_160px_170px_auto]"
+                className="grid gap-2 rounded-md bg-muted/40 p-3 md:grid-cols-[minmax(0,1.2fr)_160px_160px_170px_auto]"
                 onSubmit={handleCreateItem}
               >
                 <Input

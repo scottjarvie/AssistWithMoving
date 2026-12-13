@@ -144,16 +144,16 @@ function MovableUnitMobileCard({
         ) : null}
       </div>
       <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
-        <div className="rounded-md border border-border bg-muted/20 p-2">
+        <div className="rounded-md bg-muted/40 p-2">
           <p className="text-muted-foreground">Weight</p>
           <p className="mt-1 font-medium">{unit.weightLabel}</p>
         </div>
-        <div className="rounded-md border border-border bg-muted/20 p-2">
+        <div className="rounded-md bg-muted/40 p-2">
           <p className="text-muted-foreground">Size</p>
           <p className="mt-1 font-medium">{unit.dimensionsLabel}</p>
           <p className="mt-1 text-muted-foreground">{unit.volumeLabel}</p>
         </div>
-        <div className="rounded-md border border-border bg-muted/20 p-2">
+        <div className="rounded-md bg-muted/40 p-2">
           <p className="text-muted-foreground">Load</p>
           <p className="mt-1 font-medium">{unit.assignmentLabel}</p>
         </div>
@@ -170,12 +170,11 @@ function MovableUnitMobileCard({
         )}
       </div>
       <details
-        open={unit.missingFields.length > 0}
-        className="mt-3 rounded-md border border-border bg-muted/15 p-3"
+        className="mt-2 border-t border-border"
         aria-label={`Mobile measurement controls for ${unit.name}`}
       >
-        <summary className="cursor-pointer text-sm font-medium">Update measurements</summary>
-        <div className="mt-3 grid gap-3">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">Update measurements</summary>
+        <div className="grid gap-3 pb-3">
           <MovableUnitWeightEstimateControl
             key={`${unit.id}:mobile-weight:${unit.editableWeightLb ?? ""}`}
             ariaPrefix="Mobile "
@@ -199,11 +198,11 @@ function MovableUnitMobileCard({
           />
         </div>
       </details>
-      <div
-        className="mt-3 rounded-md border border-border bg-muted/15 p-3"
+      <details
+        className="border-t border-border"
         aria-label={`Mobile load assignment controls for ${unit.name}`}
       >
-        <p className="text-sm font-medium">Update load assignment</p>
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">Update load assignment</summary>
         <MovableUnitAssignmentControls
           key={`${unit.id}:mobile-assignment:${unit.assignedResourceId ?? ""}:${unit.assignedZoneId ?? ""}`}
           ariaPrefix="Mobile "
@@ -212,7 +211,7 @@ function MovableUnitMobileCard({
           saving={savingAssignment}
           onAssignUnit={onAssignUnit}
         />
-      </div>
+      </details>
     </article>
   );
 }

@@ -1,26 +1,26 @@
 "use client";
 
 import Link from "next/link";
+import { useUser } from "@clerk/nextjs";
 import {
-  ArrowRight,
-  ArrowUpRight,
-  ChevronDown,
   ChevronRight,
   ClipboardList,
   Inbox,
   PackageCheck,
+  Plug,
   Plus,
   Truck,
   Warehouse,
   type LucideIcon,
 } from "lucide-react";
 
+import { SectionHeader } from "@/components/ledger/section-header";
 import { useMoveWorkspace } from "@/components/move-workspace-context";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MoveCapture } from "@/components/workspace-capture";
 import { moveWhenLine } from "@/lib/move-timing";
 import { globalNavItems, type GlobalNavItem } from "@/lib/workspace-nav-items";
-import { cn } from "@/lib/utils";
 
 // The logged-in home is a focused launchpad: the main destinations, the
 // intake Queue, and a standing "connect your AI assistant" entry point for
@@ -33,23 +33,36 @@ const destinationMeta: Record<
   moves: { icon: Truck, description: "Set up and manage each move." },
   movableUnits: {
     icon: PackageCheck,
-    description: "Boxes and units with their contents.",
+    description: "Boxes and what they hold.",
   },
   items: { icon: ClipboardList, description: "Everything you are tracking." },
   spacesTransport: {
     icon: Warehouse,
-    description: "Organize what's in each space and transport.",
+    description: "What's in each space and truck.",
   },
   queue: {
     icon: Inbox,
-    description: "Leave and resume durable handoffs with your chosen AI.",
+    description: "Handoffs for your AI.",
   },
 };
+
+/** "Assisting Scott with moving": the person's first name, when there is one. */
+function Greeting() {
+  const { user } = useUser();
+  const name = user?.firstName?.trim();
+  return (
+    <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">
+      Assisting <em>{name || "you"}</em> with moving
+    </h1>
+  );
+}
+
+const rowClass =
+  "group flex min-h-14 items-center gap-3 py-2 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:rounded-lg sm:px-2";
 
 export function HomeLaunchpad() {
   const { activeMoves, selectedMove, loadingMoves } = useMoveWorkspace();
 
-  const hasMoves = activeMoves.length > 0;
   const continueMove = selectedMove ?? activeMoves[0];
   const continueRoute = continueMove
     ? [continueMove.origin, continueMove.destination].filter(Boolean).join(" → ")
@@ -59,14 +72,9 @@ export function HomeLaunchpad() {
     : undefined;
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6">
+    <div className="mx-auto w-full max-w-5xl space-y-5 p-4 sm:p-6">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          Your <em>workspace</em>
-        </h1>
-        <p className="mt-1 text-sm leading-6 text-muted-foreground">
-          Pick up your move, or jump to boxes, items, and handoffs.
-        </p>
+        <Greeting />
       </header>
 
       {/* Continue / first-move context — real data only, shown once it loads. */}
@@ -76,78 +84,65 @@ export function HomeLaunchpad() {
         <div aria-label="Loading move shortcuts">
           <Skeleton className="h-16 w-full rounded-lg" />
         </div>
-      ) : hasMoves && continueMove ? (
+      ) : continueMove ? (
         <Link
           href={`/app/moves/${continueMove._id}`}
           aria-label={`Continue ${continueMove.title}`}
-          className="group flex items-center justify-between gap-3 rounded-lg border border-primary/25 bg-primary/5 p-4 transition-colors hover:bg-primary/10"
+          className="group flex items-center justify-between gap-3 rounded-lg bg-primary/8 p-3 transition-colors hover:bg-primary/12 focus-visible:outline-2 focus-visible:outline-ring"
         >
           <div className="min-w-0">
-            <p className="break-words text-lg font-semibold">
+            <p className="text-base font-semibold wrap-anywhere">
               {continueMove.title}
             </p>
-            {continueRoute ? (
-              <p className="mt-1 break-words text-sm text-muted-foreground">
-                {continueRoute}
-              </p>
-            ) : null}
-            {continueWhen ? (
-              <p className="mt-0.5 text-sm font-medium text-foreground">
-                {continueWhen}
+            {continueRoute || continueWhen ? (
+              <p className="mt-0.5 text-sm text-muted-foreground wrap-anywhere">
+                {[continueRoute, continueWhen].filter(Boolean).join(" · ")}
               </p>
             ) : null}
           </div>
-          <ArrowUpRight
-            className="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+          <ChevronRight
+            className="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
             aria-hidden="true"
           />
         </Link>
-      ) : null}
-
-      {!loadingMoves && !hasMoves ? (
+      ) : (
         <Link
           href="/app/moves"
-          className="group flex items-center justify-between gap-3 rounded-lg border border-primary/25 bg-primary/5 p-4 transition-colors hover:bg-primary/10"
+          className="group flex items-center gap-3 rounded-lg bg-primary/8 p-3 transition-colors hover:bg-primary/12 focus-visible:outline-2 focus-visible:outline-ring"
         >
-          <div className="flex items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <Plus className="size-5" aria-hidden="true" />
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+            <Plus className="size-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-semibold">
+              Create your first move
             </span>
-            <div>
-              <p className="text-base font-semibold">Create your first move</p>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                Begin privately with a name and whatever you know about the
-                route. Add detail only when it helps.
-              </p>
-            </div>
-          </div>
-          <ArrowRight
-            className="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-0.5"
+            <span className="block text-sm text-muted-foreground">
+              A name is enough to start. It stays private.
+            </span>
+          </span>
+          <ChevronRight
+            className="size-5 shrink-0 text-primary"
             aria-hidden="true"
           />
         </Link>
-      ) : null}
+      )}
 
-      {/* The four main destinations. */}
+      <MoveCapture />
+
       <nav aria-label="Main destinations">
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid divide-y divide-border sm:grid-cols-2 sm:gap-x-6 sm:divide-y-0 lg:grid-cols-3">
           {globalNavItems.map((item) => {
             const meta = destinationMeta[item.iconKey];
             const Icon = meta.icon;
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "group flex min-h-16 items-center gap-3 rounded-lg border border-border bg-card px-3 py-3",
-                  "transition-colors hover:border-primary/40 hover:bg-muted/40",
-                )}
-              >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-primary/20 bg-primary/10 text-primary">
-                  <Icon className="size-5" aria-hidden="true" />
-                </span>
+              <Link key={item.href} href={item.href} className={rowClass}>
+                <Icon
+                  className="size-5 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-base font-semibold tracking-tight">
+                  <span className="block text-base font-semibold leading-6 tracking-tight">
                     {item.label}
                   </span>
                   <span className="block text-sm leading-5 text-muted-foreground">
@@ -165,43 +160,20 @@ export function HomeLaunchpad() {
       </nav>
 
       {/* Standing entry point to connect an AI assistant. */}
-      <section className="rounded-lg border border-border bg-card p-5 sm:p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex gap-3">
-            <div>
-              <h2 className="manifest-title">
-                Bring your own AI — <em>you stay in charge</em>
-              </h2>
-              <p className="mt-1 max-w-xl text-sm leading-6 text-muted-foreground">
-                Let your AI read your move and save plans, inventory, and
-                decisions here. You can disconnect it any time.
-              </p>
-              <details className="group mt-2 max-w-xl text-sm">
-                <summary data-marker="own" className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-foreground [&::-webkit-details-marker]:hidden">
-                  How the connection works
-                  <ChevronDown
-                    className="size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
-                    aria-hidden="true"
-                  />
-                </summary>
-                <p className="leading-6 text-muted-foreground">
-                  Connect a compatible AI through hosted MCP OAuth so it can
-                  read bounded move context and save decisions, estimates,
-                  plans, inventory, and source checks. You can narrow or revoke access from AI connections.
-                </p>
-              </details>
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-            <Button asChild size="touch">
-              <Link href="/settings/ai">
-                Connect your AI
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="touch">
-              <Link href="/ai">See what it can do</Link>
-            </Button>
-          </div>
+      <section aria-labelledby="launchpad-ai">
+        <SectionHeader
+          id="launchpad-ai"
+          glyph={<Plug />}
+          title="Bring your own AI"
+          sub="ChatGPT, Claude, Gemini or Grok can read your move and save plans here. You stay in charge and can disconnect any time."
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="touch">
+            <Link href="/settings/ai">Connect your AI</Link>
+          </Button>
+          <Button asChild variant="outline" size="touch">
+            <Link href="/ai">See what it can do</Link>
+          </Button>
         </div>
       </section>
     </div>

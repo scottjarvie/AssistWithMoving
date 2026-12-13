@@ -2,14 +2,37 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+/**
+ * A section. Space and its ledger-line title set it apart, not a frame (Taste
+ * Law 31), so whatever rows it holds are the only frame a phone shows. Pass
+ * `framed` when the card is itself a row or a floating panel.
+ */
 function Card({
   className,
   size = "default",
+  framed = false,
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
+}: React.ComponentProps<"div"> & {
+  size?: "default" | "sm"
+  framed?: boolean
+}) {
+  if (!framed) {
+    return (
+      <div
+        data-slot="card"
+        data-size={size}
+        className={cn(
+          "group/card flex min-w-0 flex-col gap-3 text-sm text-card-foreground [--card-spacing:0px]",
+          className
+        )}
+        {...props}
+      />
+    )
+  }
   return (
     <div
       data-slot="card"
+      data-framed=""
       data-size={size}
       className={cn(
         "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
@@ -84,7 +107,7 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-footer"
       className={cn(
-        "flex items-center rounded-b-xl border-t bg-muted/50 p-(--card-spacing)",
+        "flex items-center rounded-b-xl border-t bg-muted/50 p-(--card-spacing) group-not-data-framed/card:border-0 group-not-data-framed/card:bg-transparent",
         className
       )}
       {...props}

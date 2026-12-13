@@ -71,10 +71,6 @@ function renderDesk(
     items,
     activeApiKeyCount: 1,
     loading: false,
-    hasMoreHandoffs: false,
-    hasMoreCaptures: false,
-    onLoadMoreHandoffs: vi.fn(),
-    onLoadMoreCaptures: vi.fn(),
     onCreateDirective: vi.fn().mockResolvedValue(true),
     onSelectItem: vi.fn(),
     ownerScope: "user_1",
@@ -302,9 +298,35 @@ describe("QueueDesk", () => {
     renderDesk({ hasMoreActivities: true, onLoadMoreActivities });
 
     await user.click(screen.getByRole("button", { name: /needsYou route note/i }));
-    await user.click(screen.getByRole("button", { name: "Load older activity" }));
+    await user.click(screen.getByRole("button", { name: "Older activity" }));
 
     expect(onLoadMoreActivities).toHaveBeenCalledOnce();
+  });
+
+  it("pages handoffs with an honest range instead of loading more", () => {
+    const many = Array.from({ length: 30 }, (_, index) =>
+      queueItem("waitingForAi", {
+        id: `many_${index}`,
+        directive: `Handoff number ${index + 1}`,
+      }),
+    );
+    const { rerender, props } = renderDesk({ items: many });
+    const pages = screen.getByRole("navigation", { name: "Queue pages" });
+    expect(within(pages).getByText("1–25 of 30")).toBeInTheDocument();
+    expect(screen.queryByText("Handoff number 26")).not.toBeInTheDocument();
+
+    rerender(<QueueDesk {...props} page={2} />);
+    // The row and its quick look.
+    expect(screen.getAllByText("Handoff number 26")).toHaveLength(2);
+    expect(screen.getByText("26–30 of 30")).toBeInTheDocument();
+
+    // Older handoffs are unread and nobody counted them: say only what shows.
+    rerender(<QueueDesk {...props} page={1} moreOnServer />);
+    expect(screen.getByText("1–25")).toBeInTheDocument();
+    // The server's count wins as soon as there is one.
+    rerender(<QueueDesk {...props} page={1} moreOnServer total={913} />);
+    expect(screen.getByText("1–25 of 913")).toBeInTheDocument();
+    expect(screen.queryByText(/load (more|older)/i)).not.toBeInTheDocument();
   });
 
   it("disables the composer until one person's Queue is selected", () => {

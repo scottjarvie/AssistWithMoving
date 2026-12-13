@@ -644,7 +644,7 @@ export function DocumentationPacketBuilder({
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-3 gap-2">
           <Stat label="Profiles" value={activeProfiles.length} />
           <Stat label="Active links" value={activeLinks.length} />
           <Stat label="Missing defaults" value={missingMoveProfiles.length} />
@@ -1301,7 +1301,7 @@ export function DocumentationPacketBuilder({
             ) : null}
           </div>
         ) : (
-          <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+          <div className="py-3 text-sm text-muted-foreground">
             Create the first packet profile for this move.
           </div>
         )}
@@ -1381,7 +1381,7 @@ function OptionGroup<TValue extends string>({
 function PreviewList({ title, values }: { title: string; values: string[] }) {
   return (
     <div>
-      <p className="text-xs font-medium uppercase text-muted-foreground">
+      <p className="text-xs font-medium text-muted-foreground">
         {title}
       </p>
       <ul className="mt-1 space-y-1 text-sm text-muted-foreground">

@@ -232,7 +232,7 @@ export function MoveProgress({
       {rows.map((row, i) => {
         const key = row.name + i;
         return (
-          <div key={key} className="border-t border-dashed border-border">
+          <div key={key} className="border-t border-border">
             <button
               type="button"
               className="flex min-h-12 w-full items-center justify-between gap-2 text-left text-sm hover:text-primary"

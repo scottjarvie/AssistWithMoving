@@ -1,14 +1,19 @@
 "use client";
 import { QueueSuggestions } from "@/components/queue-suggestions";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { filterRows, type ManifestState } from "@/components/manifest-tools";
+import { useUrlPage } from "@/components/url-pager";
 import {
+  QUEUE_PAGE_SIZE,
   QueueDesk,
+  queueOrderTime,
   type QueueDeskActivity,
   type QueueDeskItem,
   type QueueView,
@@ -111,27 +116,42 @@ export function QueueExperience({
   const [selectedCanonicalId, setSelectedCanonicalId] = useState<string | null>(
     null,
   );
-  const [ownerScope, setOwnerScope] = useState<string>("default");
-  const suggestionsVisible = useSyncExternalStore(
-    subscribeQueueFilter,
-    readQueueFilter,
-    () => false,
-  );
-  const [activeState, setActiveState] = useState<QueueView>("waitingForAi");
+  const params = useSearchParams();
+  const page = useUrlPage();
+  const suggestionsVisible = params?.get("suggestions") === "1";
+  const archivedVisible = suggestionsVisible && params?.get("archived") === "1";
+  const activeState = readQueueView(params?.get("state"));
+  const manifest = useQueueManifest();
 
   const currentUser = useQuery(api.users.current);
   const scopes = useQuery(api.moveParticipants.queueScopes, {
     householdId,
     moveId,
   });
+  const requestedOwner = params?.get("owner") ?? null;
+  const requestedOwnerAllowed =
+    requestedOwner === null
+      ? false
+      : requestedOwner === "all"
+        ? Boolean(scopes?.canManage)
+        : requestedOwner === currentUser?._id ||
+          Boolean(
+            scopes?.delegatedOwners.some(
+              (owner) => owner.userId === requestedOwner,
+            ),
+          );
+  // An owner in the address is only used once this person is known to be
+  // allowed to see it; a stale or foreign one falls back to the default.
   const effectiveOwnerScope =
-    ownerScope === "default"
-      ? defaultQueueOwnerScope({
-          currentUserId: currentUser?._id,
-          canManage: scopes?.canManage,
-          delegatedOwnerCount: scopes?.delegatedOwners.length,
-        })
-      : ownerScope;
+    requestedOwner !== null && (!currentUser || scopes === undefined)
+      ? "loading"
+      : requestedOwner !== null && requestedOwnerAllowed
+        ? requestedOwner
+        : defaultQueueOwnerScope({
+            currentUserId: currentUser?._id,
+            canManage: scopes?.canManage,
+            delegatedOwnerCount: scopes?.delegatedOwners.length,
+          });
   const ownerLabels = new Map<string, string>([
     ...(currentUser ? [[currentUser._id, "My Queue"] as const] : []),
     ...(scopes?.delegatedOwners.map(
@@ -158,7 +178,7 @@ export function QueueExperience({
           state: activeState === "everything" ? undefined : activeState,
         }
       : "skip",
-    { initialNumItems: 50 },
+    { initialNumItems: QUEUE_BATCH },
   );
   const captures = usePaginatedQuery(
     api.queue.listCaptureAdapter,
@@ -170,7 +190,7 @@ export function QueueExperience({
           state: activeState === "everything" ? undefined : activeState,
         }
       : "skip",
-    { initialNumItems: 50 },
+    { initialNumItems: QUEUE_BATCH },
   );
   const legacyCaptures = usePaginatedQuery(
     api.queue.listLegacyCaptureAdapter,
@@ -182,7 +202,7 @@ export function QueueExperience({
           state: activeState === "everything" ? undefined : activeState,
         }
       : "skip",
-    { initialNumItems: 50 },
+    { initialNumItems: QUEUE_BATCH },
   );
   const connectionStatus = useQuery(
     api.queue.connectionStatus,
@@ -199,26 +219,45 @@ export function QueueExperience({
           queueItemId: selectedCanonicalId as Id<"queueItems">,
         }
       : "skip",
-    { initialNumItems: 50 },
+    { initialNumItems: QUEUE_BATCH },
   );
   const createDirective = useMutation(api.queue.createDirective);
   const provideInput = useMutation(api.queue.provideInput);
   const reviewSuggestion = useMutation(api.queue.reviewSuggestion);
 
-  // State projection happens after the indexed read because expired leases can
-  // change the effective state without a write. Keep paging automatically only
-  // while the selected state has no visible record, so “Nothing needs you” is
-  // not shown merely because newer records belong to other states.
+  // State is worked out after the indexed read (an expired lease changes it
+  // without a write), so a batch can come back short. Keep reading until every
+  // source covers this page and one row past it; search, a source filter and
+  // oldest-first need the whole Queue to be honest.
+  const needsEverything = Boolean(
+    manifest.query.trim() || manifest.facet || manifest.reverse,
+  );
+  const wantedPerSource = needsEverything
+    ? Infinity
+    : page * QUEUE_PAGE_SIZE + 1;
+  const sources = [
+    handoffs,
+    captures,
+    // Skipped when every owner is shown: the capture list already covers it.
+    ...(selectedOwnerUserId ? [legacyCaptures] : []),
+  ];
   useEffect(() => {
-    const visibleCount =
-      handoffs.results.length +
-      captures.results.length +
-      legacyCaptures.results.length;
-    if (visibleCount > 0) return;
-    if (handoffs.status === "CanLoadMore") handoffs.loadMore(50);
-    if (captures.status === "CanLoadMore") captures.loadMore(50);
-    if (legacyCaptures.status === "CanLoadMore") legacyCaptures.loadMore(50);
-  }, [captures, handoffs, legacyCaptures]);
+    for (const source of sources) {
+      if (
+        source.status === "CanLoadMore" &&
+        source.results.length < wantedPerSource
+      ) {
+        source.loadMore(QUEUE_BATCH);
+      }
+    }
+  });
+  const moreOnServer = sources.some((source) => source.status !== "Exhausted");
+  const readingThisPage = sources.some(
+    (source) =>
+      source.status === "LoadingFirstPage" ||
+      (source.status !== "Exhausted" &&
+        source.results.length < wantedPerSource),
+  );
 
   const currentHandoffs = handoffs.results.map((item) =>
     mapCanonicalItem(
@@ -256,13 +295,7 @@ export function QueueExperience({
             candidate.source === item.source && candidate.id === item.id,
         ) === index,
     )
-    .sort((a, b) => b.updatedAt - a.updatedAt);
-  const stateDiscoveryLoading =
-    items.length === 0 &&
-    [handoffs.status, captures.status, legacyCaptures.status].some(
-      (status) => status === "LoadingFirstPage" || status === "LoadingMore",
-    );
-
+    .sort((a, b) => queueOrderTime(b) - queueOrderTime(a));
   async function handleCreateDirective(directive: string) {
     if (!selectedOwnerUserId) {
       toastError("Choose one person's Queue before saving a handoff.");
@@ -327,7 +360,13 @@ export function QueueExperience({
     <QueueDesk
       items={items}
       selectedState={activeState}
-      onStateChange={setActiveState}
+      onStateChange={(state) =>
+        updateQueueUrl((url) => setOrClear(url, "state", state, "waitingForAi"))
+      }
+      manifest={manifest}
+      page={page}
+      total={counts?.[activeState]}
+      moreOnServer={moreOnServer}
       canCreateDirective={selectedOwnerUserId !== undefined}
       directiveTargetLabel={
         selectedOwnerUserId
@@ -335,18 +374,7 @@ export function QueueExperience({
           : "Choose one person's Queue"
       }
       activeApiKeyCount={connectionStatus?.queueCapableApiKeyCount ?? null}
-      loading={stateDiscoveryLoading}
-      hasMoreHandoffs={handoffs.status === "CanLoadMore"}
-      hasMoreCaptures={
-        captures.status === "CanLoadMore" ||
-        legacyCaptures.status === "CanLoadMore"
-      }
-      onLoadMoreHandoffs={() => handoffs.loadMore(50)}
-      onLoadMoreCaptures={() => {
-        if (captures.status === "CanLoadMore") captures.loadMore(50);
-        if (legacyCaptures.status === "CanLoadMore")
-          legacyCaptures.loadMore(50);
-      }}
+      loading={readingThisPage}
       counts={counts}
       suggestionsVisible={suggestionsVisible}
       suggestionPanel={
@@ -354,7 +382,14 @@ export function QueueExperience({
           householdId={householdId}
           moveId={moveId}
           active={suggestionsVisible}
-          onFilterChange={updateQueueFilter}
+          archived={archivedVisible}
+          page={page}
+          onViewChange={({ active, archived }) =>
+            updateQueueUrl((url) => {
+              setOrClear(url, "suggestions", active ? "1" : "", "");
+              setOrClear(url, "archived", active && archived ? "1" : "", "");
+            })
+          }
         />
       }
       onCreateDirective={handleCreateDirective}
@@ -363,14 +398,17 @@ export function QueueExperience({
       }
       ownerScope={effectiveOwnerScope === "all" ? "all" : effectiveOwnerScope}
       ownerOptions={ownerOptions}
-      onOwnerScopeChange={(value) => {
-        setOwnerScope(value);
-      }}
+      onOwnerScopeChange={(value) =>
+        updateQueueUrl((url) => url.searchParams.set("owner", value))
+      }
       activities={activities.results.map(mapActivity)}
       activitiesLoading={
         selectedCanonicalId !== null && activities.status === "LoadingFirstPage"
       }
-      hasMoreActivities={activities.status === "CanLoadMore"}
+      hasMoreActivities={
+        activities.status === "CanLoadMore" ||
+        activities.status === "LoadingMore"
+      }
       onLoadMoreActivities={() => activities.loadMore(50)}
       onProvideInput={handleProvideInput}
       onCancel={handleCancel}
@@ -380,21 +418,72 @@ export function QueueExperience({
   );
 }
 
-function subscribeQueueFilter(onChange: () => void) {
-  window.addEventListener("popstate", onChange);
-  window.addEventListener("moving-queue-filter", onChange);
-  return () => {
-    window.removeEventListener("popstate", onChange);
-    window.removeEventListener("moving-queue-filter", onChange);
-  };
+const QUEUE_BATCH = 50;
+
+function readQueueView(value: string | null | undefined): QueueView {
+  return value === "working" ||
+    value === "needsYou" ||
+    value === "done" ||
+    value === "everything"
+    ? value
+    : "waitingForAi";
 }
-function readQueueFilter() {
-  return new URLSearchParams(window.location.search).get("suggestions") === "1";
+
+function setOrClear(url: URL, name: string, value: string, fallback: string) {
+  if (value === fallback) url.searchParams.delete(name);
+  else url.searchParams.set(name, value);
 }
-function updateQueueFilter(value: boolean) {
+
+/** Every view of the Queue has an address; changing the view starts at page 1. */
+function updateQueueUrl(
+  change: (url: URL) => void,
+  history: "push" | "replace" = "push",
+) {
   const url = new URL(window.location.href);
-  if (value) url.searchParams.set("suggestions", "1");
-  else url.searchParams.delete("suggestions");
-  window.history.replaceState(null, "", url);
-  window.dispatchEvent(new Event("moving-queue-filter"));
+  const before = url.search;
+  change(url);
+  url.searchParams.delete("page");
+  if (url.search === before) return;
+  try {
+    if (history === "push") window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
+  } catch {
+    // Some browsers limit how often an address may change; the view still works.
+  }
+}
+
+/** The Queue's search, source, order and layout, held in the address. */
+function useQueueManifest(): ManifestState {
+  const params = useSearchParams();
+  const [query, setDraft] = useState(params?.get("q") ?? "");
+  useEffect(() => {
+    const readBack = () =>
+      setDraft(new URLSearchParams(window.location.search).get("q") ?? "");
+    window.addEventListener("popstate", readBack);
+    return () => window.removeEventListener("popstate", readBack);
+  }, []);
+  const source = params?.get("source");
+  const facet = source === "Handoff" || source === "Capture" ? source : "";
+  const reverse = params?.get("order") === "oldest";
+  const list = params?.get("layout") === "list";
+  return {
+    query,
+    setQuery: (value) => {
+      setDraft(value);
+      updateQueueUrl((url) => setOrClear(url, "q", value, ""), "replace");
+    },
+    facet,
+    setFacet: (value) =>
+      updateQueueUrl((url) =>
+        setOrClear(url, "source", typeof value === "string" ? value : "", ""),
+      ),
+    reverse,
+    setReverse: (value) =>
+      updateQueueUrl((url) => setOrClear(url, "order", value ? "oldest" : "", "")),
+    list,
+    setList: (value) =>
+      updateQueueUrl((url) => setOrClear(url, "layout", value ? "list" : "", "")),
+    filter: (rows, describe, group) =>
+      filterRows(rows, { query, facet, reverse }, describe, group),
+  };
 }

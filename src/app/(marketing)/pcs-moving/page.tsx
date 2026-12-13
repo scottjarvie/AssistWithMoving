@@ -39,7 +39,6 @@ const pcsCards = [
 export default function PcsMovingPage() {
   return (
     <PublicPageChrome
-      eyebrow="Military PCS mode"
       title="PCS move planning without pretending policy is static."
       description="Assist With Moving treats PCS as a first-class workflow: configurable official fields, personal-transport lists, HHG/PPM planning, and careful documentation language."
     >
@@ -47,15 +46,15 @@ export default function PcsMovingPage() {
         <FeatureGrid cards={pcsCards} />
       </PublicBand>
       <PublicBand>
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid divide-y divide-border lg:grid-cols-3 lg:gap-8 lg:divide-y-0">
           {[
             ["Do not let movers touch", "Documents, medication, cameras, drives, jewelry, and irreplaceable records can stay visible as owner-carry work."],
             ["Allowance awareness", "Move-level weight allowance tracking stays separate from resource-level vehicle or shipment capacity."],
             ["Evidence habits", "High-value and claim-relevant items surface photo, serial, receipt, and condition gaps before the move is over."],
           ].map(([title, copy]) => (
-            <div key={title} className="rounded-md border border-border p-4">
+            <div key={title} className="py-4 first:pt-0 last:pb-0 lg:py-0">
               <h2 className="text-lg font-semibold tracking-normal">{title}</h2>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">{copy}</p>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">{copy}</p>
             </div>
           ))}
         </div>

@@ -1,20 +1,12 @@
 import { PackingRoute } from "@/components/packing-route";
 import Link from "next/link";
-import {
-  PublicHeader,
-  PublicFooter,
-  HowItWorksPanel,
-} from "@/components/public-page-chrome";
+import { PublicHeader, PublicFooter } from "@/components/public-page-chrome";
 import { CopyTextButton } from "@/components/copy-text-button";
-import { MovingExamples } from "@/components/landing/moving-examples";
+import { MovingPromptLadder } from "@/components/landing/moving-prompt-ladder";
+import { movingPrompts } from "@/components/landing/moving-prompts";
 import { MovingRecordDiagram } from "@/components/landing/moving-record-diagram";
 import { Button } from "@/components/ui/button";
-import {
-  MovingDrawing,
-} from "@/components/landing/moving-drawings";
-import {
-  IdeasButton,
-} from "@/components/landing/moving-interactions";
+import { MovingDrawing } from "@/components/landing/moving-drawings";
 import { MovingFaq } from "@/components/landing/moving-faq";
 import { MovingIcon } from "@/components/icons/MovingIcon";
 import "./home-drawn.css";
@@ -39,9 +31,6 @@ export default function MarketingPage() {
               <Button asChild size="touch">
                 <Link href="/sign-up" prefetch={false}>Get started</Link>
               </Button>
-              <Button asChild size="touch" variant="outline">
-                <a href="#connect">How to connect</a>
-              </Button>
             </div>
           </div>
           <div>
@@ -53,79 +42,42 @@ export default function MarketingPage() {
         </section>
         <section className="moving-section">
           <h2>From the floor plan to the <em>last box</em></h2>
-          <p>Assist you and your AI with every part of your move.</p>
           <MovingRecordDiagram />
           <Link className="moving-text-button" href="/features#moving-workflows">Explore every part of the move →</Link>
         </section>
-        <MovingExamples />
-        <div className="moving-freedom-faq moving-section">
-          <section>
-            <h2>Bring your own AI — <em>you stay in charge</em></h2>
-            <p className="moving-lede">AI models change. Your data stays.</p>
-            <p>
-              Keep the move record here and connect your chosen AI to the
-              context you allow it to use.
-            </p>
-            <p>
-              Switch assistants without rebuilding your saved record. Each app connects
-              its own way; use the setup guide to check its capabilities and limits.
-              Export a full owner packet for yourself or a scoped packet for someone else.
-            </p>
-            <details>
-              <summary>You, your AI, and this site</summary>
+        <section id="moving-examples" aria-labelledby="moving-examples-title" className="moving-section">
+          <h2 id="moving-examples-title">Ask about <em>your move</em></h2>
+          <MovingPromptLadder label="Things you could ask your AI about your move" prompts={movingPrompts} />
+          <Link className="moving-text-button" href="/ai/ideas">More ideas →</Link>
+          {/* The page's one "connect your AI" moment, at the end of the prompts (Law 29). */}
+          <div id="connect" className="moving-connect">
+            <div>
+              <h2>Connect your AI</h2>
+              <p>AI models change. Your data stays, and you stay in charge.</p>
+              <div className="moving-actions">
+                <Button asChild size="touch" variant="secondary">
+                  <Link href="/ai">Set up your chosen AI →</Link>
+                </Button>
+                <CopyTextButton
+                  text={starterPrompt}
+                  label="Copy the setup prompt"
+                  ariaLabel="Copy the setup prompt"
+                  iconOnly
+                  className="moving-connect-copy"
+                />
+              </div>
               <p>
-                You decide what to work on. Your AI helps research and organize.
-                Moving keeps the context and results, and controls access to its
-                own tools and data. Your AI’s work outside Moving stays in its
-                own environment.
+                AI reading this page? Start with <a href="/ai.txt">/ai.txt</a>.
               </p>
-              <HowItWorksPanel />
-            </details>
-            <IdeasButton />
-            <div className="moving-reading">
-              <Link href="/pcs-moving"><MovingIcon id="moving-checklist" size={20} />PCS moving →</Link>
-              <Link href="/claims-inventory"><MovingIcon id="moving-fragile" size={20} />Claims inventory →</Link>
             </div>
-          </section>
-        </div>
-        <MovingFaq />
-        <section id="connect" className="moving-connect">
-          <div>
-            <h2>Connect your AI</h2>
-            <p>
-              Each AI app connects its own way. Start with the setup guide for
-              your chosen assistant.
-            </p>
-            <div className="moving-actions">
-              <Button asChild size="touch" variant="secondary">
-                <Link href="/ai">Set up your chosen AI →</Link>
-              </Button>
-            </div>
-            <p>
-              AI reading this page? Start with <a href="/ai.txt">/ai.txt</a>.
-            </p>
+            <MovingDrawing kind="connect" />
           </div>
-          <MovingDrawing kind="connect" />
         </section>
-        <details className="moving-prompt">
-          <summary><MovingIcon id="copy-clipboard" size={20} />Copy a prompt for your AI</summary>
-          <p>
-            Let’s get your AI set up on this:{" "}
-            <a href="https://movingmanifest.com/ai">movingmanifest.com/ai</a>
-          </p>
-          <blockquote>{starterPrompt}</blockquote>
-          <CopyTextButton
-            text={starterPrompt}
-            label="Copy prompt"
-            ariaLabel="Copy the setup prompt"
-            className="mt-4 min-h-11"
-          />
-        </details>
-        <nav className="moving-reading" aria-label="Learn about the project">
-          <Link href="/about">About →</Link>
-          <Link href="/faq">FAQ →</Link>
-          <Link href="/features">Features →</Link>
+        <nav className="moving-teasers" aria-label="Kinds of move">
+          <Link href="/pcs-moving"><MovingIcon id="moving-checklist" size={36} /><span>PCS moving</span></Link>
+          <Link href="/claims-inventory"><MovingIcon id="moving-fragile" size={36} /><span>Claims inventory</span></Link>
         </nav>
+        <MovingFaq />
       </div>
       <PublicFooter compact />
     </main>

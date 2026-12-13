@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "../components/icons/icon-pack.css";
+@import "../components/tasteKit/taste-kit.css";
 
 @custom-variant dark {
   &:where(.dark *) { @slot; }
@@ -110,6 +111,28 @@
   --status-critical: oklch(0.5 0.19 27);
 }
 
+/* The synced Taste Kit (components/tasteKit) reads Moving's palette. */
+:root {
+  --awk-ink: var(--foreground);
+  --awk-ink-2: var(--muted-foreground);
+  --awk-ink-3: var(--muted-foreground);
+  --awk-paper: var(--background);
+  --awk-surface: var(--card);
+  --awk-surface-2: var(--muted);
+  --awk-hover: var(--muted);
+  --awk-sunken: var(--muted);
+  --awk-line: var(--border);
+  --awk-line-strong: var(--edge);
+  --awk-edge: var(--edge);
+  --awk-accent: var(--primary);
+  --awk-accent-ink: var(--status-ok);
+  --awk-accent-foreground: var(--primary-foreground);
+  --awk-accent-wash: color-mix(in oklch, var(--status-ok), transparent 88%);
+  --awk-ring: var(--focus);
+  --awk-tip-bg: var(--foreground);
+  --awk-tip-ink: var(--background);
+}
+
 .dark {
   --background: oklch(0.145 0.013 92);
   --foreground: oklch(0.955 0.006 95);
@@ -214,6 +237,12 @@
   body.min-h-full {
     min-height: 100dvh;
   }
+  /* Native selects are sized per form; on touch none of them is under 44px. */
+  @media (pointer: coarse) {
+    select {
+      min-height: 2.75rem;
+    }
+  }
 
   /* Law 23 (Taste Lab round 2): disclosures get an icon, never the browser
      triangle. Every <summary> loses the native marker; unless it draws its own
@@ -277,17 +306,15 @@
 .family-sheet { position: fixed; inset: auto 0 0; z-index: 71; max-height: 88dvh; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 16px 16px 0 0; background: var(--popover); color: var(--popover-foreground); padding-bottom: env(safe-area-inset-bottom); outline: none; }
 .family-sheet-header { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; padding: 8px 12px; border-bottom: 1px solid var(--border); font-weight: 600; }
 .family-sheet-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 12px; }
-.account-band { padding: 12px; border-radius: var(--radius); background: var(--muted); }
+.account-band { padding: 8px 10px 10px; }
 .account-identity { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .account-badge { display: inline-block; margin-top: 6px; border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-size: 11px; }
-.account-links { display: grid; gap: 4px; }
-.account-band .account-links { margin-top: 12px; }
-.account-links a, .account-exit button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px; border-radius: var(--radius); font-size: 14px; line-height: 20px; }
+.account-links { display: grid; gap: 2px; }
+.account-links a, .account-exit button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px; border-radius: var(--radius); font-size: 14px; line-height: 20px; }
 .account-links svg, .account-exit svg { width: 16px; height: 16px; flex-shrink: 0; }
 .account-links a:hover, .account-exit button:hover { background: var(--secondary); }
-.account-settings { margin-top: 8px; }
 .account-role { border-top: 1px solid var(--border); padding-top: 4px; }
-.account-exit { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; }
+.account-exit { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
 .account-exit button { width: 100%; text-align: left; }
 .account-exit button:disabled { opacity: .6; }
 .account-feedback { padding: 8px; font-size: 14px; }
@@ -302,10 +329,8 @@
 .family-entry small { font-size: 10px; color: var(--muted-foreground); }
 .family-current { background: var(--primary); color: var(--primary-foreground); }
 .family-current small { color: inherit; }
-.family-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--family-dot-light); }
-.dark .family-dot { background: var(--family-dot-dark); }
-.family-dot-hollow { border: 1.5px solid var(--family-dot-light); background: transparent; }
-.dark .family-dot-hollow { border-color: var(--family-dot-dark); background: transparent; }
+.family-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--family-dot-light); @variant dark { background: var(--family-dot-dark); } }
+.family-dot-hollow { border: 1.5px solid var(--family-dot-light); background: transparent; @variant dark { border-color: var(--family-dot-dark); background: transparent; } }
 .family-current .family-dot { background: currentColor; }
 .family-pin { position: absolute; right: 0; top: 5px; padding-left: 20px; background: linear-gradient(to right, transparent, var(--background) 20px); }
 .family-all { width: auto; min-width: 84px; padding-inline: 10px; font-size: 13px; background: var(--background); }
@@ -317,20 +342,23 @@
 .family-roster-grid small { display: block; }
 .family-life { grid-column: 1 / -1; border-top: 1px solid var(--border); }
 .family-entry[href]:hover { background: var(--muted); }
-.family-row a:focus-visible, .family-row .family-entry:focus-visible, .family-popover a:focus-visible, .family-sheet a:focus-visible, .account-surface button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-@media (pointer: coarse) { .account-links a, .account-exit button { min-height: 44px; min-width: 44px; } }
+.family-row a:focus-visible, .family-row .family-entry:focus-visible, .family-popover a:focus-visible, .family-sheet a:focus-visible, .account-surface :is(.account-links, .account-exit) button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 @media (max-width: 639px) {
-  .family-here { display: none; }
-  .account-links { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .account-links a { min-height: 44px; border: 1px solid var(--border); overflow-wrap: anywhere; }
-  .account-band .account-links a:first-child { grid-column: 1 / -1; }
-  .account-settings { padding: 8px; background: var(--muted); border-radius: var(--radius); }
-  .account-role { margin-top: 8px; padding-top: 8px; }
+  .family-here, .family-kicker { display: none; }
+  .family-row { height: 46px; }
+  .family-rail { gap: 0; padding: 1px 6px; }
+  .family-overflow { padding-right: 84px; scroll-padding-right: 84px; }
+  .family-entry { gap: 6px; padding: 4px 8px; font-size: 12px; }
+  .family-pin { top: 1px; }
+  .family-all { min-width: 64px; padding-inline: 6px; font-size: 12px; }
+  .family-roster-grid .family-entry { font-size: 13px; }
   .family-roster-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 359px) { .family-roster-grid { grid-template-columns: minmax(0,1fr); } }
 
 :root { color-scheme: light dark; }
+:root.light { color-scheme: light; }
+:root.dark { color-scheme: dark; }
 .manifest-title, .moving-home :is(h1,h2), #main-content h1 {
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 500;
@@ -338,6 +366,36 @@
   letter-spacing: -.032em;
   overflow-wrap: anywhere;
   text-wrap: balance;
+}
+/* Every section card opens with the ledger line (Taste Law 31): its icon, its
+   title in the display face, and a hairline that fades right. Cards that are
+   themselves rows (data-framed) keep their own small title. */
+[data-slot="card"]:not([data-framed]) [data-slot="card-title"] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 2rem;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.3125rem;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -.01em;
+  overflow-wrap: anywhere;
+}
+[data-slot="card"]:not([data-framed]) [data-slot="card-title"] > svg { flex: none; color: var(--status-ok); width: 20px; height: 20px; }
+[data-slot="card"]:not([data-framed]) [data-slot="card-title"]::after {
+  content: "";
+  flex: 1 1 0;
+  min-width: 0;
+  height: 1px;
+  background: linear-gradient(to right, var(--edge), var(--edge) 70%, transparent);
+  opacity: .6;
+}
+@media (max-width: 374px) {
+  [data-slot="card"]:not([data-framed]) [data-slot="card-title"] > svg { display: none; }
+}
+@media (min-width: 900px) {
+  [data-slot="card"]:not([data-framed]) [data-slot="card-title"] { font-size: 1.5rem; gap: 12px; }
 }
 h1.manifest-title { font-size: clamp(2.65rem, 4.7vw, 4.5rem); }
 h2.manifest-title, #main-content h1 { font-size: clamp(1.8rem, 3vw, 2.6rem); }

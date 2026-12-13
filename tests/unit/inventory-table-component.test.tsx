@@ -85,8 +85,12 @@ function buildFacets(rows: InventoryItem[]) {
   };
 }
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
+  ...(await import("../helpers/live-navigation")),
   useRouter: () => ({ push: vi.fn() }),
+}));
+vi.mock("next/link", async () => ({
+  default: (await import("../helpers/live-navigation")).LiveLink,
 }));
 
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ sessionId: "session-test" }) }));
@@ -113,6 +117,13 @@ vi.mock("convex/react", () => ({
 }));
 
 import { InventoryTable } from "@/components/inventory-table";
+
+/** Lists of records: the page links under them are a list of their own. */
+function recordLists(root: HTMLElement = document.body) {
+  return within(root)
+    .getAllByRole("list")
+    .filter((list) => !list.closest("nav"));
+}
 
 describe("InventoryTable", () => {
   beforeEach(() => {
@@ -153,7 +164,7 @@ describe("InventoryTable", () => {
     const pageTargets = () => mockItems.coverQuery.mock.lastCall?.[0].targetIds;
     expect(pageTargets()).toHaveLength(10);
     expect(pageTargets()).not.toContain("item_11");
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("link", { name: "Next page" }));
     expect(screen.getByText("Synthetic item 11")).toBeInTheDocument();
     expect(pageTargets()).toEqual(["item_10", "item_11"]);
   });
@@ -376,13 +387,13 @@ describe("InventoryTable", () => {
         />,
       );
 
-      expect(screen.getAllByRole("list")).toHaveLength(1);
+      expect(recordLists()).toHaveLength(1);
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
       // Ten mounted rows is the deliberate dense-list performance boundary.
       expect(
         screen.getAllByRole("button", { name: /^Open \[synthetic\]/ }),
       ).toHaveLength(10);
-      expect(screen.getByText("Page 1 of 10")).toBeInTheDocument();
+      expect(screen.getByText("1–10 of 100")).toBeInTheDocument();
     },
   );
 
@@ -403,7 +414,7 @@ describe("InventoryTable", () => {
       />,
     );
 
-    const recordList = screen.getByRole("list");
+    const [recordList] = recordLists();
     const firstCard = screen.getByRole("button", {
       name: "Open [synthetic] Continuity item 1",
     });
@@ -419,7 +430,7 @@ describe("InventoryTable", () => {
 
     for (const width of [820, 1440]) {
       setViewportWidth(width);
-      expect(screen.getByRole("list")).toBe(recordList);
+      expect(recordLists()[0]).toBe(recordList);
       expect(
         screen.getByRole("button", {
           name: "Open [synthetic] Continuity item 1",
@@ -487,7 +498,7 @@ describe("InventoryTable", () => {
 
     const hydrated = render(inventory, { container, hydrate: true });
 
-    expect(within(container).getAllByRole("list")).toHaveLength(1);
+    expect(recordLists(container)).toHaveLength(1);
     expect(within(container).queryByRole("table")).not.toBeInTheDocument();
     expect(
       consoleError.mock.calls.filter(([message]) =>
@@ -515,14 +526,18 @@ describe("InventoryTable", () => {
       />,
     );
 
-    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(screen.getByText("1–10 of 12")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Next page" }));
+    expect(screen.getByText("11–12 of 12")).toBeInTheDocument();
+    expect(window.location.search).toBe("?page=2");
 
     await user.type(screen.getByLabelText("Search inventory"), "Attic");
 
-    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(window.location.search).toBe("?q=Attic");
+    expect(
+      screen.queryByRole("navigation", { name: "Items pages" }),
+    ).not.toBeInTheDocument();
     expect(screen.getAllByText("Inventory item 1").length).toBeGreaterThan(0);
     expect(
       screen.queryByText(

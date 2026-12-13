@@ -32,7 +32,7 @@ export function MovePlanningResultsPanel({
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
 }) {
-  const tools = useManifest();
+  const tools = useManifest("plan-");
   const result = useQuery(
     api.mcpPlanning.listForMove,
     householdId && moveId ? { householdId, moveId, limit: 100 } : "skip",
@@ -46,12 +46,9 @@ export function MovePlanningResultsPanel({
   return (
     <Card id="planning-results">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Saved move work
-        </CardTitle>
+        <CardTitle>Saved move work</CardTitle>
         <CardDescription>
-          Decisions, estimates, plan results, and source checks your AI saved to
-          this move remain visible here for review and correction.
+          Decisions, estimates, plans, and source checks your AI saved.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -81,22 +78,18 @@ export function MovePlanningResultsPanel({
               className={
                 tools.list
                   ? "manifest-list mt-3 grid gap-2"
-                  : "mt-3 grid gap-3 xl:grid-cols-2"
+                  : "mt-2 grid sm:gap-3 xl:grid-cols-2"
               }
             >
               {!records.length && <p role="status">No matching records.</p>}
               {records.map((record) => (
                 <article
                   key={record.planningRecordId}
-                  className="min-w-0 rounded-lg border border-border bg-background p-3 wrap-anywhere"
+                  className="relative min-w-0 border-b border-border py-3 pr-12 wrap-anywhere sm:rounded-lg sm:border sm:pl-3"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="font-medium leading-5">{record.title}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {kindLabels[record.kind]}
-                      </p>
-                    </div>
+                  <p className="font-medium leading-5">{record.title}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                    <span>{kindLabels[record.kind]}</span>
                     <Badge
                       variant={
                         record.status === "confirmed" ? "default" : "outline"
@@ -104,8 +97,12 @@ export function MovePlanningResultsPanel({
                     >
                       {record.status}
                     </Badge>
+                    <AiStamp
+                      source={`Your AI via MCP · version ${record.version}`}
+                      at={record.provenance.updatedAt}
+                    />
                   </div>
-                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                  <p className="text-sm leading-6 text-muted-foreground">
                     {record.summary}
                   </p>
                   {record.source?.url ? (
@@ -113,7 +110,7 @@ export function MovePlanningResultsPanel({
                       href={record.source.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline"
                     >
                       {record.source.publisher ??
                         record.source.title ??
@@ -121,7 +118,6 @@ export function MovePlanningResultsPanel({
                       <ExternalLink className="size-3" aria-hidden="true" />
                     </a>
                   ) : null}
-                  <div className="flex items-start justify-between gap-2">
                     <QuickLook>
                       <p>
                         Version {record.version} · {record.status}
@@ -148,17 +144,12 @@ export function MovePlanningResultsPanel({
                         </p>
                       )}
                     </QuickLook>
-                    <AiStamp
-                      source={`Your AI via MCP · version ${record.version}`}
-                      at={record.provenance.updatedAt}
-                    />
-                  </div>
                 </article>
               ))}
             </div>
           </>
         ) : (
-          <div className="rounded-lg border border-dashed border-border p-6 text-sm text-muted-foreground">
+          <div className="text-sm leading-6 text-muted-foreground">
             No AI planning results have been saved for this move yet. Connect a
             supported AI from the MCP guide, then ask it to save the finished
             decision, estimate, plan, or source check here.

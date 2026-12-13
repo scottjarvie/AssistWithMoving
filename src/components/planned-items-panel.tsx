@@ -355,13 +355,13 @@ export function PlannedItemsPanel({
                 ))}
               </div>
             ) : (
-              <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+              <div className="py-3 text-sm text-muted-foreground">
                 No planned items match this status filter.
               </div>
             )}
           </div>
         ) : (
-          <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+          <div className="py-3 text-sm text-muted-foreground">
             Add future furniture, appliances, or purchases here before they
             become owned inventory.
           </div>
@@ -369,7 +369,7 @@ export function PlannedItemsPanel({
 
         {showAddForm ? (
           <form
-            className="space-y-3 rounded-md border border-border bg-muted/20 p-3"
+            className="space-y-3 rounded-md bg-muted/40 p-3"
             onSubmit={handleCreate}
           >
             <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_180px]">

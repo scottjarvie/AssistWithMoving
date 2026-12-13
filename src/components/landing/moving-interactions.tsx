@@ -1,13 +1,10 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { movingKeeps, movingParts } from "./moving-content";
 import { MovingDrawing } from "./moving-drawings";
+import { MovingPromptLadder } from "./moving-prompt-ladder";
 
-const IdeasDialog = dynamic(() => import("./moving-ideas-dialog"), {
-  ssr: false,
-});
 export function MovingParts() {
   const [part, setPart] = useState(0);
   const panel = (i: number) => (
@@ -26,7 +23,10 @@ export function MovingParts() {
             <dd>{movingParts[i].kept}</dd>
           </div>
         </dl>
-        <IdeasButton part={i} />
+        <MovingPromptLadder
+          label={`Ask your AI: ${movingParts[i].name}`}
+          prompts={[movingParts[i]]}
+        />
       </div>
     </div>
   );
@@ -118,33 +118,5 @@ export function MovingKeeps() {
         <strong>{movingKeeps[chosen][0]}.</strong> {movingKeeps[chosen][1]}
       </div>
     </div>
-  );
-}
-export function IdeasButton({ part }: { part?: number }) {
-  const [open, setOpen] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const opener = useRef<HTMLButtonElement>(null);
-  return (
-    <>
-      <button
-        ref={opener}
-        type="button"
-        className="moving-text-button"
-        onClick={() => {
-          setLoaded(true);
-          setOpen(true);
-        }}
-      >
-        {part === undefined ? `All ${movingParts.length} ideas →` : "1 idea →"}
-      </button>
-      {loaded && (
-        <IdeasDialog
-          open={open}
-          part={part}
-          onOpenChange={setOpen}
-          returnFocus={() => opener.current?.focus()}
-        />
-      )}
-    </>
   );
 }

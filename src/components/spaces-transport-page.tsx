@@ -45,10 +45,13 @@ import { useMoveWorkspace } from "@/components/move-workspace-context";
 import { ItemDetailSheet } from "@/components/item-detail-sheet";
 import { buildBoxLookupPath } from "@/lib/box-labels";
 import { toastSaved, toastError } from "@/lib/toast";
+import { UrlPager } from "@/components/url-pager";
+import { usePagedRows, useUrlState } from "@/components/url-state";
 import { useScrollRestoration } from "@/components/use-scroll-restoration";
 import {
   compareBy,
   DEFAULT_SORT_FIELD,
+  INVENTORY_SORT_OPTIONS,
   type SortableEntry,
   type SortFieldId,
 } from "@/lib/inventory-sort";
@@ -67,6 +70,7 @@ import {
   type OrganizerSummary,
 } from "@/lib/space-organizer";
 import { cn } from "@/lib/utils";
+import { SectionHeader } from "@/components/ledger/section-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -82,6 +86,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DispositionBadge, StatusBadge } from "@/components/ui/status-badges";
+
+const ENTRY_PAGE_SIZE = 25;
 
 // --- types & small label maps -------------------------------------------
 
@@ -233,20 +239,38 @@ function SpacesTransportWorkspace({
   const updateItems = useMutation(api.items.batchUpdate);
   const updateItem = useMutation(api.items.update);
 
-  const [selectedContainerId, setSelectedContainerId] = useState<string | null>(
-    null,
-  );
+  // Which container, its filters, its order and its page live in the address.
+  const [containerParam, setSelectedContainerId] = useUrlState<string>("in", "");
+  const selectedContainerId = containerParam || null;
   const [selectedEntryIds, setSelectedEntryIds] = useState<Set<string>>(
     () => new Set(),
   );
   const [selectMode, setSelectMode] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlState<string>("q", "");
   // Narrow the entry list to things still missing a weight / a size (MOVE-350).
-  const [needsFilter, setNeedsFilter] = useState<"weight" | "size" | null>(null);
+  const [needsParam, setNeedsParam] = useUrlState<"" | "weight" | "size">(
+    "needs",
+    "",
+    { allowed: ["weight", "size"] },
+  );
+  const needsFilter = needsParam || null;
+  const setNeedsFilter = (value: "weight" | "size" | null) =>
+    setNeedsParam(value ?? "");
   // Click-to-filter the detail list to just boxes/totes or just loose items.
-  const [kindFilter, setKindFilter] = useState<"boxes" | "loose" | null>(null);
-  const [sortField, setSortField] = useState<SortFieldId>(DEFAULT_SORT_FIELD);
+  const [kindParam, setKindParam] = useUrlState<"" | "boxes" | "loose">(
+    "show",
+    "",
+    { allowed: ["boxes", "loose"] },
+  );
+  const kindFilter = kindParam || null;
+  const setKindFilter = (value: "boxes" | "loose" | null) =>
+    setKindParam(value ?? "");
+  const [sortField, setSortField] = useUrlState<SortFieldId>(
+    "sort",
+    DEFAULT_SORT_FIELD,
+    { allowed: INVENTORY_SORT_OPTIONS.map((option) => option.id) },
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [overrideWarnings, setOverrideWarnings] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -626,7 +650,7 @@ function SpacesTransportWorkspace({
 
       {message ? (
         <p
-          className="rounded-md border border-border bg-muted/30 p-3 text-sm text-foreground"
+          className="rounded-md bg-muted/40 p-3 text-sm text-foreground"
           role="status"
           aria-live="polite"
         >
@@ -710,7 +734,7 @@ function SpacesTransportWorkspace({
               onSortChange={setSortField}
             />
           ) : (
-            <p className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+            <p className="py-4 text-sm text-muted-foreground">
               Add a space or transport to start organizing.
             </p>
           )}
@@ -787,10 +811,8 @@ function ContainerRail({
         );
         if (shown.length === 0) return null;
         return (
-          <section key={kind} className="space-y-1.5">
-            <h2 className="px-0.5 text-[0.68rem] font-medium uppercase tracking-wide text-muted-foreground">
-              {title}
-            </h2>
+          <section key={kind} aria-labelledby={`containers-${kind}`}>
+            <SectionHeader id={`containers-${kind}`} title={title} count={all.length} countLabel={`${all.length} in ${title}`} />
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
               {shown.map((container) => (
                 <ContainerTile
@@ -809,7 +831,7 @@ function ContainerRail({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="touch"
           className="w-full justify-start text-muted-foreground"
           onClick={() => setShowEmpty((value) => !value)}
         >
@@ -836,7 +858,7 @@ function ContainerTile({
       onClick={onSelect}
       aria-pressed={active}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md border p-2.5 text-left transition-colors",
+        "flex min-h-14 w-full items-center gap-2 rounded-md border p-2 text-left transition-colors",
         active
           ? "border-primary bg-primary/5 ring-1 ring-primary"
           : "border-border bg-background hover:bg-muted/50",
@@ -844,10 +866,10 @@ function ContainerTile({
     >
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">
+        <span className="line-clamp-2 text-sm leading-tight font-medium wrap-anywhere">
           {container.name}
         </span>
-        <span className="block truncate text-[0.68rem] text-muted-foreground">
+        <span className="block truncate text-xs text-muted-foreground">
           {container.subtitle}
         </span>
       </span>
@@ -922,6 +944,10 @@ function ContainerDetail({
     [container.entries],
   );
   const Icon = container.icon;
+  const { page, rows: pageEntries, total } = usePagedRows(
+    visibleEntries,
+    ENTRY_PAGE_SIZE,
+  );
 
   return (
     <div className="space-y-3">
@@ -929,7 +955,7 @@ function ContainerDetail({
       <div className="flex items-center gap-2">
         <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0">
-          <p className="truncate text-base font-semibold">{container.name}</p>
+          <h2 className="manifest-title text-2xl! wrap-anywhere">{container.name}</h2>
           <p className="text-xs text-muted-foreground">{container.subtitle}</p>
         </div>
       </div>
@@ -1006,7 +1032,7 @@ function ContainerDetail({
               }
               aria-pressed={needsFilter === "weight"}
               className={cn(
-                "rounded-full border px-2.5 py-1 text-xs transition-colors",
+                "min-h-11 rounded-full border px-3 text-sm transition-colors",
                 needsFilter === "weight"
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border text-muted-foreground hover:bg-muted",
@@ -1023,7 +1049,7 @@ function ContainerDetail({
               }
               aria-pressed={needsFilter === "size"}
               className={cn(
-                "rounded-full border px-2.5 py-1 text-xs transition-colors",
+                "min-h-11 rounded-full border px-3 text-sm transition-colors",
                 needsFilter === "size"
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border text-muted-foreground hover:bg-muted",
@@ -1043,7 +1069,8 @@ function ContainerDetail({
             value={search}
             onChange={(event) => onSearch(event.target.value)}
             placeholder="Search here"
-            className="pl-8"
+            aria-label={`Search ${container.name}`}
+            className="h-11 pl-8"
           />
         </div>
         <SortMenu value={sortField} onChange={onSortChange} />
@@ -1052,13 +1079,13 @@ function ContainerDetail({
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="touch"
               onClick={onSelectAll}
               disabled={visibleEntries.length === 0}
             >
               All ({visibleEntries.length})
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onExitSelect}>
+            <Button type="button" variant="ghost" size="touch" onClick={onExitSelect}>
               Done
             </Button>
           </>
@@ -1066,18 +1093,20 @@ function ContainerDetail({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="icon-touch"
+            aria-label="Select several"
+            title="Select several"
             onClick={onEnterSelect}
             disabled={visibleEntries.length === 0}
           >
-            <ListChecks className="size-4" aria-hidden /> Select
+            <ListChecks className="size-4" aria-hidden />
           </Button>
         )}
       </div>
 
       {/* Entry list */}
       {visibleEntries.length === 0 ? (
-        <p className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+        <p className="py-4 text-sm text-muted-foreground">
           {container.entries.length === 0
             ? "Nothing here yet."
             : kindFilter === "boxes"
@@ -1087,8 +1116,9 @@ function ContainerDetail({
                 : "No matches for that search."}
         </p>
       ) : (
-        <ul className="space-y-2">
-          {visibleEntries.map((entry) => (
+        <>
+        <ul id="organizer-entries" className="scroll-mt-20 divide-y divide-border">
+          {pageEntries.map((entry) => (
             <EntryRow
               key={entry.id}
               householdId={householdId}
@@ -1101,6 +1131,17 @@ function ContainerDetail({
             />
           ))}
         </ul>
+        {total > ENTRY_PAGE_SIZE ? (
+          <UrlPager
+            page={page}
+            pageSize={ENTRY_PAGE_SIZE}
+            total={total}
+            label="Pages in this container"
+            listId="organizer-entries"
+            className="mt-3"
+          />
+        ) : null}
+        </>
       )}
     </div>
   );
@@ -1136,10 +1177,10 @@ function EntryRow({
         onClick={onTap}
         aria-pressed={selectMode ? selected : undefined}
         className={cn(
-          "flex w-full items-center gap-2.5 rounded-md border p-2 text-left transition-colors",
+          "flex min-h-16 w-full items-center gap-2.5 py-2 text-left transition-colors sm:px-2",
           selected
-            ? "border-primary bg-primary/5"
-            : "border-border bg-background hover:bg-muted/40",
+            ? "bg-primary/8"
+            : "hover:bg-muted/40",
         )}
       >
         {selectMode ? (
@@ -1154,7 +1195,7 @@ function EntryRow({
 
         {/* Name + meta get the lion's share of the width. */}
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-sm font-medium leading-snug">
+          <p className="line-clamp-2 text-sm font-medium leading-snug wrap-anywhere">
             {entry.name}
           </p>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -1360,7 +1401,7 @@ function BulkActionBar({
 function StatPill({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-md bg-muted/40 px-3 py-2">
-      <p className="text-[0.62rem] uppercase tracking-wide text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {label}
       </p>
       <p className="truncate text-sm font-semibold">{value}</p>
@@ -1403,7 +1444,7 @@ function KindStat({
       )}
     >
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[0.62rem] uppercase tracking-wide text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {label}
         </span>
         <span className="text-sm font-semibold tabular-nums">{count}</span>

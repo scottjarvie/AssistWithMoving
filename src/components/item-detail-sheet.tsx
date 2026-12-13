@@ -6,11 +6,13 @@ import { useMutation, useQuery } from "convex/react";
 import {
   Boxes,
   Camera,
+  ChevronDown,
   ClipboardList,
   Images,
   Ruler,
   PackageCheck,
   NotebookPen,
+  SlidersHorizontal,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -885,7 +887,7 @@ export function ItemDetailSheet({
                 moveId={moveId}
                 itemId={item._id}
               />
-              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-md border border-border p-3 text-sm tabular-nums">
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm tabular-nums">
                 <dt className="text-muted-foreground">Status</dt>
                 <dd className="text-right font-medium capitalize">{status}</dd>
                 <dt className="text-muted-foreground">Disposition</dt>
@@ -902,7 +904,7 @@ export function ItemDetailSheet({
                 </dd>
               </dl>
               {confirmConvert ? (
-                <div className="space-y-2 rounded-md border border-border bg-muted/40 p-3 text-sm">
+                <div className="space-y-2 rounded-md bg-muted/40 p-3 text-sm">
                   <p className="text-muted-foreground">
                     Turn this into a numbered box/tote? The item entry is replaced
                     by a box that can hold things.
@@ -1073,7 +1075,7 @@ export function ItemDetailSheet({
                 </Field>
 
                 {disposition === "sell" ? (
-                  <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
+                  <div className="space-y-2 rounded-md bg-muted/40 p-3">
                     <p className="text-sm font-medium text-foreground">
                       Sell
                     </p>
@@ -1155,7 +1157,7 @@ export function ItemDetailSheet({
                   </div>
                 ) : null}
                 {disposition === "dump" ? (
-                  <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
+                  <div className="space-y-2 rounded-md bg-muted/40 p-3">
                     <p className="text-sm font-medium text-foreground">
                       Trash
                     </p>
@@ -1178,11 +1180,16 @@ export function ItemDetailSheet({
                 <div className="space-y-2">
                   <button
                     type="button"
+                    aria-expanded={showAdvancedDetails}
                     onClick={() => setShowAdvancedDetails((value) => !value)}
-                    className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                    className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
                   >
-                    {showAdvancedDetails ? "Hide" : "Show"} advanced fields (owner,
-                    condition, fragility)
+                    <SlidersHorizontal className="size-4" aria-hidden="true" />
+                    Owner, condition and fragility
+                    <ChevronDown
+                      className={`size-4 transition-transform ${showAdvancedDetails ? "rotate-180" : ""}`}
+                      aria-hidden="true"
+                    />
                   </button>
                   {showAdvancedDetails ? (
                     <div className="grid gap-3 md:grid-cols-2">
@@ -1371,7 +1378,7 @@ export function ItemDetailSheet({
                     }}
                   />
                 </div>
-                <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground">
+                <p className="rounded-md bg-muted/40 px-3 py-2 text-xs leading-5 text-muted-foreground">
                   The main item photo is already used as the thumbnail. Add
                   extra angles, labels, condition shots, and evidence photos
                   here.

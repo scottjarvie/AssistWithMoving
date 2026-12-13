@@ -329,7 +329,7 @@ export function MoveAreasPanel({
             ))}
           </div>
         ) : areas.length === 0 ? (
-          <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+          <div className="py-3 text-sm text-muted-foreground">
             No areas yet. Add rooms above, or add them through your connected AI
             agent.
           </div>

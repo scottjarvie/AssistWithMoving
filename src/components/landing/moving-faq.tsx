@@ -1,6 +1,7 @@
 import { PackingRoute } from "@/components/packing-route";
 import { AiAccessFaq } from "@/components/ai-access-faq";
 import Link from "next/link";
+import { INLINE_LINK } from "@/lib/inline-link";
 import { supportDesk, supportDeskUrl } from "@/lib/support";
 
 // Each FAQ is a question + the honest answer body. Answers may include
@@ -57,14 +58,14 @@ export const movingFaqs: Faq[] = [
         and writes to. See the{" "}
         <Link
           href="/ai"
-          className="text-primary underline-offset-4 hover:underline"
+          className={INLINE_LINK}
         >
           AI assistants
         </Link>{" "}
         and{" "}
         <Link
           href="/mcp"
-          className="text-primary underline-offset-4 hover:underline"
+          className={INLINE_LINK}
         >
           MCP
         </Link>{" "}
@@ -79,6 +80,27 @@ export const movingFaqs: Faq[] = [
         Your connected AI can save the work you request directly. You can review
         its activity and limit its access in Settings → AI or by asking it. Any
         review step you have chosen for individual records still applies.
+      </>
+    ),
+  },
+  {
+    question: "What if I switch to a different AI?",
+    answer: (
+      <>
+        Your saved record stays here, so you can switch assistants without
+        rebuilding it. Each app connects its own way; the setup guide helps you
+        check its capabilities and limits. You can also export a full owner
+        packet for yourself or a scoped packet for someone else.
+      </>
+    ),
+  },
+  {
+    question: "Who does what: me, my AI and this site?",
+    answer: (
+      <>
+        You decide what to work on. Your AI helps research and organize. Moving
+        keeps the context and results, and controls access to its own tools and
+        data. Your AI’s work outside Moving stays in its own environment.
       </>
     ),
   },
@@ -123,7 +145,7 @@ export const movingFaqs: Faq[] = [
         Check the{" "}
         <a
           href={supportDeskUrl("home")}
-          className="text-foreground underline underline-offset-4 hover:text-primary"
+          className={INLINE_LINK}
         >
           {supportDesk.name}
         </a>
@@ -172,7 +194,7 @@ export function MovingFaq({ standalone = false }: { standalone?: boolean }) {
           <h2 className="manifest-title">
             Frequently Asked <em>Questions</em>
           </h2>
-          <PackingRoute className="w-28 shrink-0 sm:w-44" />
+          <PackingRoute className="hidden w-44 shrink-0 sm:block" />
         </div>
       )}
       <div id="moving-faq-list" className="manifest-faq">

@@ -173,7 +173,7 @@ export function AddToQueueSidebarSecondaryActions() {
 
 function NoActiveMovePrompt({ onNavigate }: { onNavigate: () => void }) {
   return (
-    <div className="space-y-3 rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+    <div className="space-y-3 py-3 text-sm text-muted-foreground">
       <p>
         Captures attach to a move. Select an existing move or create your first
         one, then come back to add photos, voice notes, and directions for your

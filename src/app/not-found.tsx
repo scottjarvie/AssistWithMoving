@@ -13,7 +13,7 @@ export default function NotFound() {
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
           The product is being built in phases. This route is not available yet.
         </p>
-        <Button asChild className="mt-6">
+        <Button asChild size="touch" className="mt-6">
           <Link href="/">Return home</Link>
         </Button>
       </div>

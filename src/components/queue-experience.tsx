@@ -1,11 +1,20 @@
 "use client";
 
 import { AiStamp } from "./ai-stamp";
-import { ManifestTools, QuickLook, useManifest } from "./manifest-tools";
+import {
+  ManifestTools,
+  QuickLook,
+  useManifest,
+  type ManifestState,
+} from "./manifest-tools";
+import { SectionHeader } from "./ledger/section-header";
+import { StepPager } from "./step-pager";
+import { UrlPager } from "./url-pager";
+import { When } from "./when";
+import { pageCount } from "./tasteKit/contract";
 import Link from "next/link";
 import { useState } from "react";
 import {
-  ArrowRight,
   KeyRound,
   Check,
   ChevronDown,
@@ -97,7 +106,6 @@ const statePresentation: Record<
     emptyTitle: string;
     emptyBody: string;
     icon: typeof Clock3;
-    markerClass: string;
     panelClass: string;
   }
 > = {
@@ -107,7 +115,6 @@ const statePresentation: Record<
     emptyTitle: "No handoffs yet",
     emptyBody: "Leave a directive for your AI.",
     icon: ClipboardList,
-    markerClass: "bg-muted",
     panelClass: "border-border",
   },
   needsYou: {
@@ -116,7 +123,6 @@ const statePresentation: Record<
     emptyTitle: "Nothing needs you",
     emptyBody: "When your AI needs one exact answer, it will wait here.",
     icon: MessageCircleQuestion,
-    markerClass: "bg-orange-500",
     panelClass: "border-orange-500/35 bg-orange-500/5",
   },
   working: {
@@ -126,7 +132,6 @@ const statePresentation: Record<
     emptyTitle: "Nothing is being worked",
     emptyBody: "A handoff appears here only after an AI claims it.",
     icon: LoaderCircle,
-    markerClass: "bg-sky-600",
     panelClass: "border-sky-600/30 bg-sky-600/5",
   },
   waitingForAi: {
@@ -136,7 +141,6 @@ const statePresentation: Record<
     emptyBody:
       "Leave a route note when you want your chosen AI to pick up work.",
     icon: Clock3,
-    markerClass: "bg-amber-500",
     panelClass: "border-amber-500/35 bg-amber-500/5",
   },
   done: {
@@ -145,7 +149,6 @@ const statePresentation: Record<
     emptyTitle: "No completed handoffs yet",
     emptyBody: "Finished work remains readable as part of the move record.",
     icon: Check,
-    markerClass: "bg-emerald-700",
     panelClass: "border-emerald-700/25 bg-emerald-700/5",
   },
 };
@@ -183,6 +186,17 @@ function stateLabel(state: QueueState | null) {
   return state ? statePresentation[state].label : null;
 }
 
+/** Handoffs on one Queue page, and steps on one page of a handoff's history. */
+export const QUEUE_PAGE_SIZE = 25;
+const ACTIVITY_PAGE_SIZE = 25;
+
+/** The time each source is ordered by on the server, so merged pages never reshuffle. */
+export function queueOrderTime(
+  item: Pick<QueueDeskItem, "source" | "createdAt" | "updatedAt">,
+) {
+  return item.source === "capture" ? item.createdAt : item.updatedAt;
+}
+
 function QueueConnectionNote({
   activeApiKeyCount,
 }: {
@@ -192,9 +206,9 @@ function QueueConnectionNote({
   const hasKey = (activeApiKeyCount ?? 0) > 0;
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/[0.045] p-4 sm:flex-row sm:items-center">
+    <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <span className="flex shrink-0 text-primary">
           {hasKey ? (
             <ShieldCheck className="size-5" aria-hidden="true" />
           ) : (
@@ -248,9 +262,12 @@ function QueueConnectionNote({
 
 function QueueItemCard({
   item,
+  view,
   onOpen,
 }: {
   item: QueueDeskItem;
+  /** What the open tab already says is not repeated on every row. */
+  view: QueueView;
   onOpen: (item: QueueDeskItem) => void;
 }) {
   const presentation =
@@ -265,21 +282,18 @@ function QueueItemCard({
           ? waitingReasonLabel(item.waitingReason)
           : item.resultSummary;
 
+  const needsInput = item.needsInput ?? item.state === "needsYou";
+  const byAi = item.addedBy && item.addedBy !== "person";
+
   return (
-    <article className="group relative w-full rounded-xl border border-border bg-card p-3 text-left hover:border-primary">
-      <span
-        className={cn(
-          "absolute inset-y-2 left-0 w-1 rounded-r",
-          presentation.markerClass,
-        )}
-        aria-hidden="true"
-      />
-      <div className="flex items-start gap-3 pl-1">
+    <article className="relative w-full border-b border-border py-3 pr-12 text-left sm:rounded-xl sm:border sm:bg-card sm:pl-3 sm:hover:border-primary">
+      <div className="flex items-start gap-3">
         <span
           className={cn(
-            "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border",
+            "flex size-8 shrink-0 items-center justify-center rounded-lg border",
             presentation.panelClass,
           )}
+          title={presentation.label}
         >
           <Icon
             className={cn(
@@ -291,74 +305,68 @@ function QueueItemCard({
             )}
             aria-hidden="true"
           />
+          <span className="sr-only">{presentation.label}</span>
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">{presentation.label}</Badge>
-            {(item.needsInput ?? item.state === "needsYou") ? (
-              <Badge variant="secondary">Needs your input</Badge>
-            ) : null}
-            <span className="text-xs text-muted-foreground">
-              {item.source === "capture" ? "Capture" : "Handoff"}
-            </span>
-            {item.ownerLabel ? (
-              <span className="text-xs text-muted-foreground">
-                {item.ownerLabel}
-              </span>
-            ) : null}
-            {(!item.addedBy || item.addedBy === "person") && (
-              <span className="text-xs text-muted-foreground">
-                {formatWhen(item.updatedAt)}
-              </span>
-            )}
-          </div>
-          <h3 className="mt-2 text-sm font-semibold leading-6 text-foreground sm:text-base">
+          <h3 className="text-sm font-semibold leading-5 text-foreground sm:text-base sm:leading-6">
             <button
               type="button"
-              className="text-left wrap-anywhere after:absolute after:inset-0"
+              className="min-h-6 text-left wrap-anywhere after:absolute after:inset-0"
               onClick={() => onOpen(item)}
             >
               <span className="line-clamp-2">{item.directive}</span>
             </button>
           </h3>
-          <div className="flex items-start justify-between gap-2">
-            <QuickLook>
-              <p>{item.summary || item.directive}</p>
-              {item.fromRecord && (
-                <p>{item.fromRecord.label ?? item.fromRecord.type}</p>
-              )}
-              <p>Saved {formatWhen(item.createdAt)}</p>
-            </QuickLook>
-            {item.addedBy && item.addedBy !== "person" && (
-              <AiStamp
-                at={item.createdAt}
-                source={`${item.addedBy === "ai_suggestion" ? "From AI suggestion" : "Added by your AI"} · ${item.addedByLabel ?? "Your AI"}`}
-              />
-            )}
-          </div>
           {primaryDetail ? (
-            <p className="mt-2 line-clamp-2 text-sm leading-5 text-muted-foreground">
+            <p className="mt-0.5 line-clamp-2 text-sm leading-5 text-muted-foreground wrap-anywhere">
               {primaryDetail}
             </p>
           ) : null}
-          {item.state === "working" && item.claimLabel ? (
-            <p className="mt-2 text-xs font-medium text-sky-700 dark:text-sky-300">
-              Claimed by {item.claimLabel}
-            </p>
-          ) : null}
           {item.failure ? (
-            <p className="mt-2 text-xs font-medium text-destructive">
+            <p className="mt-0.5 text-xs font-medium text-destructive wrap-anywhere">
               {item.failure.message}
               {item.failure.retryable
                 ? " A bounded retry may be attempted."
                 : ""}
             </p>
           ) : null}
+          <div className="mt-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {view === "everything" ? (
+              <span className="font-medium text-foreground">
+                {presentation.label}
+              </span>
+            ) : null}
+            {needsInput && view !== "needsYou" ? (
+              <Badge variant="secondary">Needs your input</Badge>
+            ) : null}
+            <span>{item.source === "capture" ? "Capture" : "Handoff"}</span>
+            {item.ownerLabel ? (
+              <span className="wrap-anywhere">{item.ownerLabel}</span>
+            ) : null}
+            {item.state === "working" && item.claimLabel ? (
+              <span className="font-medium text-sky-700 wrap-anywhere dark:text-sky-300">
+                Claimed by {item.claimLabel}
+              </span>
+            ) : null}
+            {byAi ? (
+              <span className="relative z-10 -my-2.5">
+                <AiStamp
+                  at={item.createdAt}
+                  source={`${item.addedBy === "ai_suggestion" ? "From AI suggestion" : "Added by your AI"} · ${item.addedByLabel ?? "Your AI"}`}
+                />
+              </span>
+            ) : (
+              <When at={queueOrderTime(item)} />
+            )}
+          </div>
+          <QuickLook className="top-2">
+            <p>{item.summary || item.directive}</p>
+            {item.fromRecord && (
+              <p>{item.fromRecord.label ?? item.fromRecord.type}</p>
+            )}
+            <p>Saved {formatWhen(item.createdAt)}</p>
+          </QuickLook>
         </div>
-        <ArrowRight
-          className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none"
-          aria-hidden="true"
-        />
       </div>
     </article>
   );
@@ -395,13 +403,39 @@ function QueueDetailSheet({
   savedWorkPath: string | null;
   onClose: () => void;
 }) {
+  const [activityView, setActivityView] = useState({ itemId: "", page: 1 });
   if (!item) return null;
   const presentation =
     statePresentation[item.state === "needsYou" ? "waitingForAi" : item.state];
+  const wantedActivityPage =
+    activityView.itemId === item.id ? activityView.page : 1;
+  const activityPage = hasMoreActivities
+    ? wantedActivityPage
+    : Math.min(
+        wantedActivityPage,
+        pageCount(activities.length, ACTIVITY_PAGE_SIZE),
+      );
+  const activityStart = (activityPage - 1) * ACTIVITY_PAGE_SIZE;
+  const shownActivities = activities.slice(
+    activityStart,
+    activityStart + ACTIVITY_PAGE_SIZE,
+  );
+  const olderLoaded =
+    activities.length > activityStart + ACTIVITY_PAGE_SIZE;
+  function turnActivityPage(page: number) {
+    setActivityView({ itemId: item?.id ?? "", page });
+    // Fetch the next batch before it is needed, so "Older" never lands on nothing.
+    if (
+      hasMoreActivities &&
+      activities.length <= page * ACTIVITY_PAGE_SIZE
+    ) {
+      onLoadMoreActivities();
+    }
+  }
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+      <SheetContent className="overflow-y-auto data-[side=right]:sm:max-w-xl">
         <SheetHeader className="border-b pr-12">
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <Badge variant="outline">{presentation.label}</Badge>
@@ -417,8 +451,8 @@ function QueueDetailSheet({
           </SheetTitle>
           <QueueOrigin item={item} link />
           <SheetDescription>
-            Saved {formatWhen(item.createdAt)} · updated{" "}
-            {formatWhen(item.updatedAt)}
+            <When at={item.createdAt} prefix="Saved" /> ·{" "}
+            <When at={item.updatedAt} prefix="updated" />
           </SheetDescription>
         </SheetHeader>
 
@@ -434,7 +468,7 @@ function QueueDetailSheet({
 
           {(item.needsInput ?? item.state === "needsYou") ? (
             <section
-              className={cn("rounded-xl border p-4", presentation.panelClass)}
+              className={cn("rounded-lg border-0 p-4", presentation.panelClass)}
             >
               <p className="text-xs font-semibold">Exact next step</p>
               <p className="mt-2 leading-6">
@@ -490,7 +524,7 @@ function QueueDetailSheet({
 
           {item.state === "working" ? (
             <section
-              className={cn("rounded-xl border p-4", presentation.panelClass)}
+              className={cn("rounded-lg border-0 p-4", presentation.panelClass)}
             >
               <p className="text-xs font-semibold">Current step</p>
               <p className="mt-2 leading-6">
@@ -518,7 +552,7 @@ function QueueDetailSheet({
 
           {item.state === "waitingForAi" ? (
             <section
-              className={cn("rounded-xl border p-4", presentation.panelClass)}
+              className={cn("rounded-lg border-0 p-4", presentation.panelClass)}
             >
               <p className="text-xs font-semibold">Handoff status</p>
               <p className="mt-2 leading-6">
@@ -534,7 +568,7 @@ function QueueDetailSheet({
 
           {item.state === "done" ? (
             <section
-              className={cn("rounded-xl border p-4", presentation.panelClass)}
+              className={cn("rounded-lg border-0 p-4", presentation.panelClass)}
             >
               <p className="text-xs font-semibold">Recorded result</p>
               <p className="mt-2 leading-6">
@@ -566,7 +600,7 @@ function QueueDetailSheet({
 
           {item.state !== "done" &&
           (item.resultSummary || item.resultRefs.length) ? (
-            <section className="rounded-xl border border-primary/25 bg-primary/[0.045] p-4">
+            <section className="rounded-lg bg-primary/[0.045] p-4">
               <p className="text-xs font-semibold text-primary">
                 Linked move work
               </p>
@@ -603,7 +637,7 @@ function QueueDetailSheet({
           ) : null}
 
           {item.failure ? (
-            <section className="rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+            <section className="rounded-lg bg-destructive/5 p-4">
               <p className="font-medium text-destructive">
                 Work did not finish cleanly
               </p>
@@ -649,7 +683,7 @@ function QueueDetailSheet({
             ) : activities.length ? (
               <div className="mt-3 space-y-3">
                 <ol className="space-y-3 border-l border-border pl-4">
-                  {activities.map((activity) => (
+                  {shownActivities.map((activity) => (
                     <li key={activity.id} className="relative">
                       <CircleDot
                         className="absolute -left-[1.35rem] top-0.5 size-3.5 bg-popover text-primary"
@@ -659,9 +693,10 @@ function QueueDetailSheet({
                         <p className="text-sm font-medium">
                           {activityTypeLabel(activity.type)}
                         </p>
-                        <time className="text-xs text-muted-foreground">
-                          {formatWhen(activity.createdAt)}
-                        </time>
+                        <When
+                          at={activity.createdAt}
+                          className="text-xs text-muted-foreground"
+                        />
                       </div>
                       <p className="mt-1 text-sm leading-5 text-muted-foreground">
                         {activity.message}
@@ -675,15 +710,17 @@ function QueueDetailSheet({
                     </li>
                   ))}
                 </ol>
-                {hasMoreActivities ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={onLoadMoreActivities}
-                  >
-                    Load older activity
-                  </Button>
+                {shownActivities.length === 0 ? (
+                  <Skeleton className="h-16" aria-label="Loading activity" />
                 ) : null}
+                <StepPager
+                  noun="activity"
+                  position={`${activityStart + 1}–${activityStart + shownActivities.length} of ${activities.length}${hasMoreActivities ? "+" : ""}`}
+                  hasNewer={activityPage > 1}
+                  hasOlder={olderLoaded || hasMoreActivities}
+                  onNewer={() => turnActivityPage(activityPage - 1)}
+                  onOlder={() => turnActivityPage(activityPage + 1)}
+                />
               </div>
             ) : (
               <p className="mt-3 text-sm text-muted-foreground">
@@ -724,10 +761,10 @@ export function QueueDesk({
   directiveTargetLabel = "My Queue",
   activeApiKeyCount,
   loading,
-  hasMoreHandoffs,
-  hasMoreCaptures,
-  onLoadMoreHandoffs,
-  onLoadMoreCaptures,
+  page = 1,
+  total,
+  moreOnServer = false,
+  manifest,
   onCreateDirective,
   onSelectItem,
   ownerScope,
@@ -755,10 +792,14 @@ export function QueueDesk({
   directiveTargetLabel?: string;
   activeApiKeyCount: number | null;
   loading: boolean;
-  hasMoreHandoffs: boolean;
-  hasMoreCaptures: boolean;
-  onLoadMoreHandoffs: () => void;
-  onLoadMoreCaptures: () => void;
+  /** The page in the address, from 1. */
+  page?: number;
+  /** Every handoff in this view, when the server can count it. */
+  total?: number;
+  /** True while older handoffs are still unread, so nothing claims to be everything. */
+  moreOnServer?: boolean;
+  /** Search, source, order and layout, when the address holds them. */
+  manifest?: ManifestState;
   onCreateDirective: (directive: string) => Promise<boolean>;
   onSelectItem: (item: QueueDeskItem | null) => void;
   ownerScope: string;
@@ -789,7 +830,8 @@ export function QueueDesk({
     onStateChange?.(state);
   }
 
-  const tools = useManifest();
+  const ownTools = useManifest();
+  const tools = manifest ?? ownTools;
   const stateItems = items.filter(
     (item) =>
       activeState === "everything" ||
@@ -810,6 +852,21 @@ export function QueueDesk({
       ].join(" "),
     (item) => (item.source === "capture" ? "Capture" : "Handoff"),
   );
+  const narrowed = Boolean(tools.query.trim() || tools.facet);
+  const knownTotal = !moreOnServer
+    ? visibleItems.length
+    : narrowed
+      ? undefined
+      : total;
+  const currentPage =
+    knownTotal === undefined
+      ? page
+      : Math.min(page, pageCount(knownTotal, QUEUE_PAGE_SIZE));
+  const pageItems = visibleItems.slice(
+    (currentPage - 1) * QUEUE_PAGE_SIZE,
+    currentPage * QUEUE_PAGE_SIZE,
+  );
+  const reading = loading || (moreOnServer && pageItems.length === 0);
   const selectedItem = selectedItemKey
     ? (items.find(
         (item) =>
@@ -855,58 +912,52 @@ export function QueueDesk({
 
   return (
     <div className="space-y-5">
-      <section className="relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-        <div
-          className="pointer-events-none absolute -right-8 -top-12 size-44 rounded-full border-[28px] border-primary/[0.04]"
-          aria-hidden="true"
-        />
-        <div className="relative grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-          <div>
-            <label
-              htmlFor="queue-directive"
-              className="mt-2 block text-lg font-semibold"
-            >
-              What should your AI pick up next?
-            </label>
-            <Textarea
-              id="queue-directive"
-              value={directive}
-              onChange={(event) => setDirective(event.target.value)}
-              placeholder="Example: Compare the two mover estimates and flag anything that needs my decision."
-              maxLength={4000}
-              className="mt-2 min-h-12 bg-background"
-              disabled={!canCreateDirective}
-            />
-          </div>
-          <div className="flex flex-col items-start gap-2 lg:w-52">
-            <Button
-              onClick={createDirective}
-              disabled={!canCreateDirective || busy || !directive.trim()}
-              size="touch"
-              className="w-full disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
-            >
-              {busy ? (
-                <LoaderCircle className="animate-spin" aria-hidden="true" />
-              ) : (
-                <ClipboardList aria-hidden="true" />
-              )}
-              Save handoff
-            </Button>
-            <p className="text-xs leading-5 text-muted-foreground">
-              {canCreateDirective ? (
-                <>
-                  Saves to{" "}
-                  <strong className="font-medium text-foreground">
-                    {directiveTargetLabel}
-                  </strong>{" "}
-                  in Waiting on AI. Nothing runs until an AI claims it.
-                </>
-              ) : (
-                <>Choose one person&apos;s Queue before saving a handoff.</>
-              )}
-            </p>
-          </div>
+      <section
+        className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:gap-x-3"
+      >
+        <div>
+          <label
+            htmlFor="queue-directive"
+            className="block text-lg font-semibold leading-7"
+          >
+            What should your AI pick up next?
+          </label>
+          <Textarea
+            id="queue-directive"
+            value={directive}
+            onChange={(event) => setDirective(event.target.value)}
+            placeholder="Compare the two mover estimates…"
+            maxLength={4000}
+            className="mt-1 min-h-12 bg-background"
+            disabled={!canCreateDirective}
+          />
         </div>
+        <Button
+          onClick={createDirective}
+          disabled={!canCreateDirective || busy || !directive.trim()}
+          size="touch"
+          className="w-full disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 sm:w-auto"
+        >
+          {busy ? (
+            <LoaderCircle className="animate-spin" aria-hidden="true" />
+          ) : (
+            <ClipboardList aria-hidden="true" />
+          )}
+          Save handoff
+        </Button>
+        <p className="text-xs leading-5 text-muted-foreground sm:col-span-2">
+          {canCreateDirective ? (
+            <>
+              Saves to{" "}
+              <strong className="font-medium text-foreground">
+                {directiveTargetLabel}
+              </strong>
+              . Nothing runs until an AI claims it.
+            </>
+          ) : (
+            <>Choose one person&apos;s Queue before saving a handoff.</>
+          )}
+        </p>
       </section>
 
       {suggestionPanel}
@@ -919,7 +970,7 @@ export function QueueDesk({
       >
         <nav
           aria-label="Queue states"
-          className="grid grid-cols-2 gap-2 lg:sticky lg:top-4 lg:grid-cols-1"
+          className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 sm:-mx-6 sm:px-6 lg:sticky lg:top-4 lg:mx-0 lg:grid lg:gap-0.5 lg:overflow-visible lg:p-0"
         >
           {stateOrder.map((state) => {
             const stateMeta = statePresentation[state];
@@ -930,160 +981,128 @@ export function QueueDesk({
                 key={state}
                 type="button"
                 aria-current={active ? "page" : undefined}
+                title={stateMeta.shortDescription}
                 onClick={() => selectState(state)}
                 className={cn(
-                  "relative overflow-hidden rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50",
                   active
-                    ? "border-primary/35 bg-primary/[0.065] shadow-sm"
-                    : "border-border bg-card hover:border-primary/25",
+                    ? "bg-primary/10 text-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
-                <span
+                <Icon
                   className={cn(
-                    "absolute inset-y-2 left-0 w-1 rounded-r",
-                    stateMeta.markerClass,
+                    "size-4 shrink-0",
+                    state === "working" &&
+                      active &&
+                      "animate-spin motion-reduce:animate-none",
                   )}
                   aria-hidden="true"
                 />
-                <div className="flex items-center gap-2 pl-1">
-                  <Icon
-                    className={cn(
-                      "size-4 shrink-0",
-                      state === "working" &&
-                        active &&
-                        "animate-spin motion-reduce:animate-none",
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span className="min-w-0 flex-1 text-sm font-semibold">
-                    {stateMeta.label}
-                  </span>
+                <span className="lg:flex-1">{stateMeta.label}</span>
+                {counts?.[state] !== undefined ? (
                   <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
-                    {counts?.[state] ?? (active ? visibleItems.length : "—")}
+                    {counts[state]?.toLocaleString("en-US")}
                   </span>
-                </div>
-                <p className="mt-2 hidden pl-1 text-xs leading-5 text-muted-foreground lg:block">
-                  {stateMeta.shortDescription}
-                </p>
+                ) : null}
               </button>
             );
           })}
         </nav>
 
         <section aria-labelledby="queue-state-heading" className="min-w-0">
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2
-                id="queue-state-heading"
-                className="mt-1 text-lg font-semibold"
+          <SectionHeader
+            id="queue-state-heading"
+            title={statePresentation[activeState].label}
+          />
+          <ManifestTools
+            state={tools}
+            label="handoffs"
+            facets={["Handoff", "Capture"]}
+            facetLabel="Sources"
+            add={
+              canCreateDirective
+                ? () => document.getElementById("queue-directive")?.focus()
+                : undefined
+            }
+            addLabel="New handoff"
+            extra={
+              ownerOptions.length > 1 ? (
+                <select
+                  aria-label="Queue owner"
+                  value={ownerScope}
+                  onChange={(event) => onOwnerScopeChange(event.target.value)}
+                  className="h-11 max-w-full min-w-0 rounded-lg border border-input bg-background px-2 text-base font-medium text-foreground md:text-sm"
+                >
+                  {ownerOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              ) : null
+            }
+          />
+          <div id="queue-list" className="mt-2 scroll-mt-20">
+            {reading ? (
+              <div className="space-y-3" aria-label="Loading Queue">
+                <Skeleton className="h-20 rounded-xl" />
+                <Skeleton className="h-20 rounded-xl" />
+                <Skeleton className="h-20 rounded-xl" />
+              </div>
+            ) : pageItems.length ? (
+              <div
+                className={
+                  tools.list
+                    ? "manifest-list grid"
+                    : "grid sm:gap-3 xl:grid-cols-2"
+                }
               >
-                {statePresentation[activeState].label}
-              </h2>
-            </div>
-            <div className="flex items-center gap-2">
-              {ownerOptions.length > 1 ? (
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  Showing
-                  <select
-                    aria-label="Queue owner"
-                    value={ownerScope}
-                    onChange={(event) => onOwnerScopeChange(event.target.value)}
-                    className="h-11 rounded-lg border border-input bg-background px-2 text-base font-medium text-foreground md:h-8 md:text-sm"
-                  >
-                    {ownerOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
-              <span className="text-xs text-muted-foreground">
-                {visibleItems.length} loaded
-              </span>
-            </div>
-          </div>
-
-          <div className="mb-3">
-            <ManifestTools
-              state={tools}
-              label="loaded handoffs"
-              facets={["Handoff", "Capture"]}
-              facetLabel="Sources"
-              add={
-                canCreateDirective
-                  ? () => document.getElementById("queue-directive")?.focus()
-                  : undefined
-              }
-              addLabel="New handoff"
-            />
-          </div>
-          {loading ? (
-            <div className="space-y-3" aria-label="Loading Queue">
-              <Skeleton className="h-36 rounded-xl" />
-              <Skeleton className="h-36 rounded-xl" />
-              <Skeleton className="h-36 rounded-xl" />
-            </div>
-          ) : visibleItems.length ? (
-            <div
-              className={
-                tools.list
-                  ? "manifest-list grid gap-2"
-                  : "grid gap-3 xl:grid-cols-2"
-              }
-            >
-              {visibleItems.map((item) => (
-                <QueueItemCard
-                  key={`${item.source}:${item.id}`}
-                  item={item}
-                  onOpen={(nextItem) => {
-                    setResponse("");
-                    setSelectedItemKey({
-                      source: nextItem.source,
-                      id: nextItem.id,
-                    });
-                    onSelectItem(nextItem);
-                  }}
-                />
-              ))}
-            </div>
-          ) : stateItems.length ? (
-            <p role="status">No matches in the loaded handoffs.</p>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-border bg-muted/25 px-5 py-12 text-center">
-              <span className="mx-auto flex size-11 items-center justify-center rounded-xl border border-border bg-background text-primary">
-                <PackageOpen className="size-5" aria-hidden="true" />
-              </span>
-              <h3 className="mt-3 font-semibold">
-                {statePresentation[activeState].emptyTitle}
-              </h3>
-              <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground">
-                {statePresentation[activeState].emptyBody}
+                {pageItems.map((item) => (
+                  <QueueItemCard
+                    key={`${item.source}:${item.id}`}
+                    item={item}
+                    view={activeState}
+                    onOpen={(nextItem) => {
+                      setResponse("");
+                      setSelectedItemKey({
+                        source: nextItem.source,
+                        id: nextItem.id,
+                      });
+                      onSelectItem(nextItem);
+                    }}
+                  />
+                ))}
+              </div>
+            ) : stateItems.length || currentPage > 1 ? (
+              <p role="status" className="py-4">
+                {currentPage > 1
+                  ? "Nothing on this page."
+                  : "No matching handoffs."}
               </p>
-            </div>
-          )}
-
-          {hasMoreHandoffs || hasMoreCaptures ? (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {hasMoreHandoffs ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={onLoadMoreHandoffs}
-                >
-                  Load older handoffs
-                </Button>
-              ) : null}
-              {hasMoreCaptures ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={onLoadMoreCaptures}
-                >
-                  Load older captures
-                </Button>
-              ) : null}
-            </div>
+            ) : (
+              <div className="py-6">
+                <h3 className="font-semibold">
+                  {statePresentation[activeState].emptyTitle}
+                </h3>
+                <p className="mt-1 max-w-md text-sm leading-6 text-muted-foreground">
+                  {statePresentation[activeState].emptyBody}
+                </p>
+              </div>
+            )}
+          </div>
+          {/* An emptied or out-of-range page keeps its way back to page 1. */}
+          {!reading && (pageItems.length || currentPage > 1) ? (
+            <UrlPager
+              className="mt-3"
+              page={currentPage}
+              pageSize={QUEUE_PAGE_SIZE}
+              total={knownTotal}
+              shown={pageItems.length}
+              hasNext={visibleItems.length > currentPage * QUEUE_PAGE_SIZE}
+              label="Queue pages"
+              listId="queue-list"
+            />
           ) : null}
         </section>
       </div>

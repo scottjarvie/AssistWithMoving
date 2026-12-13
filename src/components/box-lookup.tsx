@@ -178,7 +178,7 @@ export function BoxLookup({
     return (
       <Shell>
         {backRow}
-        <section className="rounded-lg border border-border bg-card p-5">
+        <section className="py-4">
           <h1 className="text-lg font-semibold">Missing lookup context</h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             Open this unit from the Movable Units list or the load plan so it
@@ -206,7 +206,7 @@ export function BoxLookup({
     return (
       <Shell>
         {backRow}
-        <section className="rounded-lg border border-border bg-card p-5">
+        <section className="py-4">
           <h1 className="text-lg font-semibold">Sign in required</h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             Sign in before opening this unit lookup.
@@ -239,7 +239,7 @@ export function BoxLookup({
     return (
       <Shell>
         {backRow}
-        <section className="rounded-lg border border-border bg-card p-5">
+        <section className="py-4">
           <h1 className="text-lg font-semibold">Unit not found</h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             This unit may have been archived or belongs to a different move.
@@ -407,13 +407,13 @@ export function BoxLookup({
       {backRow}
 
       {message ? (
-        <div className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+        <div className="mb-3 rounded-md bg-muted/40 px-3 py-2 text-sm">
           {message}
         </div>
       ) : null}
 
       {/* Identity + size (essentials 1-4). */}
-      <section className="rounded-lg border border-border bg-card p-4">
+      <section className="pb-4">
         <div className="flex items-start gap-4">
           <button
             type="button"
@@ -646,7 +646,7 @@ export function BoxLookup({
 
       {/* Placement (essential 5). Quiet labels by default; the whole line is
           editable on click, mirroring the size affordance above. */}
-      <section className="mt-3 rounded-lg border border-border bg-card p-4">
+      <section className="border-t border-border py-4">
         {editingPlacement ? (
           <PlacementEditor
             box={box}
@@ -700,7 +700,7 @@ export function BoxLookup({
       </section>
 
       {/* Items (essential 6). Empty stays compact; only grows with contents. */}
-      <section className="mt-3 rounded-lg border border-border bg-card p-4">
+      <section className="border-t border-border py-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">
             Items{" "}
@@ -831,7 +831,7 @@ function PlacementField({
 }) {
   return (
     <div className="min-w-0">
-      <div className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
         <Icon className="size-3" aria-hidden="true" />
         {label}
       </div>
@@ -992,7 +992,7 @@ function PlacementEditor({
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block">
-          <span className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+          <span className="mb-1 block text-xs text-muted-foreground">
             Origination space
           </span>
           <SpaceSelect
@@ -1004,7 +1004,7 @@ function PlacementEditor({
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+          <span className="mb-1 block text-xs text-muted-foreground">
             Destination space
           </span>
           <SpaceSelect
@@ -1016,7 +1016,7 @@ function PlacementEditor({
           />
         </label>
         <label className="block sm:col-span-2">
-          <span className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+          <span className="mb-1 block text-xs text-muted-foreground">
             Present location — a space or a transport
           </span>
           <select
@@ -1126,7 +1126,7 @@ function SizeField({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+      <span className="mb-1 block text-xs text-muted-foreground">
         {label}
       </span>
       <Input

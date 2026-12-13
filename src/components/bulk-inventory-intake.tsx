@@ -231,7 +231,7 @@ export function BulkInventoryIntake({
 
       {rows.length ? (
         <div className="mt-3 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2">
             <div className="text-sm font-medium">Review parsed drafts</div>
             <Badge variant="secondary">{selectedRows.length} selected</Badge>
           </div>

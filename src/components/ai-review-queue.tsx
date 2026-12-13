@@ -7,6 +7,8 @@ import { Check, ListChecks, Pencil, X } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { UrlPager } from "@/components/url-pager";
+import { usePagedRows, useUrlState } from "@/components/url-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +39,8 @@ type AiReviewFilter =
   | "attention"
   | "duplicates"
   | AiReviewEntry["kind"];
+
+const REVIEW_PAGE_SIZE = 25;
 
 const reviewFilters: Array<{
   value: AiReviewFilter;
@@ -110,7 +114,9 @@ export function AiReviewQueue({
   const approvePlanning = useMutation(api.aiPlanningSuggestions.approveMany);
   const rejectPlanning = useMutation(api.aiPlanningSuggestions.rejectMany);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [reviewFilter, setReviewFilter] = useState<AiReviewFilter>("all");
+  const [reviewFilter, setReviewFilter] = useUrlState<AiReviewFilter>("view", "all", {
+    allowed: reviewFilters.map((filter) => filter.value),
+  });
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -178,9 +184,9 @@ export function AiReviewQueue({
   const activeReviewFilter = reviewFilters.find(
     (filter) => filter.value === reviewFilter,
   );
-  const visibleEntries = useMemo(
-    () => filteredEntries.slice(0, 80),
-    [filteredEntries],
+  const { page, rows: visibleEntries } = usePagedRows(
+    filteredEntries,
+    REVIEW_PAGE_SIZE,
   );
   const filterCounts = useMemo(
     () =>
@@ -313,7 +319,7 @@ export function AiReviewQueue({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid gap-2 sm:grid-cols-5">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
           <QueueMetric label="Text" value={summary.byKind.text} />
           <QueueMetric label="Photo" value={summary.byKind.photo} />
           <QueueMetric label="Planning" value={summary.byKind.planning} />
@@ -408,7 +414,7 @@ export function AiReviewQueue({
             <Skeleton className="h-12 w-4/5" />
           </div>
         ) : entries.length ? (
-          <>
+          <div id="ai-review-list" className="scroll-mt-20 space-y-3">
             {visibleEntries.length ? (
               <>
                 <div
@@ -474,21 +480,24 @@ export function AiReviewQueue({
                     </TableBody>
                   </Table>
                 </div>
-                {filteredEntries.length > visibleEntries.length ? (
-                  <p className="text-xs text-muted-foreground">
-                    Showing {visibleEntries.length} of {filteredEntries.length}{" "}
-                    - resolve or filter to see more.
-                  </p>
+                {filteredEntries.length > REVIEW_PAGE_SIZE ? (
+                  <UrlPager
+                    page={page}
+                    pageSize={REVIEW_PAGE_SIZE}
+                    total={filteredEntries.length}
+                    label="AI review pages"
+                    listId="ai-review-list"
+                  />
                 ) : null}
               </>
             ) : (
-              <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+              <div className="py-3 text-sm text-muted-foreground">
                 No suggestions match this review filter.
               </div>
             )}
-          </>
+          </div>
         ) : (
-          <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+          <div className="py-3 text-sm text-muted-foreground">
             No pending AI proposals.
           </div>
         )}

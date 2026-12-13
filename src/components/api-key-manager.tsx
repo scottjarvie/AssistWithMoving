@@ -26,6 +26,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { MoveWorkspaceTabList } from "@/components/move-workspace-tab-list";
 import { Badge } from "@/components/ui/badge";
+import { StepPager } from "@/components/step-pager";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -218,8 +219,9 @@ export function ApiKeyManager({
   const [movePage, setMovePage] = useState<{ householdId: Id<"households">; cursor: string } | null>(null);
   const moveCursor = movePage?.householdId === effectiveHouseholdId ? movePage.cursor : undefined;
   const moveChoices = useQuery(api.aiGrants.listMoveChoices, effectiveHouseholdId ? { householdId: effectiveHouseholdId, ...(moveCursor ? { cursor: moveCursor } : {}) } : "skip") as { moves: MoveSummary[]; nextCursor?: string | null } | undefined;
-  const [historyPage, setHistoryPage] = useState<{ householdId: Id<"households">; cursor: string } | null>(null);
-  const historyCursor = historyPage?.householdId === effectiveHouseholdId ? historyPage.cursor : undefined;
+  const [historyPage, setHistoryPage] = useState<{ householdId: Id<"households">; cursors: string[] } | null>(null);
+  const keyTrail = historyPage?.householdId === effectiveHouseholdId ? historyPage.cursors : [];
+  const historyCursor = keyTrail.at(-1);
   const keysResult = useQuery(
     api.apiKeys.listForHousehold,
     effectiveHouseholdId ? { householdId: effectiveHouseholdId, ...(historyCursor ? { cursor: historyCursor } : {}) } : "skip",
@@ -451,14 +453,14 @@ export function ApiKeyManager({
             ))}
           </div>
         ) : (
-          <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+          <p className="py-2 text-sm text-muted-foreground">
             No active AI connections on this page.
           </p>
         )}
 
         {revokedKeys.length ? (
-          <details className="rounded-md border border-border p-4">
-            <summary className="cursor-pointer text-sm font-medium">
+          <details className="border-t border-border">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
               Show revoked and old keys ({revokedKeys.length})
             </summary>
             <div className="mt-3 grid gap-3">
@@ -475,8 +477,16 @@ export function ApiKeyManager({
             </div>
           </details>
         ) : null}
-        {nextCursor && effectiveHouseholdId ? <Button type="button" variant="outline" onClick={() => setHistoryPage({ householdId: effectiveHouseholdId, cursor: nextCursor })}>Older API keys</Button> : null}
-        {historyCursor ? <Button type="button" variant="outline" onClick={() => setHistoryPage(null)}>Recent API keys</Button> : null}
+        {effectiveHouseholdId ? (
+          <StepPager
+            noun="API keys"
+            position={`Page ${keyTrail.length + 1}`}
+            hasNewer={keyTrail.length > 0}
+            hasOlder={Boolean(nextCursor)}
+            onNewer={() => setHistoryPage({ householdId: effectiveHouseholdId, cursors: keyTrail.slice(0, -1) })}
+            onOlder={() => nextCursor && setHistoryPage({ householdId: effectiveHouseholdId, cursors: [...keyTrail, nextCursor] })}
+          />
+        ) : null}
       </div>
     );
   }
@@ -484,7 +494,7 @@ export function ApiKeyManager({
   function renderOverview() {
     return (
       <section aria-label="AI connection overview" className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
           <StatusTile
             icon={Home}
             label="Households on this page"
@@ -534,7 +544,7 @@ export function ApiKeyManager({
           <div className="rounded-md border border-border p-4">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <p className="text-xs font-medium text-muted-foreground">
                   People
                 </p>
                 <p className="mt-1 text-sm">
@@ -621,8 +631,8 @@ export function ApiKeyManager({
             })}
           </div>
         ) : (
-          <details className="rounded-md border border-border p-4">
-            <summary className="cursor-pointer text-sm font-medium">
+          <details className="border-t border-border">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
               Change what the assistant can do
             </summary>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -659,7 +669,7 @@ export function ApiKeyManager({
           </details>
         )}
 
-        <div className="rounded-md border border-border bg-muted/20 p-4">
+        <div className="rounded-md bg-muted/40 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className="flex items-center gap-2 text-sm font-medium">
@@ -914,14 +924,14 @@ export function ApiKeyManager({
             {setupMode ? (
               <>
                 {renderCreateConnection()}
-                <details className="rounded-md border border-border p-4">
-                  <summary className="cursor-pointer text-sm font-medium">
+                <details className="border-t border-border">
+                  <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
                     Advanced API settings
                   </summary>
                   <div className="mt-4">{renderAdvancedApiSettings()}</div>
                 </details>
-                <details className="rounded-md border border-border p-4">
-                  <summary className="cursor-pointer text-sm font-medium">
+                <details className="border-t border-border">
+                  <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
                     Manage existing AI connections
                   </summary>
                   <div className="mt-4">{renderConnections()}</div>
@@ -1031,9 +1041,9 @@ function StatusTile({
   note: string;
 }) {
   return (
-    <div className="rounded-md border border-border p-4">
+    <div>
       <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        <p className="text-xs font-medium text-muted-foreground">
           {label}
         </p>
         <Icon className="size-4 text-primary" aria-hidden="true" />

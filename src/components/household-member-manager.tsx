@@ -119,7 +119,7 @@ export function HouseholdMemberManager({
           ))}
         </div>
       ) : (
-        <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+        <div className="py-3 text-sm text-muted-foreground">
           Create a household before adding collaborators.
         </div>
       )}
@@ -248,7 +248,7 @@ function HouseholdMemberPanel({
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle className="flex items-center gap-2 text-base">
+            <CardTitle className="flex items-center gap-2">
               <UsersRound className="size-4 text-primary" aria-hidden="true" />
               {householdName}
             </CardTitle>
@@ -439,7 +439,7 @@ function HouseholdMemberPanel({
                     </div>
                   </>
                 ) : (
-                  <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+                  <div className="py-3 text-sm text-muted-foreground">
                     No active collaborators yet.
                   </div>
                 )}

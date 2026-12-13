@@ -104,7 +104,6 @@ export function PublicPageChrome({
   secondaryAction,
   visual,
 }: {
-  eyebrow?: string;
   title: React.ReactNode;
   description: React.ReactNode;
   children: React.ReactNode;
@@ -125,7 +124,7 @@ export function PublicPageChrome({
     <main className="min-h-screen bg-background text-foreground">
       <PublicHeader />
       <section className="border-b border-border">
-        <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(320px,0.7fr)] lg:px-8 lg:py-16">
+        <div className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-7 sm:px-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(320px,0.7fr)] lg:px-8 lg:py-16">
           <div>
             <h1 className="manifest-title">
               {typeof title === "string" ? (
@@ -134,10 +133,10 @@ export function PublicPageChrome({
                 title
               )}
             </h1>
-            <p className="mt-5 max-w-2xl text-lg leading-8 text-muted-foreground">
+            <p className="mt-4 max-w-2xl leading-7 text-muted-foreground sm:text-lg sm:leading-8">
               {description}
             </p>
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-5 flex flex-wrap gap-3">
               <Button asChild size="touch">
                 {resolvedPrimaryAction.navigation === "document" ? (
                   <a href={resolvedPrimaryAction.href}>
@@ -217,19 +216,20 @@ export function PublicHeader({
 export function PublicFooter({ compact = false }: { compact?: boolean }) {
   return (
     <footer>
-      <FamilyRow />
       <div className="border-t border-border">
-        <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-10 text-sm text-muted-foreground sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:px-8">
-          <div className="max-w-md space-y-4">
-            <BrandMark />
+        <div className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-8 text-sm text-muted-foreground sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-10 lg:px-8">
+          <div className="max-w-md space-y-3">
+            <FooterFeedbackLink />
+            <div className="hidden sm:block">
+              <BrandMark />
+            </div>
             {compact ? null : (
-              <p>
+              <p className="hidden sm:block">
                 {product.name} organizes move records, evidence, and
                 documentation packets.
               </p>
             )}
-            <FooterFeedbackLink />
-            <p>
+            <p className="text-xs leading-5">
               Need help? Everything goes through the{" "}
               <a
                 href={supportDeskUrl("home")}
@@ -243,14 +243,14 @@ export function PublicFooter({ compact = false }: { compact?: boolean }) {
           </div>
           <nav
             aria-label="Footer"
-            className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 md:grid-cols-5"
+            className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 md:grid-cols-5"
           >
             {footerGroups.map((group) => (
               <div key={group.title}>
                 <h2 className="text-sm font-semibold text-foreground">
                   {group.title}
                 </h2>
-                <ul className="mt-2">
+                <ul className="mt-1">
                   {group.links.map((item) => (
                     <li key={item.href}>
                       <Link
@@ -267,15 +267,16 @@ export function PublicFooter({ compact = false }: { compact?: boolean }) {
           </nav>
         </div>
       </div>
+      <FamilyRow />
     </footer>
   );
 }
 
 export function FeatureGrid({ cards }: { cards: PublicFeatureCard[] }) {
   return (
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+    <div className="grid gap-x-10 divide-y divide-border md:grid-cols-2 md:gap-y-8 md:divide-y-0 xl:grid-cols-3">
       {cards.map((card) => (
-        <div key={card.title} className="rounded-md border border-border p-4">
+        <div key={card.title} className="py-4 first:pt-0 last:pb-0 md:py-0">
           <h3 className="flex items-center gap-2 text-lg font-semibold tracking-normal">
             <card.icon
               className="size-5 shrink-0 text-primary"
@@ -283,7 +284,7 @@ export function FeatureGrid({ cards }: { cards: PublicFeatureCard[] }) {
             />
             {card.title}
           </h3>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">
             {card.copy}
           </p>
         </div>
@@ -295,7 +296,7 @@ export function FeatureGrid({ cards }: { cards: PublicFeatureCard[] }) {
 export function PublicBand({ children }: { children: React.ReactNode }) {
   return (
     <section className="border-b border-border">
-      <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6 lg:px-8 lg:py-10">
         {children}
       </div>
     </section>

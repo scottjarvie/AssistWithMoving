@@ -11,6 +11,10 @@ const state = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@clerk/nextjs", () => ({
+  useUser: () => ({ user: { firstName: "Robin" } }),
+}));
+vi.mock("@/components/workspace-capture", () => ({ MoveCapture: () => null }));
 vi.mock("@/components/move-workspace-context", () => ({
   useMoveWorkspace: () => state.workspace,
 }));
@@ -43,6 +47,9 @@ describe("HomeLaunchpad", () => {
 
     const { container } = render(<HomeLaunchpad />);
 
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Assisting Robin with moving" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Summer move")).toBeInTheDocument();
     expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
   });

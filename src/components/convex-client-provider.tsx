@@ -6,6 +6,7 @@ import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 
 import { IdentityBootstrapper } from "@/components/identity-bootstrapper";
+import { claimAppearance } from "@/lib/appearance";
 import { clearMovingAccountClientState } from "@/lib/moving-account-client-state";
 
 const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
@@ -38,6 +39,7 @@ function ClerkAccountBoundary({ url, children }: { url: string; children: React.
       clearMovingAccountClientState();
     }
     previousUserId.current = userId;
+    claimAppearance(userId);
   }, [userId]);
 
   // Reset both the React subtree and Convex's in-memory query results.

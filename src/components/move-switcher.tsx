@@ -195,7 +195,7 @@ export function MoveSwitcher() {
               );
             })
           ) : (
-            <p className="rounded-md border border-dashed border-border px-3 py-4 text-sm text-muted-foreground">
+            <p className="py-3 text-sm text-muted-foreground">
               No active moves match this search.
             </p>
           )}

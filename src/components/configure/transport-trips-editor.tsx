@@ -646,7 +646,7 @@ export function TransportTripsEditor({
           <Skeleton className="h-16 w-4/5 rounded-md" />
         </div>
       ) : trips.length === 0 ? (
-        <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+        <div className="py-3 text-sm text-muted-foreground">
           No trips yet. Add one above, or create them through your connected AI
           agent.
         </div>

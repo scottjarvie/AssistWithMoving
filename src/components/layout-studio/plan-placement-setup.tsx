@@ -269,7 +269,7 @@ export function TemplatePlacementPanel({
           );
         })}
         {!visibleSources.length ? (
-          <div className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground">
+          <div className="py-3 text-xs text-muted-foreground">
             No {activeTab} match the filter.
           </div>
         ) : null}

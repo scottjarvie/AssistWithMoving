@@ -53,7 +53,7 @@ export function WorkspaceNav({
             className={cn(
               "flex items-center text-sm transition-colors",
               mobile
-                ? "h-14 min-w-0 flex-col justify-center gap-1 px-0.5 text-[0.65rem] leading-none text-muted-foreground"
+                ? "relative h-14 min-w-0 flex-col justify-center gap-1 px-0.5 text-[0.65rem] leading-none text-muted-foreground"
                 : "h-9 gap-3 rounded-md px-3 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
               active &&
                 (mobile
@@ -72,7 +72,7 @@ export function WorkspaceNav({
               {mobile ? (item.shortLabel ?? item.label) : item.label}
             </span>
             {item.iconKey === "queue" && countsEnabled ? (
-              <QueueNavCounts />
+              <QueueNavCounts mobile={mobile} />
             ) : null}
           </Link>
         );
@@ -81,30 +81,45 @@ export function WorkspaceNav({
   );
 }
 
-function QueueNavCounts() {
+function QueueNavCounts({ mobile }: { mobile: boolean }) {
   const { householdId, moveId } = useMoveWorkspace();
   return householdId && moveId ? (
     <QueueBadgeBoundary key={`${householdId}:${moveId}`}>
-      <QueueBadgeQuery householdId={householdId} moveId={moveId} />
+      <QueueBadgeQuery
+        householdId={householdId}
+        moveId={moveId}
+        mobile={mobile}
+      />
     </QueueBadgeBoundary>
   ) : null;
 }
 function QueueBadgeQuery({
   householdId,
   moveId,
+  mobile,
 }: {
   householdId: import("../../convex/_generated/dataModel").Id<"households">;
   moveId: import("../../convex/_generated/dataModel").Id<"moves">;
+  mobile: boolean;
 }) {
   const counts = useQuery(api.queue.badges, { householdId, moveId });
-  return counts ? (
-    <span className="inline-flex gap-1 text-xs tabular-nums">
-      <span
-        className="text-muted-foreground"
-        aria-label={`${counts.suggestions} AI suggestions`}
-      >
-        {counts.suggestions}
-      </span>
+  // Nothing waiting says nothing; in the bottom bar the counts sit beside the
+  // icon so every label keeps the same line.
+  return counts && (counts.suggestions || counts.needsYou) ? (
+    <span
+      className={cn(
+        "inline-flex gap-1 text-xs tabular-nums",
+        mobile && "absolute left-1/2 top-1.5 ml-3",
+      )}
+    >
+      {counts.suggestions ? (
+        <span
+          className="text-muted-foreground"
+          aria-label={`${counts.suggestions} AI suggestions`}
+        >
+          {counts.suggestions}
+        </span>
+      ) : null}
       {counts.needsYou ? (
         <span
           className="rounded-full bg-primary px-1 text-primary-foreground"

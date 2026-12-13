@@ -6,13 +6,12 @@ import {
   useMemo,
   useState,
   type FormEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
+import { useUrlSorting, useUrlState } from "@/components/url-state";
 import { usePhotoDisplayUrl } from "@/lib/use-photo-display-url";
 import {
   RecordPhotoPage,
@@ -21,7 +20,6 @@ import {
 import {
   type ColumnDef,
   type RowSelectionState,
-  type SortingState,
 } from "@tanstack/react-table";
 import { MovingIcon } from "./icons/MovingIcon";
 import { PackageOpen, PackagePlus, Truck } from "lucide-react";
@@ -37,7 +35,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   DataTable,
   DataTableColumnHeader,
-  isRowOpenIgnoredTarget,
   type OnBatchAction,
 } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
@@ -281,12 +278,20 @@ export function MovableUnitsTable({
   // True once a dry-run preview reports soft warnings, so the batch toolbar
   // reveals the override-reason input (the server enforces the same gate).
   const [previewNeedsReason, setPreviewNeedsReason] = useState(false);
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const [sortField, setSortField] = useState<SortFieldId>(DEFAULT_SORT_FIELD);
+  const [sorting, setSorting] = useUrlSorting();
+  const [sortField, setSortField] = useUrlState<SortFieldId>(
+    "sort",
+    DEFAULT_SORT_FIELD,
+    { allowed: sortFieldIds },
+  );
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   // A single active stat filter (click a stat chip to filter the list, click it
   // again to clear). Counts stay full-move accurate; only the rows are filtered.
-  const [statFilter, setStatFilter] = useState<StatFilter>(null);
+  const [stat, setStat] = useUrlState<StatKey | "">("show", "", {
+    allowed: statKeys,
+  });
+  const statFilter: StatFilter = stat || null;
+  const setStatFilter = (next: StatFilter) => setStat(next ?? "");
   const [progress, setProgress] = useState(false);
   const tools = useManifest();
   const { query: search, setQuery: setSearch, facet: room } = tools;
@@ -358,7 +363,7 @@ export function MovableUnitsTable({
     );
   }, [units, statFilter, search, sortField, room]);
   function toggleStatFilter(next: StatFilter) {
-    setStatFilter((current) => (current === next ? null : next));
+    setStatFilter(statFilter === next ? null : next);
   }
   const selectedLooseItem = useMemo(
     () => items?.find((item) => item._id === selectedLooseItemId) ?? null,
@@ -847,6 +852,7 @@ export function MovableUnitsTable({
             : `Open ${unit.name} details`
         }
         ariaLabel="Movable units"
+        pagerLabel="Units"
         enableRowSelection
         loading={loading}
         pageSize={25}
@@ -1288,35 +1294,25 @@ function MovableUnitCard({
     unit.missingFields.includes("volume") ? null : unit.volumeLabel,
   ].filter((fact): fact is string => Boolean(fact));
 
-  // The whole card opens detail (box → its page, loose item → the sheet). Taps
-  // that land on the checkbox / a button / link are ignored by the shared guard
-  // so they don't double-fire.
-  function handleCardClick(event: ReactMouseEvent) {
-    if (!onOpen || isRowOpenIgnoredTarget(event.target)) return;
-    onOpen();
-  }
-  function handleCardKeyDown(event: ReactKeyboardEvent) {
-    if (!onOpen) return;
-    if (event.key !== "Enter" && event.key !== " ") return;
-    if (isRowOpenIgnoredTarget(event.target)) return;
-    event.preventDefault();
-    onOpen();
-  }
-
   return (
     <div
-      role={onOpen ? "button" : "listitem"}
-      tabIndex={onOpen ? 0 : undefined}
-      aria-label={onOpen ? `Open ${unit.name}` : undefined}
-      onClick={handleCardClick}
-      onKeyDown={handleCardKeyDown}
+      role="listitem"
       className={cn(
-        "min-w-0 rounded-xl border border-border bg-card p-3",
-        onOpen &&
-          "cursor-pointer transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring",
+        "relative min-w-0 rounded-xl border border-border bg-card p-3",
+        onOpen && "transition-colors hover:bg-muted/40",
       )}
     >
-      <div className="flex min-w-0 items-start gap-3">
+      {/* Opens detail (box → its page, loose item → the sheet) from anywhere but
+          the photo, the checkbox and quick look, which sit beside or above it. */}
+      {onOpen ? (
+        <button
+          type="button"
+          aria-label={`Open ${unit.name}`}
+          onClick={onOpen}
+          className="absolute inset-y-0 left-0 right-14 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
+        />
+      ) : null}
+      <div className="flex min-h-20 min-w-0 items-start gap-3">
         <UnitThumbnail
           householdId={householdId}
           moveId={moveId}
@@ -1350,7 +1346,7 @@ function MovableUnitCard({
         </label>
       </div>
 
-      <QuickLook>
+      <QuickLook className="top-13 right-2">
         <p>
           {unit.itemCountLabel} · {unit.weightSourceLabel}
         </p>
@@ -1409,7 +1405,10 @@ function isSizeFollowUp(followUp: string): boolean {
 
 // --- clickable stat filters (MOVE-348) ----------------------------------
 
-type StatFilter = null | "boxes" | "loose" | "unassigned" | "missingWeight";
+const sortFieldIds = INVENTORY_SORT_OPTIONS.map((option) => option.id);
+const statKeys = ["boxes", "loose", "unassigned", "missingWeight"] as const;
+type StatKey = (typeof statKeys)[number];
+type StatFilter = null | StatKey;
 
 // Project a MovableUnit onto the shared sort shape (kind "looseItem" maps to the
 // comparator's "item"; label is the box/item code).
@@ -1461,7 +1460,7 @@ function EditSizeButton({
         onEditSize(unit);
       }}
       className={cn(
-        "text-left underline decoration-dotted underline-offset-2 transition-colors hover:decoration-solid hover:text-foreground",
+        "inline-flex items-center text-left underline decoration-dotted pointer-coarse:min-h-11 underline-offset-2 transition-colors hover:decoration-solid hover:text-foreground",
         className,
       )}
     >

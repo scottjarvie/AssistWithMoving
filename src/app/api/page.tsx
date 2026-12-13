@@ -4,7 +4,6 @@ import {
   Boxes,
   Camera,
   FileText,
-  KeyRound,
   Map,
   RefreshCw,
   ShieldCheck,
@@ -74,7 +73,6 @@ const scopes = [
 export default function ApiPage() {
   return (
     <PublicPageChrome
-      eyebrow="REST API"
       title="A structured API for move helpers and AI agents."
       description="The Assist With Moving API lets trusted tools create moves, add inventory, upload evidence, prepare sale listings, plan loads, and export documentation. Public docs are readable before login; private data requires a user-created API key."
       visual={<ApiVisual />}
@@ -86,8 +84,7 @@ export default function ApiPage() {
       <PublicBand>
         <div className="grid gap-8 lg:grid-cols-[0.85fr_1.15fr]">
           <div>
-            <Badge variant="secondary">Base URL</Badge>
-            <h2 className="mt-4 text-2xl font-semibold tracking-normal">
+            <h2 className="manifest-title">
               Start with context, then write in batches.
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
@@ -97,7 +94,7 @@ export default function ApiPage() {
               loops.
             </p>
           </div>
-          <div className="space-y-3">
+          <dl className="divide-y divide-border border-y border-border">
             {[
               ["Base URL", "https://movingmanifest.com/api/v1"],
               ["Auth", "Authorization: Bearer mmk_..."],
@@ -108,24 +105,20 @@ export default function ApiPage() {
             ].map(([label, value]) => (
               <div
                 key={label}
-                className="rounded-md border border-border bg-card p-3"
+                className="py-2.5"
               >
-                <div className="text-xs text-muted-foreground">
-                  {label}
-                </div>
-                <code className="mt-2 block break-words font-mono text-sm">
-                  {value}
-                </code>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="mt-0.5 break-words font-mono text-sm">{value}</dd>
               </div>
             ))}
-          </div>
+          </dl>
         </div>
       </PublicBand>
 
       <PublicBand>
         <div className="grid gap-6 lg:grid-cols-[0.7fr_1.3fr]">
           <div>
-            <h2 className="text-2xl font-semibold tracking-normal">
+            <h2 className="manifest-title">
               Available AI helper scopes.
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
@@ -152,15 +145,9 @@ export default function ApiPage() {
 
 function ApiVisual() {
   return (
-    <div className="rounded-md border border-border bg-card p-4 shadow-xl shadow-black/25">
+    <div className="lg:rounded-md lg:border lg:border-border lg:bg-card lg:p-4">
       <div className="flex items-center justify-between border-b border-border pb-3">
-        <div>
-          <p className="mt-1 text-lg font-semibold">Assistant-safe order</p>
-        </div>
-        <Badge>
-          <KeyRound aria-hidden="true" />
-          scoped key
-        </Badge>
+        <p className="text-lg font-semibold">Assistant-safe order</p>
       </div>
       <ol className="mt-4 space-y-3">
         {[
@@ -172,7 +159,7 @@ function ApiVisual() {
         ].map((step, index) => (
           <li
             key={step}
-            className="flex gap-3 rounded-md border border-border bg-background/65 p-3"
+            className="flex gap-3"
           >
             <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">
               {index + 1}
@@ -185,7 +172,7 @@ function ApiVisual() {
       </ol>
       <a
         href="/openapi.json"
-        className="mt-4 inline-flex items-center gap-2 text-sm text-primary"
+        className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm text-primary"
       >
         Open machine-readable OpenAPI
         <ArrowRight className="size-4" aria-hidden="true" />

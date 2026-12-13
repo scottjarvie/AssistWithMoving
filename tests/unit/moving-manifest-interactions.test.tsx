@@ -11,6 +11,7 @@ import { periodStart } from "@/components/move-progress";
 import { MovingFaq } from "@/components/landing/moving-faq";
 
 vi.mock("convex/react", () => ({ useQuery: vi.fn() }));
+vi.mock("next/navigation", () => import("../helpers/live-navigation"));
 
 function Controls() {
   const state = useManifest();

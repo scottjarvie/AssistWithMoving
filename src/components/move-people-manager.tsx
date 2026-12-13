@@ -224,7 +224,7 @@ export function MovePeopleManager({
                 </div>
               </>
             ) : (
-              <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+              <div className="py-3 text-sm text-muted-foreground">
                 Add the first move contact once a move is selected.
               </div>
             )}
@@ -232,7 +232,7 @@ export function MovePeopleManager({
 
           <TabsContent value="add">
             <form
-              className="grid gap-2 rounded-md border border-border bg-muted/20 p-3 lg:grid-cols-[minmax(160px,1fr)_150px_minmax(160px,1fr)_minmax(140px,0.8fr)_auto]"
+              className="grid gap-2 rounded-md bg-muted/40 p-3 lg:grid-cols-[minmax(160px,1fr)_150px_minmax(160px,1fr)_minmax(140px,0.8fr)_auto]"
               onSubmit={handleCreate}
             >
               <Input

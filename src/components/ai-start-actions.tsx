@@ -30,7 +30,7 @@ function ClerkAwareAiStartActions() {
 
   if (!isLoaded) {
     return (
-      <Button size="lg" disabled>
+      <Button size="touch" disabled>
         <RefreshCw className="animate-spin" aria-hidden="true" />
         Checking sign-in
       </Button>
@@ -39,7 +39,7 @@ function ClerkAwareAiStartActions() {
 
   if (isSignedIn) {
     return (
-      <Button asChild size="lg">
+      <Button asChild size="touch">
         <Link href="/settings/ai">
           <RefreshCw className="animate-spin" aria-hidden="true" />
           Opening connection setup
@@ -55,17 +55,17 @@ function ClerkAwareAiStartActions() {
 
 function AiStartLinks() {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row">
-      <Button asChild size="lg">
+    <div className="flex flex-wrap gap-3">
+      <Button asChild size="touch">
         <Link href="/sign-up?redirect_url=/settings/ai">
           <UserPlus aria-hidden="true" />
-          Create account and connection
+          Create account
         </Link>
       </Button>
-      <Button asChild size="lg" variant="outline">
+      <Button asChild size="touch" variant="outline">
         <Link href="/sign-in?redirect_url=/settings/ai">
           <LockKeyhole aria-hidden="true" />
-          Sign in and connect AI
+          Sign in
         </Link>
       </Button>
     </div>

@@ -8,6 +8,9 @@ import type { Id } from "../../convex/_generated/dataModel";
 import policy from "../../shared/ai-connection-policy.json";
 import { ApiKeyManager } from "./api-key-manager";
 import { CopyTextButton } from "./copy-text-button";
+import { StepPager } from "./step-pager";
+import { Button } from "./ui/button";
+import { When } from "./when";
 
 const labels: Record<string, string> = {
   "moving.context.read": "Read move context", "moving.evidence.read": "Read private photos and files",
@@ -17,6 +20,8 @@ const labels: Record<string, string> = {
   "plans/read": "Read plans", "plans/write": "Save plans", "photos/write": "Upload photos",
   "exports/read": "Read packets", "exports/create": "Prepare packets", "members/manage": "Read household members",
 };
+/** Where a page of connections starts, and the list version that cursor belongs to. */
+type PageMark = { cursor: string; cursorGeneration: number };
 type Row = FunctionReturnType<typeof api.connectionSettings.list>["connections"][number];
 function moment(value: number | null) { return value === null ? "Never" : Number.isFinite(new Date(value).getTime()) ? new Date(value).toLocaleString() : "Saved date is outside the supported range"; }
 function dateInput(value: number | null) { return value === null || !Number.isFinite(new Date(value).getTime()) ? "" : new Date(value - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
@@ -24,12 +29,13 @@ export function buildManualQueueBrief(moveTitle: string | null) {
   return `Assist With Moving — manual Queue brief\nMove: ${moveTitle ?? "(name the move)"}\nYou are not connected. Work only from what I paste below.\nWhat I need: (one piece of work)\nWhat I already know: (notes and evidence)\nAsk the smallest necessary question. Return Summary, Result, Assumptions, Sources with links and dates, and Next step. I will save the result myself.`;
 }
 function ConnectionHistory({ id }: { id: Id<"aiAccessConnections"> }) {
-  const [cursor, setCursor] = useState<string>();
+  // The server hands out history by cursor; keeping the trail makes "newer" work.
+  const [trail, setTrail] = useState<string[]>([]);
+  const cursor = trail.at(-1);
   const data = useQuery(api.connectionSettings.history, { connectionId: id, ...(cursor ? { cursor } : {}) });
   return <div className="space-y-2 py-3 text-sm">
-    {!data ? <p>Loading history…</p> : !data.history.length ? <p>No changes recorded yet.</p> : <ul className="space-y-2">{data.history.map(entry => <li key={entry._id}>{moment(entry.createdAt)} · {entry.actor === "person" ? "by you" : entry.actor === "ai" ? "by your AI" : "by the system"}: {entry.message}</li>)}</ul>}
-    {data?.nextCursor && <button className="min-h-11 rounded border px-3" onClick={() => setCursor(data.nextCursor!)}>Older changes</button>}
-    {cursor && <button className="min-h-11 rounded border px-3" onClick={() => setCursor(undefined)}>Recent changes</button>}
+    {!data ? <p>Loading history…</p> : !data.history.length ? <p>No changes recorded yet.</p> : <ul className="space-y-2">{data.history.map(entry => <li key={entry._id}><When at={entry.createdAt} /> · {entry.actor === "person" ? "by you" : entry.actor === "ai" ? "by your AI" : "by the system"}: {entry.message}</li>)}</ul>}
+    <StepPager noun="changes" position={`Page ${trail.length + 1}`} hasNewer={trail.length > 0} hasOlder={Boolean(data?.nextCursor)} onNewer={() => setTrail(trail.slice(0, -1))} onOlder={() => setTrail([...trail, data!.nextCursor!])} />
   </div>;
 }
 function ConnectionCard({ row }: { row: Row }) {
@@ -43,14 +49,14 @@ function ConnectionCard({ row }: { row: Row }) {
     catch (err) { setError(err instanceof Error ? err.message : "Could not change this connection."); }
     finally { setBusy(false); }
   }
-  return <section className="space-y-3 rounded-lg border p-4">
+  return <section className="space-y-2 border-t border-border py-4 wrap-anywhere">
     <h3 className="text-lg font-semibold">{row.label}</h3>
     <p>{row.retired ? "Retired key" : row.status.charAt(0).toUpperCase() + row.status.slice(1)} · {row.kind === "oauth" ? "OAuth" : "API key"}</p>
-    <p className="text-sm">Last used: {moment(row.lastUsedAt)}</p>
+    <p className="text-sm text-muted-foreground">Last used: {typeof row.lastUsedAt === "number" && Number.isFinite(new Date(row.lastUsedAt).getTime()) ? <When at={row.lastUsedAt} /> : moment(row.lastUsedAt)}</p>
     {row.narrowedBy === "ai" && <p>Narrowed by your AI on {moment(row.narrowedAt)}</p>}
     {row.inherited && <p>Started with the limits of your most limited AI</p>}
-    {row.inherited && !row.retired && <button className="min-h-11 rounded border px-3" disabled={busy} onClick={() => void apply("restore")}>Restore</button>}
-    {row.status === "revoked" && <button className="min-h-11 rounded border px-3" disabled={busy} onClick={() => void apply("forget")}>Forget</button>}
+    {row.inherited && !row.retired && <Button type="button" variant="outline" size="touch" disabled={busy} onClick={() => void apply("restore")}>Restore</Button>}
+    {row.status === "revoked" && <Button type="button" variant="outline" size="touch" disabled={busy} onClick={() => void apply("forget")}>Forget</Button>}
     {error && <p role="alert">{error}</p>}
     {row.isCurrent && !row.retired && <>
       <fieldset disabled={busy}><legend className="font-medium">What it can do</legend>
@@ -59,29 +65,28 @@ function ConnectionCard({ row }: { row: Row }) {
       <p>{row.expiresAt === null ? "No end date" : `Ends ${moment(row.expiresAt)}`}</p>
       <label className="block">End date <input type="datetime-local" disabled={busy} value={dateInput(row.expiresAt)} onChange={event => { if (event.target.value) void apply("limits", undefined, new Date(event.target.value).getTime()); }} /></label>
       <div className="flex flex-wrap gap-3">
-        {row.expiresAt !== null && <button className="min-h-11 rounded border px-3" disabled={busy} onClick={() => void apply("limits", undefined, null)}>Remove end date</button>}
-        {row.moveCount !== null && <button className="min-h-11 rounded border px-3" disabled={busy} onClick={() => void apply("limits", undefined, undefined, null)}>Restore access to all my moves</button>}
-        {row.status !== "revoked" && <button className="min-h-11 rounded border px-3" disabled={busy} onClick={() => void apply(row.pausedAt === null ? "pause" : "resume")}>{row.pausedAt === null ? "Pause" : "Resume"}</button>}
-        {row.status !== "revoked" && <button className="min-h-11 rounded border px-3" disabled={busy} onClick={() => void apply("revoke")}>Revoke</button>}
-        {(row.scopes.length < row.catalog.length || row.inherited) && <button className="min-h-11 rounded border px-3" disabled={busy} onClick={() => void apply("full")}>Restore full powers</button>}
+        {row.expiresAt !== null && <Button type="button" variant="outline" size="touch" disabled={busy} onClick={() => void apply("limits", undefined, null)}>Remove end date</Button>}
+        {row.moveCount !== null && <Button type="button" variant="outline" size="touch" disabled={busy} onClick={() => void apply("limits", undefined, undefined, null)}>Restore access to all my moves</Button>}
+        {row.status !== "revoked" && <Button type="button" variant="outline" size="touch" disabled={busy} onClick={() => void apply(row.pausedAt === null ? "pause" : "resume")}>{row.pausedAt === null ? "Pause" : "Resume"}</Button>}
+        {row.status !== "revoked" && <Button type="button" variant="outline" size="touch" disabled={busy} onClick={() => void apply("revoke")}>Revoke</Button>}
+        {(row.scopes.length < row.catalog.length || row.inherited) && <Button type="button" variant="outline" size="touch" disabled={busy} onClick={() => void apply("full")}>Restore full powers</Button>}
       </div>
     </>}
-    {(!row.isCurrent || row.status === "revoked") && !row.retired && <button className="min-h-11 rounded border px-3" disabled={busy} onClick={() => void apply("restore")}>Restore previous access</button>}
-    <details onToggle={event => setHistoryOpen(event.currentTarget.open)}><summary>Connection history</summary>{historyOpen && <ConnectionHistory id={row.id} />}</details>
+    {(!row.isCurrent || row.status === "revoked") && !row.retired && <Button type="button" variant="outline" size="touch" disabled={busy} onClick={() => void apply("restore")}>Restore previous access</Button>}
+    <details onToggle={event => setHistoryOpen(event.currentTarget.open)}><summary className="flex min-h-11 items-center">Connection history</summary>{historyOpen && <ConnectionHistory id={row.id} />}</details>
   </section>;
 }
 export function AiConnectionManager() {
   const { isAuthenticated } = useConvexAuth();
-  const [cursor, setCursor] = useState<string>();
-  const [cursorGeneration, setCursorGeneration] = useState<number>();
-  const [oldCursor, setOldCursor] = useState<string>();
-  const [oldGeneration, setOldGeneration] = useState<number>();
+  const [trail, setTrail] = useState<PageMark[]>([]);
+  const { cursor, cursorGeneration } = trail.at(-1) ?? {};
+  const [oldTrail, setOldTrail] = useState<PageMark[]>([]);
   const [showOld, setShowOld] = useState(false);
   const [error, setError] = useState("");
   // The server requires a website session. Wait for Convex to confirm the
   // Clerk token before subscribing, including on a fresh page navigation.
   const data = useQuery(api.connectionSettings.list, isAuthenticated ? { cursor, cursorGeneration } : "skip");
-  const old = useQuery(api.connectionSettings.list, isAuthenticated && showOld ? { superseded: true, ...(oldCursor ? { cursor: oldCursor, cursorGeneration: oldGeneration } : {}) } : "skip");
+  const old = useQuery(api.connectionSettings.list, isAuthenticated && showOld ? { superseded: true, ...oldTrail.at(-1) } : "skip");
   const initialize = useMutation(api.connectionSettings.initialize);
   const needsInitialization = isAuthenticated && data?.initialized === false;
   useEffect(() => { if (needsInitialization) void initialize({}).catch(err => setError(err instanceof Error ? err.message : "Could not check earlier connections.")); }, [needsInitialization, initialize]);
@@ -91,10 +96,10 @@ export function AiConnectionManager() {
     {error && <p role="alert">{error}</p>}
     {!data?.ready ? <p>Checking earlier connection limits… Access stays stopped until the check is complete.</p> : <>
       {!data.connections.length ? <p>No AI has connected yet. New connections get full access with no end date; any earlier limits are retained.</p> : data.connections.map(row => <ConnectionCard key={row.id} row={row} />)}
-      <div className="flex gap-3">{data.nextCursor && <button className="min-h-11 rounded border px-3" onClick={() => { setCursorGeneration(data.generation); setCursor(data.nextCursor!); }}>More connections</button>}{cursor && <button className="min-h-11 rounded border px-3" onClick={() => setCursor(undefined)}>Recent connections</button>}</div>
-      <details onToggle={event => setShowOld(event.currentTarget.open)}><summary>Earlier registrations</summary>{showOld && <div className="space-y-3 py-3">{old?.connections.map(row => <ConnectionCard key={row.id} row={row} />)}{old?.nextCursor && <button className="min-h-11 rounded border px-3" onClick={() => { setOldGeneration(old.generation); setOldCursor(old.nextCursor!); }}>More earlier registrations</button>}{oldCursor && <button className="min-h-11 rounded border px-3" onClick={() => setOldCursor(undefined)}>Recent earlier registrations</button>}</div>}</details>
+      <StepPager noun="connections" position={`Page ${trail.length + 1}`} hasNewer={trail.length > 0} hasOlder={Boolean(data.nextCursor)} onNewer={() => setTrail(trail.slice(0, -1))} onOlder={() => setTrail([...trail, { cursor: data.nextCursor!, cursorGeneration: data.generation }])} />
+      <details className="border-t border-border" onToggle={event => setShowOld(event.currentTarget.open)}><summary className="flex min-h-11 items-center">Earlier registrations</summary>{showOld && <div className="space-y-3 py-3">{old?.connections.map(row => <ConnectionCard key={row.id} row={row} />)}<StepPager noun="registrations" position={`Page ${oldTrail.length + 1}`} hasNewer={oldTrail.length > 0} hasOlder={Boolean(old?.nextCursor)} onNewer={() => setOldTrail(oldTrail.slice(0, -1))} onOlder={() => setOldTrail([...oldTrail, { cursor: old!.nextCursor!, cursorGeneration: old!.generation }])} /></div>}</details>
     </>}
-    <details className="rounded border p-4"><summary>No connection? Copy a manual Queue brief</summary><pre className="whitespace-pre-wrap py-3">{buildManualQueueBrief(null)}</pre><CopyTextButton text={buildManualQueueBrief(null)} label="Copy manual Queue brief" /></details>
-    <details className="rounded border p-4"><summary>API keys for tools that cannot sign in</summary><ApiKeyManager enabled={data?.ready ?? false} mode="setup" /></details>
+    <details className="border-t border-border"><summary className="flex min-h-11 items-center">No connection? Copy a manual Queue brief</summary><pre className="whitespace-pre-wrap py-3">{buildManualQueueBrief(null)}</pre><CopyTextButton text={buildManualQueueBrief(null)} label="Copy manual Queue brief" /></details>
+    <details className="border-t border-border"><summary className="flex min-h-11 items-center">API keys for tools that cannot sign in</summary><ApiKeyManager enabled={data?.ready ?? false} mode="setup" /></details>
   </div>;
 }

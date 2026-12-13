@@ -465,7 +465,7 @@ export function AiTextIntake({
             </div>
           </>
         ) : (
-          <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+          <div className="py-3 text-sm text-muted-foreground">
             No pending AI text suggestions.
           </div>
         )}

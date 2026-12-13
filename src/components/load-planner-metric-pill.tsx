@@ -15,7 +15,7 @@ export function MetricPill({
       <div className="font-mono text-lg font-semibold leading-none">
         {value}
       </div>
-      <div className="mt-1 text-[11px] uppercase text-muted-foreground">
+      <div className="mt-1 text-xs text-muted-foreground">
         {label}
       </div>
     </div>

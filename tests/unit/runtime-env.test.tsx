@@ -15,6 +15,7 @@ import { hasPublicConvexUrl } from "@/lib/runtime-env";
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe("runtime env helpers", () => {
@@ -51,6 +52,15 @@ describe("ProductBackendUnavailable", () => {
 
   it("renders through the product shell without mounting backend consumers", () => {
     vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", "");
+    // Toasts follow the device's light or dark setting; jsdom has none to ask.
+    vi.stubGlobal(
+      "matchMedia",
+      () => ({
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }),
+    );
 
     expect(() =>
       render(

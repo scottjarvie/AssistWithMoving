@@ -270,7 +270,7 @@ export function TransportMethodsPanel({
         </CardHeader>
         <CardContent className="space-y-3">
           {showPresets ? (
-            <div className="grid gap-2 rounded-md border border-border bg-muted/20 p-3">
+            <div className="grid gap-2 rounded-md bg-muted/40 p-3">
               {presetOptions.map(([key, label, detail]) => (
                 <Button
                   key={key}
@@ -297,7 +297,7 @@ export function TransportMethodsPanel({
               <Skeleton className="h-16 w-4/5 rounded-md" />
             </div>
           ) : resources.length === 0 ? (
-            <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+            <div className="py-3 text-sm text-muted-foreground">
               No methods yet. Add one above, or create them through your
               connected AI agent.
             </div>

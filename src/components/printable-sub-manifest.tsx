@@ -162,7 +162,7 @@ export function PrintableSubManifest({
                 {ownerMode ? "owner private" : "recipient safe"}
               </Badge>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-5">
+            <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5">
               <Metric label="Items" value={packet.summary.itemCount} />
               <Metric label="Quantity" value={packet.summary.quantity} />
               <Metric label="Boxes" value={packet.summary.boxCount} />
@@ -176,7 +176,7 @@ export function PrintableSubManifest({
 
           <section className="packet-section rounded-md border border-border p-4">
             <h2 className="text-xl font-semibold tracking-normal">Move overview</h2>
-            <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-4">
               <Info label="Move" value={packet.move.title} />
               <Info label="Origin" value={packet.move.origin ?? "Not set"} />
               <Info
@@ -206,7 +206,12 @@ export function PrintableSubManifest({
 
           <section className="packet-section rounded-md border border-border p-4">
             <h2 className="text-xl font-semibold tracking-normal">Box map</h2>
-            <div className="mt-3 overflow-x-auto rounded-md border border-border">
+            <div
+              className="mt-3 overflow-x-auto"
+              role="region"
+              aria-label="Box map table"
+              tabIndex={0}
+            >
               <table className="packet-table w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border">
@@ -247,7 +252,12 @@ export function PrintableSubManifest({
 
           <section className="packet-section rounded-md border border-border p-4">
             <h2 className="text-xl font-semibold tracking-normal">Manifest items</h2>
-            <div className="mt-3 overflow-x-auto rounded-md border border-border">
+            <div
+              className="mt-3 overflow-x-auto"
+              role="region"
+              aria-label="Manifest items table"
+              tabIndex={0}
+            >
               <table className="packet-table w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border">
@@ -313,9 +323,9 @@ export function PrintableSubManifest({
 
 function Metric({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-md border border-border p-3">
+    <div className="border-t border-border pt-2">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 font-mono text-2xl font-semibold">{value}</p>
+      <p className="mt-1 font-mono text-xl font-semibold wrap-anywhere sm:text-2xl">{value}</p>
     </div>
   );
 }
@@ -323,7 +333,7 @@ function Metric({ label, value }: { label: string; value: string | number }) {
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs font-medium uppercase text-muted-foreground">
+      <p className="text-xs font-medium text-muted-foreground">
         {label}
       </p>
       <p className="mt-1 text-sm">{value}</p>
@@ -343,7 +353,12 @@ function TotalsSection({
   return (
     <section className="packet-section rounded-md border border-border p-4">
       <h2 className="text-xl font-semibold tracking-normal">{title}</h2>
-      <div className="mt-3 overflow-x-auto rounded-md border border-border">
+      <div
+        className="mt-3 overflow-x-auto"
+        role="region"
+        aria-label={`${title} table`}
+        tabIndex={0}
+      >
         <table className="packet-table w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-border">

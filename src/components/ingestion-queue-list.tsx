@@ -165,7 +165,7 @@ function QueueMediaThumbnails({
     remaining > 0 ? (
       <div
         key="remaining"
-        className="flex size-14 items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground"
+        className="flex size-14 items-center justify-center rounded-md bg-muted text-xs text-muted-foreground"
       >
         +{remaining}
       </div>
@@ -472,7 +472,7 @@ export function IngestionQueueList({
   ) {
     if (!visibleEntries.length) {
       return (
-        <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+        <div className="py-3 text-sm text-muted-foreground">
           {emptyMessage}
         </div>
       );
@@ -936,12 +936,13 @@ export function IngestionQueueList({
           Agent queue
           <Tooltip>
             <TooltipTrigger asChild>
-              <span
-                className="text-muted-foreground"
+              <button
+                type="button"
+                className="-my-3 inline-flex size-11 items-center justify-center text-muted-foreground"
                 aria-label="About the agent queue"
               >
                 <Info className="size-3.5" aria-hidden="true" />
-              </span>
+              </button>
             </TooltipTrigger>
             <TooltipContent>
               Captures wait here for your connected AI agent, alongside what it
@@ -1082,7 +1083,7 @@ export function IngestionQueueList({
             </Tabs>
           )
         ) : (
-          <div className="rounded-md border border-dashed border-border p-6 text-sm leading-6 text-muted-foreground">
+          <div className="py-3 text-sm leading-6 text-muted-foreground">
             The queue is empty. Capture photos and notes on your phone as you
             walk through your home; then run your AI agent (Claude Code, Codex,
             Cowork) against the Assist With Moving MCP server or REST API to

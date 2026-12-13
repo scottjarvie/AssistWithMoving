@@ -83,6 +83,7 @@ describe("Queue suggestion decisions", () => {
         onReview={onReview}
       />,
     );
+    await userEvent.click(screen.getByText("Add a reason"));
     await userEvent.type(
       screen.getByRole("textbox", { name: "Dismiss reason (optional)" }),
       "  Already done.  ",

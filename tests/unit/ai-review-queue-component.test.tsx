@@ -87,7 +87,7 @@ describe("AiReviewQueue responsive review surface", () => {
     queueData.mutation.mockResolvedValue(null);
   });
 
-  it("shows an honest truncation count when entries exceed the 80-row cap", () => {
+  it("pages a long review list with an honest range", () => {
     const original = queueData.textSuggestions;
     queueData.textSuggestions = Array.from({ length: 85 }, (_, index) => ({
       _id: `text_bulk_${index}` as Id<"aiTextSuggestions">,
@@ -104,23 +104,27 @@ describe("AiReviewQueue responsive review surface", () => {
           moveId={"move_123" as Id<"moves">}
         />,
       );
-      // 85 text + 1 photo + 1 planning = 87 filtered, 80 visible.
-      expect(
-        screen.getByText(/Showing 80 of 87 - resolve or filter to see more\./),
-      ).toBeInTheDocument();
+      // 85 text + 1 photo + 1 planning = 87.
+      expect(screen.getByText("1–25 of 87")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Page 4" })).toHaveAttribute(
+        "href",
+        "?page=4",
+      );
     } finally {
       queueData.textSuggestions = original;
     }
   });
 
-  it("shows no truncation count when entries fit within the cap", () => {
+  it("shows no pager when everything fits on one page", () => {
     render(
       <AiReviewQueue
         householdId={"household_123" as Id<"households">}
         moveId={"move_123" as Id<"moves">}
       />,
     );
-    expect(screen.queryByText(/Showing \d+ of/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "AI review pages" }),
+    ).not.toBeInTheDocument();
   });
 
   it("renders mobile review cards while keeping the desktop table controls", async () => {

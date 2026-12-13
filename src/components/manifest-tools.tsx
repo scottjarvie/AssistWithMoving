@@ -4,57 +4,69 @@ import {
   useRef,
   useState,
   useEffect,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
   ArrowDownUp,
+  ChevronDown,
   LayoutGrid,
   List,
   Plus,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
+import { useUrlState } from "./url-state";
 
-function readQuery() {
-  return new URLSearchParams(window.location.search).get("q") ?? "";
-}
-function subscribe(callback: () => void) {
-  window.addEventListener("popstate", callback);
-  return () => window.removeEventListener("popstate", callback);
+/** Narrow and order rows the way every manifest list does. */
+export function filterRows<T>(
+  rows: readonly T[],
+  { query, facet, reverse }: { query: string; facet: string; reverse: boolean },
+  describe: (row: T) => string,
+  group: (row: T) => string,
+) {
+  const q = query.trim().toLowerCase();
+  const matches = rows.filter(
+    (row) =>
+      (!facet || group(row) === facet) &&
+      (!q || describe(row).toLowerCase().includes(q)),
+  );
+  return reverse ? matches.reverse() : matches;
 }
 
-export function useManifest() {
-  const initial = useSyncExternalStore(subscribe, readQuery, () => "");
-  const [draft, setDraft] = useState<{ initial: string; query: string }>();
-  const query = draft?.initial === initial ? draft.query : initial;
-  const [facet, setFacet] = useState("");
-  const [reverse, setReverse] = useState(false);
-  const [list, setList] = useState(false);
+export type ManifestState = ReturnType<typeof useManifest>;
+
+/**
+ * Search, filter, order and layout for one list, all kept in the address. Give
+ * a second list on the same page its own `prefix`.
+ */
+export function useManifest(prefix = "") {
+  const [query, setQuery] = useUrlState<string>(`${prefix}q`, "");
+  const [facet, setFacet] = useUrlState<string>(`${prefix}group`, "");
+  const [order, setOrder] = useUrlState<string>(`${prefix}order`, "");
+  const [layout, setLayout] = useUrlState<string>(`${prefix}layout`, "", {
+    keepPage: true,
+  });
+  const reverse = order === "reverse";
+  const list = layout === "list";
 
   function filter<T>(
     rows: readonly T[],
     describe: (row: T) => string,
     group: (row: T) => string,
   ) {
-    const q = query.trim().toLowerCase();
-    const matches = rows.filter(
-      (row) =>
-        (!facet || group(row) === facet) &&
-        (!q || describe(row).toLowerCase().includes(q)),
-    );
-    return reverse ? matches.reverse() : matches;
+    return filterRows(rows, { query, facet, reverse }, describe, group);
   }
   return {
     query,
-    setQuery: (query: string) => setDraft({ initial, query }),
+    setQuery,
     facet,
     setFacet,
     reverse,
-    setReverse,
+    setReverse: (next: boolean) => setOrder(next ? "reverse" : ""),
     list,
-    setList,
+    setList: (next: boolean) => setLayout(next ? "list" : ""),
     filter,
   };
 }
@@ -69,7 +81,7 @@ export function ManifestTools({
   addLabel,
   extra,
 }: {
-  state: ReturnType<typeof useManifest>;
+  state: ManifestState;
   label: string;
   facets: string[];
   facetLabel: string;
@@ -189,16 +201,38 @@ export function ManifestTools({
   );
 }
 
-export function QuickLook({ children }: { children: ReactNode }) {
+/**
+ * More about a row, without leaving it. The chevron is pinned to the row's
+ * corner (the row must be `relative`), so a closed row spends no line on it
+ * (Taste Law 32); `className` moves the pin.
+ */
+export function QuickLook({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <details
       data-row-open-ignore
-      className="pointer-events-none relative text-sm"
+      className="group/quick pointer-events-none text-sm"
     >
-      <summary className="pointer-events-auto w-fit cursor-pointer py-2 text-primary">
-        Quick look
+      <summary
+        data-marker="own"
+        aria-label="Quick look"
+        title="Quick look"
+        className={cn(
+          "pointer-events-auto absolute top-1 right-1 z-10 grid size-11 cursor-pointer list-none place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground",
+          className,
+        )}
+      >
+        <ChevronDown
+          className="size-4 transition-transform group-open/quick:rotate-180 motion-reduce:transition-none"
+          aria-hidden="true"
+        />
       </summary>
-      <div className="pointer-events-auto space-y-2 border-t border-dashed border-border py-2 wrap-anywhere text-muted-foreground">
+      <div className="pointer-events-auto relative mt-2 space-y-2 border-t border-border py-2 wrap-anywhere text-muted-foreground">
         {children}
       </div>
     </details>

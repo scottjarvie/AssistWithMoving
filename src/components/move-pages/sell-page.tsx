@@ -264,7 +264,7 @@ export function SellWorkspacePage() {
         description="Marketplace prep for inventory marked sell: photos, price research, listing draft, status, and buyer follow-up."
       />
 
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-5">
         <Metric
           label="All"
           value={counts.total}
@@ -335,7 +335,7 @@ export function SellWorkspacePage() {
         </CardHeader>
         <CardContent className="space-y-3">
           {message ? (
-            <div className="rounded-md border border-border bg-muted/35 px-3 py-2 text-sm">
+            <div className="rounded-md bg-muted/40 px-3 py-2 text-sm">
               {message}
             </div>
           ) : null}
@@ -346,7 +346,7 @@ export function SellWorkspacePage() {
               ))}
             </div>
           ) : rows.length === 0 ? (
-            <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+            <div className="py-3 text-sm text-muted-foreground">
               No inventory is marked sell yet. Change an item disposition to
               sell and it will appear here.
             </div>
@@ -413,7 +413,7 @@ export function SellWorkspacePage() {
                   ) : focusedTaskRows.length ? (
                     <div className="space-y-3">
                       {selectedRow ? (
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted/30 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted/40 p-3">
                           <div className="min-w-0">
                             <p className="text-sm font-medium">
                               Focused on {selectedRow.item.name}
@@ -453,7 +453,7 @@ export function SellWorkspacePage() {
                     />
                   )
                 ) : (
-                  <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+                  <div className="py-3 text-sm text-muted-foreground">
                     No sale listings match this view or search yet.
                   </div>
                 )}
@@ -580,7 +580,7 @@ function SellRowEditor({
 
       <div className="mt-3">
         {task === "overview" ? (
-          <div className="rounded-md border border-border bg-muted/25 p-3 text-sm">
+          <div className="rounded-md bg-muted/40 p-3 text-sm">
             <p className="line-clamp-3 text-muted-foreground">
               {description ||
                 `${row.item.name}${row.item.room ? ` from ${row.item.room}` : ""}.`}
@@ -694,7 +694,7 @@ function SellRowEditor({
 
         {task === "status" ? (
           <div className="space-y-3">
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-3 gap-2">
               <MiniMetric label="Current" value={row.status} />
               <MiniMetric
                 label="Photos"
@@ -764,7 +764,7 @@ function SellTaskChooser({
         {rows.map((row) => (
           <div
             key={row.item._id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted/20 p-3"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted/40 p-3"
           >
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">{row.item.name}</p>
@@ -839,7 +839,7 @@ function MiniMetric({
 }) {
   return (
     <div className="rounded-md bg-muted/40 px-3 py-2">
-      <p className="flex items-center gap-1 text-[0.7rem] uppercase text-muted-foreground">
+      <p className="flex items-center gap-1 text-xs text-muted-foreground">
         {Icon ? <Icon className="size-3" aria-hidden="true" /> : null}
         {label}
       </p>

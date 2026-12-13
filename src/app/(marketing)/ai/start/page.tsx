@@ -1,18 +1,11 @@
-import connectionPolicy from "../../../../../shared/ai-connection-policy.json";
 import Link from "next/link";
 import type { Metadata } from "next";
-import {
-  ArrowRight,
-  Cable,
-  CheckCircle2,
-  ClipboardList,
-  KeyRound,
-  ShieldAlert,
-} from "lucide-react";
 
 import { AiStartActions } from "@/components/ai-start-actions";
+import { CopyTextButton } from "@/components/copy-text-button";
+import { EditorialTitle } from "@/components/editorial-title";
 import { PublicFooter, PublicHeader } from "@/components/public-page-chrome";
-import { Badge } from "@/components/ui/badge";
+import { FaqItem, FaqList, INLINE_LINK, StepList } from "../ai-page-sections";
 
 export const metadata: Metadata = {
   title: "Set up your chosen AI",
@@ -28,6 +21,27 @@ const grantChoices = [
   "Retire records that turned out to be wrong",
 ];
 
+/** Short headline first; the full sentence opens on request (Law 22). */
+const setupSteps = [
+  {
+    headline: "Sign in",
+    detail: "Create your account, or sign in to the one you have.",
+  },
+  {
+    headline: "Paste the address into your AI",
+    detail: "It works with an AI that speaks remote MCP with sign-in (OAuth).",
+  },
+  {
+    headline: "Approve in your browser",
+    detail: "Your AI opens Assist With Moving so you can sign in there.",
+  },
+  {
+    headline: "Review its access",
+    detail:
+      "Optionally narrow its moves or operations, choose an end date, or revoke it.",
+  },
+];
+
 // OAuth (sign-in) connector URL — the bare /mcp front door. NOT /api/mcp, which
 // is the API-key door and rejects OAuth sign-ins. See src/lib/mcp-oauth.ts.
 const remoteMcpEndpoint = "https://movingmanifest.com/mcp";
@@ -36,152 +50,112 @@ export default function AiStartPage() {
   return (
     <main className="min-h-screen bg-background text-foreground">
       <PublicHeader accountProviders={false} />
-      <section className="border-y border-border">
-        <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-16">
-          <div>
-            <Badge variant="secondary">AI-assisted setup</Badge>
-            <h1 className="mt-5 max-w-3xl text-4xl font-semibold leading-tight tracking-normal sm:text-5xl">
-              Connect your chosen AI, then review its access.
+      <section className="border-t border-border">
+        <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-2 lg:gap-14 lg:px-8 lg:py-14">
+          <div className="min-w-0">
+            <h1 className="manifest-title">
+              <EditorialTitle title="Connect your chosen AI, then review its access." />
             </h1>
-            <p className="mt-5 max-w-2xl text-lg leading-8 text-muted-foreground">
-              Assist With Moving keeps the durable record. Your AI can research,
-              organize, and save bounded work into it. Connecting grants full access,
-              including future scopes, with no end date by default. You can narrow
-              or revoke the grant in AI connections. Create a fallback key only for local or non-OAuth
-              tools.
+            <p className="mt-4 max-w-2xl leading-7 text-muted-foreground">
+              Connecting grants full access, including future scopes, with no
+              end date by default. You can narrow or revoke it in AI
+              connections.
             </p>
-            <div className="mt-7">
+            <div className="mt-6">
               <AiStartActions />
             </div>
           </div>
 
-          <div className="rounded-md border border-border bg-card p-4 shadow-xl shadow-black/20">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div>
-                <p className="mt-1 text-lg font-semibold">
-                  Simple connection setup
-                </p>
-              </div>
-              <Badge>
-                your AI
-              </Badge>
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-2 rounded-md border border-edge py-1 pl-3 pr-1">
+              <pre className="min-w-0 flex-1 overflow-x-auto whitespace-pre-wrap break-words font-mono text-sm font-semibold">
+                {remoteMcpEndpoint}
+              </pre>
+              <CopyTextButton
+                text={remoteMcpEndpoint}
+                label="Copy address"
+                ariaLabel="Copy the Moving connection address"
+                iconOnly
+                className="border-0 bg-transparent shadow-none"
+              />
             </div>
-            <ol className="divide-y divide-border">
-              {[
-                "Create or sign into your account.",
-                "Paste the endpoint into an AI that speaks remote MCP with OAuth.",
-                "Sign in through your browser.",
-                "Review the grant: optionally narrow moves or operations, choose an end date, or revoke it.",
-                "Use a fallback helper key only if that path is unavailable.",
-              ].map((step, index) => (
-                <li key={step} className="flex gap-3 py-3">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">
-                    {index + 1}
-                  </span>
-                  <span className="text-sm leading-6 text-muted-foreground">
-                    {step}
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <h2 className="sr-only">Set it up</h2>
+            <div className="mt-3">
+              <StepList steps={setupSteps} />
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="border-b border-border">
-        <div className="mx-auto grid w-full max-w-6xl gap-4 px-4 py-8 sm:px-6 md:grid-cols-2 lg:px-8">
-          <div className="rounded-md border border-primary/25 bg-primary/5 p-4">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <KeyRound className="size-4 text-primary" aria-hidden="true" />
-              Optional connection limits
-            </div>
-            <div className="mt-4 grid gap-2">
+      <section className="mx-auto w-full max-w-4xl px-4 pb-10 sm:px-6 lg:px-8">
+        <h2 className="manifest-title mb-4">
+          Good to <em>know</em>
+        </h2>
+        <FaqList>
+          <FaqItem id="limits" question="What can I limit?">
+            <ul className="list-disc space-y-1 pl-5">
               {grantChoices.map((option) => (
-                <div
-                  key={option}
-                  className="flex items-center gap-2 rounded-md border border-border bg-background/65 p-3 text-sm"
-                >
-      <p className="mx-auto max-w-5xl p-6 leading-7">{connectionPolicy.instructions}</p>
-                  <CheckCircle2
-                    className="size-4 shrink-0 text-primary"
-                    aria-hidden="true"
-                  />
-                  {option}
-                </div>
+                <li key={option}>{option}</li>
               ))}
-            </div>
-            <p className="mt-4 text-sm leading-6 text-muted-foreground">
-              Review the full-access default and narrow it if you choose. Your AI is shown just the tools
-              your grant covers, and revoking it refuses the very next call.
+            </ul>
+            <p>
+              Each of these is on by default and you can turn it off. Your AI is
+              shown just the tools your grant covers, and revoking it refuses
+              the very next call.
             </p>
-          </div>
-          <div className="rounded-md border border-border p-4">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <Cable className="size-4 text-primary" aria-hidden="true" />
-              Canonical MCP endpoint
-            </div>
-            <pre className="mt-3 overflow-x-auto whitespace-pre-wrap break-words rounded-md bg-muted/35 p-3 font-mono text-xs leading-5 text-muted-foreground">
-              {remoteMcpEndpoint}
-            </pre>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              Paste this URL into any AI that speaks remote Streamable HTTP MCP
-              with compatible OAuth. This is a capability requirement, not a
+          </FaqItem>
+          <FaqItem id="which-ai" question="Will it work with my AI?">
+            <p>
+              Paste the address into any AI that speaks remote Streamable HTTP
+              MCP with compatible OAuth. This is a capability requirement, not a
               claim that a particular AI product works — none has completed a
-              full run yet, so the connection is Partial. Ask your AI to call
-              describe_connection if no tools appear, get_move_brief first,
-              search before creating duplicates, and use save_complete_result to
-              keep finished decisions, estimates, plans, and source checks
-              together.
+              full run yet, so the connection is Partial.
             </p>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              The other doors are not the same:
-              https://movingmanifest.com/mcp/connect keeps older connections
+            <p>
+              If no tools appear, ask your AI to call describe_connection. It
+              should read get_move_brief first, search before creating
+              duplicates, and use save_complete_result to keep finished
+              decisions, estimates, plans, and source checks together.
+            </p>
+          </FaqItem>
+          <FaqItem id="other-addresses" question="Are the other addresses the same?">
+            <p>
+              No. https://movingmanifest.com/mcp/connect keeps older connections
               working with a different, larger catalog;
               https://movingmanifest.com/api/mcp and the local
               assistwithmoving-mcp package take a scoped mmk_ key and never
-              offer sign-in.
+              offer sign-in.{" "}
+              <Link href="/mcp/guide" className={INLINE_LINK}>
+                Read the MCP overview
+              </Link>
+              .
             </p>
-          </div>
-          <div className="rounded-md border border-border p-4">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <ShieldAlert className="size-4 text-primary" aria-hidden="true" />
-              What a fallback key can access
-            </div>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              A fallback key lets a client without OAuth read or change move
-              data within the key’s permissions and any carried API-key limits.
-              Moving applies OAuth limits separately. Settings shows each key’s
-              permissions and lets you revoke keys and connections.
+          </FaqItem>
+          <FaqItem id="fallback-key" question="What can a fallback key access?">
+            <p>
+              Create a fallback key only for local or non-OAuth tools. It lets a
+              client without OAuth read or change move data within the key’s
+              permissions and any carried API-key limits. Moving applies OAuth
+              limits separately. Settings shows each key’s permissions and lets
+              you revoke keys and connections.
             </p>
-            <Link
-              href="/ai"
-              className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"
-            >
-              Learn what your AI can help with
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
-          </div>
-          <div className="rounded-md border border-border p-4">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <ClipboardList className="size-4 text-primary" aria-hidden="true" />
-              No connection needed to hand work over
-            </div>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
+          </FaqItem>
+          <FaqItem id="no-connection" question="Can I hand work over without connecting?">
+            <p>
               You do not need a connection at all to hand work over. Open a
               Queue item, copy its bounded brief into any AI, and paste the
               result back into the same item. The handoff completes without MCP,
               OAuth, or a key — and Settings → AI connections keeps a copyable
               brief ready for exactly this.
             </p>
-            <Link
-              href="/mcp/guide"
-              className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"
-            >
-              Read the MCP overview
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
+          </FaqItem>
+        </FaqList>
+        <Link
+          href="/ai"
+          className="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-primary"
+        >
+          Learn what your AI can help with →
+        </Link>
       </section>
       <PublicFooter />
     </main>

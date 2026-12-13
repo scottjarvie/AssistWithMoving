@@ -11,6 +11,12 @@
   --draw-ai: oklch(0.78 0.09 250);
   --draw-ai-fill: oklch(0.28 0.06 250);
 }
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .moving-home {
+    --draw-ai: oklch(0.78 0.09 250);
+    --draw-ai-fill: oklch(0.28 0.06 250);
+  }
+}
 .moving-width {
   max-width: 1280px;
   margin: auto;
@@ -24,13 +30,13 @@
   text-wrap: balance;
   max-width: 720px;
 }
-.moving-home h2 {
+.moving-home h2:not(:where(footer *)) {
   font-size: clamp(1.65rem, 3vw, 2.2rem);
   line-height: 1.2;
   font-weight: 500;
   text-wrap: balance;
 }
-.moving-home h3 {
+.moving-home h3:not(:where(footer *)) {
   font-size: 1.3rem;
   font-weight: 500;
 }
@@ -150,9 +156,7 @@
   line-height: 1.6;
   color: var(--muted-foreground);
 }
-.moving-text-button,
-.moving-reading a,
-.moving-faq-actions a {
+.moving-text-button {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -216,102 +220,9 @@
   transform: translateX(-50%) rotate(45deg);
   transition: left 0.2s ease;
 }
-.moving-freedom-faq {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 56px;
-  margin-top: 40px;
-}
-.moving-freedom-faq > section {
-  min-width: 0;
-}
-.moving-account {
-  margin: 28px 0;
-}
-.moving-ai-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  text-align: center;
-}
-.moving-ai-row svg {
-  width: 74px;
-  height: 110px;
-  margin: auto;
-}
-.moving-ai-row span {
-  font-size: 0.75rem;
-}
-.moving-account-tabs {
-  display: flex;
-  justify-content: center;
-  gap: 3px;
-  margin: 0 8px;
-}
-.moving-account-tabs span {
-  border: 1px solid var(--border);
-  border-bottom: 0;
-  background: var(--secondary);
-  border-radius: 6px 10px 0 0;
-  padding: 7px 10px;
-  font-size: 0.75rem;
-  transform: rotate(-2deg);
-}
-.moving-account-box {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 24px 16px;
-  border: 2px solid var(--draw-ink);
-  border-radius: 7px 12px 18px 10px;
-  background: var(--draw-wash);
-}
-.moving-account-box small {
-  display: block;
-  width: 100%;
-  text-align: center;
-  color: var(--muted-foreground);
-}
-.moving-account-box img {
-  border-radius: 8px;
-}
-.moving-facts > div {
-  margin-bottom: 16px;
-}
-.moving-home details {
-  border-bottom: 1px solid var(--border);
-  padding: 8px 0;
-}
-.moving-home summary {
-  cursor: pointer;
-  min-height: 44px;
-  padding: 10px 4px;
-  line-height: 1.5;
-  font-weight: 500;
-}
-.moving-home details[open] {
-  padding-bottom: 18px;
-}
-.moving-answer {
-  line-height: 1.8;
-  padding: 10px 4px;
-  color: var(--muted-foreground);
-}
-.moving-faq-actions,
-.moving-reading {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  margin-top: 14px;
-}
-.moving-faq-actions button {
-  display: none;
-}
 .moving-connect {
   scroll-margin-top: 24px;
-  margin-top: 40px;
+  margin-top: 20px;
   /* Token in components/icons/icon-pack.css, where its icon contrast is checked. */
   background: var(--connect-surface);
   color: oklch(0.985 0.004 95);
@@ -332,20 +243,9 @@
 .moving-connect a[href="/ai.txt"] {
   display: inline-flex;
   align-items: center;
+  min-width: 44px;
   min-height: 44px;
   text-decoration: underline;
-}
-.moving-prompt {
-  margin-top: 24px;
-  border-top: 1px solid var(--border);
-  padding-top: 16px;
-}
-.moving-prompt blockquote {
-  color: var(--muted-foreground);
-  max-width: 70ch;
-  margin-top: 16px;
-  line-height: 1.8;
-  overflow-wrap: anywhere;
 }
 .moving-home :is(button, a, summary):not(.family-entry):focus-visible {
   outline: 2px solid var(--ring);
@@ -401,10 +301,6 @@
     gap: 10px;
     font-size: 0.9rem;
   }
-  .moving-freedom-faq {
-    grid-template-columns: 1fr;
-    gap: 36px;
-  }
   .moving-note::before {
     display: none;
   }
@@ -414,9 +310,6 @@
   }
   .moving-connect > svg {
     display: none;
-  }
-  .moving-faq-actions button {
-    display: inline-flex;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -428,7 +321,6 @@
 }
 
 /* The compact home diagram replaces the workflow stepper. */
-.moving-freedom-faq { grid-template-columns: 1fr; max-width: 760px; }
 @media (max-width: 599px) {
   .moving-hero { position: relative; }
   .moving-hero > div:first-child > h1 { padding-right: 78px; font-size: 2.65rem; }
@@ -452,17 +344,38 @@
     gap: 4px;
   }
 }
-.moving-reading a .awm-pack-icon {
-  margin-right: 8px;
+/* Two small doors to the pages about one kind of move. */
+.moving-teasers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 20px 0 4px;
+}
+.moving-teasers a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 12px 8px 14px 9px;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-weight: 500;
+  line-height: 1.25;
+}
+.moving-teasers a:hover {
+  background: var(--muted);
+}
+.moving-connect-copy {
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
 }
 .moving-connect h2 {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.moving-prompt summary .awm-pack-icon {
-  margin: 0 8px 0 4px;
-  vertical-align: -4px;
 }
 
 /* Restrained motion, only for people who have not asked for less. Lift and
@@ -483,13 +396,9 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .moving-reading a:hover .awm-pack-icon,
-    .moving-prompt summary:hover .awm-pack-icon {
+    .moving-teasers a:hover .awm-pack-icon {
       translate: 0 -2px;
       rotate: -6deg;
-    }
-    .moving-example:hover .moving-record-list .awm-pack-icon {
-      translate: 0 -1px;
     }
     .moving-connect:has(a:hover) .moving-connect-mark {
       rotate: -8deg;

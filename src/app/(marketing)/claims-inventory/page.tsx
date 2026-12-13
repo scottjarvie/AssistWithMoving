@@ -39,7 +39,6 @@ const claimCards = [
 export default function ClaimsInventoryPage() {
   return (
     <PublicPageChrome
-      eyebrow="Claims and evidence"
       title="A claim-ready record built as a side effect of being organized."
       description="Assist With Moving helps you preserve item details, photos, condition notes, values, serial numbers, and packet exports without turning the move into a separate paperwork project."
     >
@@ -49,7 +48,7 @@ export default function ClaimsInventoryPage() {
       <PublicBand>
         <div className="grid gap-4 lg:grid-cols-[0.85fr_1.15fr]">
           <div>
-            <h2 className="text-2xl font-semibold tracking-normal">
+            <h2 className="manifest-title">
               Evidence organization, not claim approval.
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
@@ -58,9 +57,9 @@ export default function ClaimsInventoryPage() {
               process will accept or approve anything.
             </p>
           </div>
-          <div className="rounded-md border border-border p-4">
+          <div>
             <h3 className="text-sm font-medium">Claim packet can include</h3>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <ul className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
               {[
                 "Damage and missing status",
                 "Condition and receipt photos",
@@ -69,11 +68,11 @@ export default function ClaimsInventoryPage() {
                 "Box trail and load context",
                 "Evidence warnings and score",
               ].map((item) => (
-                <div key={item} className="rounded-md bg-muted/45 px-3 py-2 text-sm">
+                <li key={item} className="border-l-2 border-status-ok/40 pl-3 text-sm leading-6">
                   {item}
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
         </div>
       </PublicBand>

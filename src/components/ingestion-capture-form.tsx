@@ -290,7 +290,7 @@ export function IngestionCaptureForm({
         </ul>
       ) : null}
       {scopeChoiceVisible ? (
-        <div className="rounded-md border border-border bg-muted/20 p-2 sm:p-3">
+        <div className="rounded-md bg-muted/40 p-2 sm:p-3">
           <p className="text-xs font-medium text-foreground">
             How should your AI treat these {imageCount} photos?
           </p>
@@ -393,14 +393,14 @@ export function IngestionCaptureForm({
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2">
           Add to Queue
           <Popover>
             <PopoverTrigger asChild>
               <button
                 type="button"
                 aria-label="How the queue works"
-                className="text-muted-foreground transition-colors hover:text-foreground"
+                className="-my-3 grid size-11 place-items-center text-muted-foreground transition-colors hover:text-foreground"
               >
                 <Info className="size-4" aria-hidden="true" />
               </button>
@@ -419,7 +419,7 @@ export function IngestionCaptureForm({
             Adding to {targetBoxCode}
           </Badge>
         ) : null}
-        <div className="rounded-md border border-dashed border-border bg-muted/20 p-2 sm:p-3">
+        <div className="rounded-md bg-muted/40 p-2 sm:p-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
               Media
@@ -428,9 +428,9 @@ export function IngestionCaptureForm({
                   <button
                     type="button"
                     aria-label="About adding media"
-                    className="text-muted-foreground transition-colors hover:text-foreground"
+                    className="-my-3 grid size-11 place-items-center text-muted-foreground transition-colors hover:text-foreground"
                   >
-                    <Info className="size-3.5" aria-hidden="true" />
+                    <Info className="size-4" aria-hidden="true" />
                   </button>
                 </PopoverTrigger>
                 <PopoverContent className="w-64 text-xs leading-5">

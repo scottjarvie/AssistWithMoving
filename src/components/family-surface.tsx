@@ -14,7 +14,10 @@ const subscribe = (callback: () => void) => {
   return () => query.removeEventListener("change", callback);
 };
 
-/** One opener, nonmodal ledger on desktop, modal sheet on phones. */
+/**
+ * One opener. The account menu is a dropdown under its button at every width
+ * (Law 15); the family roster, opened from the footer, is a sheet on phones.
+ */
 export function FamilySurface({ label, title, trigger, children, roster = false, defaultOpen = false }: {
   label: string; title: string; trigger: ReactNode;
   children: (close: () => void) => ReactNode; roster?: boolean;
@@ -41,8 +44,9 @@ export function FamilySurface({ label, title, trigger, children, roster = false,
   }, []);
   // A breakpoint change remounts the surface; hold the layout while a nested
   // dialog is open (a phone rotated mid-draft) so the draft survives.
-  const [phone, setPhone] = useState(livePhone);
-  if (phone !== livePhone && !nestedOpen) setPhone(livePhone);
+  const [phone, setPhone] = useState(roster && livePhone);
+  const wantsSheet = roster && livePhone;
+  if (phone !== wantsSheet && !nestedOpen) setPhone(wantsSheet);
   const pathname = usePathname();
   const key = `${pathname}-${phone}`;
   const [surfaceKey, setSurfaceKey] = useState(key);
@@ -73,7 +77,7 @@ export function FamilySurface({ label, title, trigger, children, roster = false,
     // Keys typed inside a nested dialog are the dialog's, and its controls are
     // not ledger rows.
     if ((event.target as Element).closest?.("dialog") || nested()) return;
-    const targets = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("a[href], button:not(:disabled)"))
+    const targets = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("a[href], button:not(:disabled):not([tabindex='-1'])"))
       .filter((target) => !target.closest("dialog"));
     const index = targets.indexOf(document.activeElement as HTMLElement);
     const next = event.key === "Home" ? 0 : event.key === "End" ? targets.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + targets.length) % targets.length;

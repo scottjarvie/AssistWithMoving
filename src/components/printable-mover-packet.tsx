@@ -163,7 +163,7 @@ export function PrintableMoverPacket({
                 {packet.mode === "owner" ? "owner private" : "recipient safe"}
               </Badge>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-5">
+            <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5">
               <Metric label="Boxes" value={packet.summary.boxCount} />
               <Metric label="Items" value={packet.summary.itemCount} />
               <Metric label="Clear" value={packet.summary.clearCount} />
@@ -252,9 +252,9 @@ function ModeButton({
 
 function Metric({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-md border border-border p-3">
+    <div className="border-t border-border pt-2">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 font-mono text-2xl font-semibold">{value}</p>
+      <p className="mt-1 font-mono text-xl font-semibold wrap-anywhere sm:text-2xl">{value}</p>
     </div>
   );
 }
@@ -280,7 +280,7 @@ function ReadinessChecklist({
       </div>
       <div className="grid gap-2 md:grid-cols-2">
         {items.map((item) => (
-          <div key={item.key} className="rounded-md border border-border p-3">
+          <div key={item.key} className="border-t border-border pt-2">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <p className="text-sm font-medium">{item.label}</p>
               <ChecklistStatus status={item.status} />
@@ -316,7 +316,12 @@ function BoxTable({
   showContents: boolean;
 }) {
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
+    <div
+      className="overflow-x-auto"
+      role="region"
+      aria-label="Boxes table"
+      tabIndex={0}
+    >
       <table className="packet-table w-full border-collapse text-left text-sm">
         <thead>
           <tr className="border-b border-border">
@@ -334,7 +339,7 @@ function BoxTable({
         <tbody>
           {boxes.map((box) => (
             <tr key={box.boxId} className="border-b border-border last:border-b-0">
-              <td className="px-2 py-2 font-medium">{box.code}</td>
+              <td className="px-2 py-2 font-medium whitespace-nowrap">{box.code}</td>
               <td className="px-2 py-2">{box.status}</td>
               <td className="px-2 py-2">{box.room ?? "unset"}</td>
               <td className="px-2 py-2">{box.destinationRoom ?? "unset"}</td>

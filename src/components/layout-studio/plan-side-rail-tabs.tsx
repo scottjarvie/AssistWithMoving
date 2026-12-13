@@ -59,7 +59,7 @@ export function PlanSideRailTabs({
 export function SideRailPanelFallback() {
   return (
     <div
-      className="h-24 animate-pulse rounded-md border border-border bg-muted/40"
+      className="h-24 animate-pulse rounded-md bg-muted/40"
       aria-hidden="true"
     />
   );

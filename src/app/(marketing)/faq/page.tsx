@@ -1,5 +1,4 @@
 import { PackingRoute } from "@/components/packing-route";
-import { MovingExamples } from "@/components/landing/moving-examples";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowRight, ShieldCheck } from "lucide-react";
@@ -24,7 +23,7 @@ export default function FaqPage() {
       primaryAction={{ href: "/features", label: "See the features" }}
       secondaryAction={{ href: "/ai", label: "How AI assistants help" }}
     >
-      <PublicBand><MovingFaq standalone /><MovingExamples /></PublicBand>
+      <PublicBand><MovingFaq standalone /></PublicBand>
 
       <PublicBand>
         <div className="rounded-md border border-primary/25 bg-primary/5 p-5">
@@ -67,6 +66,14 @@ export default function FaqPage() {
               className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-3 py-2 text-sm text-foreground hover:bg-muted/40"
             >
               AI assistants
+              <ArrowRight className="size-4 text-primary" aria-hidden="true" />
+            </Link>
+            <Link
+              id="moving-examples"
+              href="/ai/ideas"
+              className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-3 py-2 text-sm text-foreground hover:bg-muted/40"
+            >
+              Prompts to try
               <ArrowRight className="size-4 text-primary" aria-hidden="true" />
             </Link>
           </div>

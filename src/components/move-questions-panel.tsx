@@ -127,7 +127,7 @@ export function MoveQuestionsPanel({
   householdId,
   moveId,
 }: MoveQuestionsPanelProps) {
-  const tools = useManifest();
+  const tools = useManifest("question-");
   const [activeTask, setActiveTask] = useState<QuestionTask>("priority");
   const summary = useQuery(
     api.moveQuestions.summaryForMove,
@@ -365,8 +365,8 @@ function QuestionPromptCard({
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 pr-11">
             <Link
               href={href}
               className="text-sm font-semibold after:absolute after:inset-0"
@@ -374,15 +374,15 @@ function QuestionPromptCard({
               {prompt.title}
             </Link>
             <Badge variant="outline">{categoryLabels[prompt.category]}</Badge>
+            <span className="text-sm font-semibold tabular-nums">
+              {prompt.count.toLocaleString("en-US")}
+            </span>
           </div>
-          <p className="mt-2 text-sm leading-6 text-foreground">
+          <p className="mt-1 pr-11 text-sm leading-6 text-foreground">
             {prompt.question}
           </p>
           <QuickLook>{prompt.detail}</QuickLook>
         </div>
-        <span className="font-mono text-2xl font-semibold leading-none">
-          {prompt.count}
-        </span>
       </div>
     </article>
   );
