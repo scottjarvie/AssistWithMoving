@@ -20,7 +20,8 @@ import { PublicMobileNav } from "@/components/public-nav";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { product } from "@/lib/product";
-import { supportDesk, supportDeskUrl } from "@/lib/support";
+import { supportDeskUrl } from "@/lib/support";
+import { cn } from "@/lib/utils";
 
 // Primary, informational-leaning links shown inline on desktop.
 const publicNavPrimary = [
@@ -42,7 +43,10 @@ const publicNavSecondary = [
 
 // The footer groups the same links into short labelled columns (Law 28): a
 // designed footer, not a link dump. Every public link above appears here.
-const footerGroups = [
+const footerGroups: readonly {
+  title: string;
+  links: readonly { href: string; label: string; external?: boolean }[];
+}[] = [
   {
     title: "Product",
     links: [
@@ -63,6 +67,8 @@ const footerGroups = [
     links: [
       { href: "/faq", label: "FAQ" },
       { href: "/support", label: "Support" },
+      // Another site, so a plain link rather than a route.
+      { href: supportDeskUrl("home"), label: "Support desk", external: true },
       { href: "/about", label: "About" },
     ],
   },
@@ -80,7 +86,10 @@ const footerGroups = [
       { href: "/terms", label: "Terms" },
     ],
   },
-] as const;
+];
+
+const footerLinkClass =
+  "inline-flex min-h-11 min-w-11 items-center hover:text-foreground";
 
 export type PublicFeatureCard = {
   title: string;
@@ -103,6 +112,7 @@ export function PublicPageChrome({
   primaryAction,
   secondaryAction,
   visual,
+  footerFeedback,
 }: {
   title: React.ReactNode;
   description: React.ReactNode;
@@ -110,6 +120,8 @@ export function PublicPageChrome({
   primaryAction?: PublicPageAction;
   secondaryAction?: PublicPageAction;
   visual?: React.ReactNode;
+  /** See PublicFooter. */
+  footerFeedback?: boolean;
 }) {
   const resolvedPrimaryAction = primaryAction ?? {
     href: "/sign-up",
@@ -174,7 +186,7 @@ export function PublicPageChrome({
         </div>
       </section>
       {children}
-      <PublicFooter />
+      <PublicFooter feedback={footerFeedback} />
     </main>
   );
 }
@@ -185,7 +197,7 @@ export function PublicHeader({
 }: { accountProviders?: boolean } = {}) {
   return (
     <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-5 sm:px-6 lg:px-8">
-      <BrandMark />
+      <BrandMark shorten="narrow" />
       <nav
         aria-label="Public navigation"
         className="hidden items-center gap-4 lg:flex"
@@ -213,33 +225,31 @@ export function PublicHeader({
   );
 }
 
-export function PublicFooter({ compact = false }: { compact?: boolean }) {
+/**
+ * `feedback={false}` on /feedback, where the page itself is the form (Law 41).
+ * On phones the brand line is dropped, so that footer opens with its links.
+ */
+export function PublicFooter({
+  compact = false,
+  feedback = true,
+}: { compact?: boolean; feedback?: boolean }) {
   return (
     <footer>
       <div className="border-t border-border">
         <div className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-8 text-sm text-muted-foreground sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-10 lg:px-8">
-          <div className="max-w-md space-y-3">
-            <FooterFeedbackLink />
+          <div
+            className={cn("max-w-md space-y-4", !feedback && "hidden sm:block")}
+          >
             <div className="hidden sm:block">
-              <BrandMark />
+              <BrandMark className="text-foreground" />
+              {compact ? null : (
+                <p className="mt-2">
+                  {product.name} organizes move records, evidence, and
+                  documentation packets.
+                </p>
+              )}
             </div>
-            {compact ? null : (
-              <p className="hidden sm:block">
-                {product.name} organizes move records, evidence, and
-                documentation packets.
-              </p>
-            )}
-            <p className="text-xs leading-5">
-              Need help? Everything goes through the{" "}
-              <a
-                href={supportDeskUrl("home")}
-                className="relative text-foreground underline underline-offset-4 hover:text-primary after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-full after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
-              >
-                {supportDesk.name}
-              </a>
-              . {product.name} runs no mailbox of its own: write to the desk
-              from Support or Give us feedback on this site.
-            </p>
+            {feedback ? <FooterFeedbackLink /> : null}
           </div>
           <nav
             aria-label="Footer"
@@ -253,12 +263,15 @@ export function PublicFooter({ compact = false }: { compact?: boolean }) {
                 <ul className="mt-1">
                   {group.links.map((item) => (
                     <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        className="inline-flex min-h-11 min-w-11 items-center hover:text-foreground"
-                      >
-                        {item.label}
-                      </Link>
+                      {item.external ? (
+                        <a href={item.href} className={footerLinkClass}>
+                          {item.label}
+                        </a>
+                      ) : (
+                        <Link href={item.href} className={footerLinkClass}>
+                          {item.label}
+                        </Link>
+                      )}
                     </li>
                   ))}
                 </ul>

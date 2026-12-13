@@ -40,11 +40,19 @@
   font-size: 1.3rem;
   font-weight: 500;
 }
-.moving-home p {
+.moving-home p:not(:where(footer *)) {
   line-height: 1.75;
   margin-top: 12px;
 }
-.moving-home .moving-lede {
+.moving-home p.moving-promise {
+  margin-top: 18px;
+  color: var(--status-ok);
+  font-size: clamp(1.125rem, 1.9vw, 1.45rem);
+  font-weight: 500;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.moving-home p.moving-lede {
   font-size: 1.15rem;
   color: var(--muted-foreground);
 }
@@ -63,13 +71,6 @@
   flex-wrap: wrap;
   gap: 12px;
   margin-top: 24px;
-}
-.moving-home .moving-caption {
-  font-size: 0.85rem;
-  color: var(--muted-foreground);
-}
-.moving-caption {
-  text-align: center;
 }
 .moving-drawing {
   width: 100%;
@@ -325,7 +326,6 @@
   .moving-hero { position: relative; }
   .moving-hero > div:first-child > h1 { padding-right: 78px; font-size: 2.65rem; }
   .moving-hero > div:last-child { position: absolute; right: -4px; top: 34px; width: 86px; }
-  .moving-hero .moving-caption { display: none; }
 }
 
 /* Assist Icon Pack v2 glyphs (components/icons/MovingIcon). They sit beside

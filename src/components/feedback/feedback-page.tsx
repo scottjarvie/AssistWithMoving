@@ -4,7 +4,6 @@ import { MovingFeedbackForm } from "@/components/feedback/moving-feedback";
 import { FeatureGrid, PublicBand, PublicPageChrome } from "@/components/public-page-chrome";
 import { INLINE_LINK } from "@/lib/inline-link";
 import { supportDesk, supportDeskUrl } from "@/lib/support";
-import { FEEDBACK_SUPPORT_EMAIL } from "../../../shared/feedback";
 
 const pages = {
   feedback: {
@@ -47,6 +46,7 @@ export function FeedbackPage({ page }: { page: keyof typeof pages }) {
     <PublicPageChrome
       title={copy.title}
       description={copy.description}
+      footerFeedback={page !== "feedback"}
       primaryAction={copy.primaryAction}
       secondaryAction={{ href: "/faq", label: "Read the FAQ" }}
       visual={
@@ -64,14 +64,8 @@ export function FeedbackPage({ page }: { page: keyof typeof pages }) {
       <PublicBand>
         <FeatureGrid cards={notes} />
         <p className="mt-6 max-w-3xl text-sm leading-6 text-muted-foreground">
-          If the form cannot send, email{" "}
-          <a
-            href={`mailto:${FEEDBACK_SUPPORT_EMAIL}`}
-            className={INLINE_LINK}
-          >
-            {FEEDBACK_SUPPORT_EMAIL}
-          </a>
-          , the shared address for every Assist With product. The{" "}
+          The email address under the form is shared by every Assist With
+          product and works when the form cannot send. The{" "}
           <a
             href={supportDeskUrl("home")}
             className={INLINE_LINK}

@@ -31,6 +31,31 @@ html:root .feedback-fallback a { color: var(--foreground); overflow-wrap: anywhe
 html:root .feedback-receipt { border-color: var(--status-ok); }
 html:root .feedback-error { border-color: var(--status-critical); color: var(--status-critical); }
 
+/*
+ * Law 41: Send shares the last row with "Prefer email?" (email left, Send
+ * right). The kit keeps the two in separate parents, so Send is placed over
+ * the space the email row leaves for it; an error still lands above that row.
+ */
+html:root .feedback-kit { position: relative; }
+html:root .feedback-send { position: absolute; right: 0; bottom: 0; margin-top: 0; }
+html:root .feedback-error { margin-top: 0.875rem; }
+html:root .feedback-kit:has(.feedback-send) .feedback-fallback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  column-gap: 0.35rem;
+  min-height: 44px;
+  margin-top: 1rem;
+  padding-inline-end: 7.25rem;
+}
+html:root .feedback-fallback a { position: relative; }
+html:root .feedback-fallback a::after { content: ""; position: absolute; inset: 50% 0 auto; height: 44px; translate: 0 -50%; }
+@media (max-width: 400px) {
+  html:root .feedback-send { padding-inline: 0.875rem; }
+  html:root .feedback-kit:has(.feedback-send) .feedback-fallback { padding-inline-end: 4.75rem; font-size: 0.8125rem; }
+}
+
 /* The account-menu dialog sits in the top layer above the menu. */
 html:root .feedback-dialog {
   position: fixed;

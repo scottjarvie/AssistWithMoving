@@ -49,7 +49,7 @@ export default function AiIdeasPage() {
           <h2 id="moving-examples-title" className="manifest-title">
             For every <em>part of the move</em>
           </h2>
-          <MovingPromptLadder label="One prompt for every part of the move" prompts={movingParts} />
+          <MovingPromptLadder label="One prompt for every part of the move" prompts={[...movingParts].sort((a, b) => a.level - b.level)} />
         </section>
       </div>
     </PublicPageChrome>

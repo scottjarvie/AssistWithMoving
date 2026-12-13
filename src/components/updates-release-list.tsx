@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import {
-  formatReleaseTimestamp,
+  formatReleaseDate,
+  formatReleaseTime,
   getReleaseItems,
   releaseCategories,
   type PublicReleaseEntry,
   type ReleaseCategory,
 } from "@/lib/release-note-contract";
+import { cn } from "@/lib/utils";
 
 const sectionLabels: Record<ReleaseCategory, string> = {
   created: "Created",
@@ -104,7 +106,8 @@ export function UpdatesReleaseList({
 
           return (
             <article
-              className="min-w-0 scroll-mt-6 py-4 sm:py-5"
+              // A closed release ends right after its 44px "Read more" row.
+              className={cn("min-w-0 scroll-mt-6 pt-4", releaseOpen ? "pb-5" : "pb-1")}
               id={entryId}
               key={`${entry.version}-${entry.releasedAt}`}
             >
@@ -122,7 +125,7 @@ export function UpdatesReleaseList({
                     className="shrink-0 font-mono text-sm text-muted-foreground"
                     dateTime={entry.releasedAt}
                   >
-                    {formatReleaseTimestamp(entry.releasedAt, entry.timezone)}
+                    {formatReleaseDate(entry.releasedAt, entry.timezone)}
                   </time>
                 </div>
                 <h2 className="break-words text-xl font-semibold tracking-normal sm:text-2xl">
@@ -154,6 +157,9 @@ export function UpdatesReleaseList({
               <div id={bodyId} hidden={!releaseOpen}>
                 <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
                   {entry.summary}
+                </p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Released at {formatReleaseTime(entry.releasedAt, entry.timezone)}
                 </p>
                 {entry.backfillNote ? (
                   <p className="mt-3 max-w-3xl rounded-md bg-muted/50 px-3 py-2 text-xs leading-5 text-muted-foreground">

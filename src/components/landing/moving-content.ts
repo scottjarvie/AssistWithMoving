@@ -3,13 +3,12 @@ import type { MovingPrompt } from "./moving-prompts";
 // Parts follow the current moving loop. Each carries one prompt to copy, shown
 // on /features beside the part and together on /ai/ideas.
 export const movingParts: readonly (MovingPrompt & {
-  name: string;
   tags: string;
   ai: string;
   kept: string;
 })[] = [
   {
-    name: "Start the move",
+    title: "Start the move",
     tags: "Moves · Places",
     ai: "Helps frame where, when and why.",
     kept: "Move context, places and saved planning results.",
@@ -18,7 +17,7 @@ export const movingParts: readonly (MovingPrompt & {
     prompt: "Set up my move: where from, where to, when, and what we still have to decide.",
   },
   {
-    name: "Know what goes",
+    title: "Know what goes",
     tags: "Items · Rooms",
     ai: "Helps organize belongings and estimates.",
     kept: "Rooms, owners, disposition, values and review flags.",
@@ -27,7 +26,7 @@ export const movingParts: readonly (MovingPrompt & {
     prompt: "Which items still aren’t in a box, and which of them leave first?",
   },
   {
-    name: "Pack and label",
+    title: "Pack and label",
     tags: "Boxes · Items",
     ai: "Suggests box contents and spots duplicates.",
     kept: "Box codes, contents and printable QR labels.",
@@ -36,7 +35,7 @@ export const movingParts: readonly (MovingPrompt & {
     prompt: "Give these boxes short codes, list what is inside each one, and flag any duplicates.",
   },
   {
-    name: "Plan the load",
+    title: "Plan the load",
     tags: "Loads · Boxes",
     ai: "Helps think through assignments and capacity.",
     kept: "Transport resources, trips, assignments and capacity warnings.",
@@ -45,7 +44,7 @@ export const movingParts: readonly (MovingPrompt & {
     prompt: "Split our boxes between the truck and the car. Keep personal and first-night things with us.",
   },
   {
-    name: "Keep the proof",
+    title: "Keep the proof",
     tags: "Evidence · Items",
     ai: "Helps organize photos and source checks.",
     kept: "Private photos, condition notes and supporting evidence.",
@@ -54,7 +53,7 @@ export const movingParts: readonly (MovingPrompt & {
     prompt: "Which valuable items are missing a photo, a receipt or a serial number?",
   },
   {
-    name: "Prepare a handoff",
+    title: "Prepare a handoff",
     tags: "Packets · Evidence",
     ai: "Helps prepare documentation for the right recipient.",
     kept: "Scoped documentation profiles and packet exports.",
@@ -63,7 +62,7 @@ export const movingParts: readonly (MovingPrompt & {
     prompt: "Draft what belongs in a mover packet, and leave out private values.",
   },
   {
-    name: "Pick up again",
+    title: "Pick up again",
     tags: "Moves · Queue",
     ai: "Returns to the context you have saved.",
     kept: "Questions, Queue work and saved results.",

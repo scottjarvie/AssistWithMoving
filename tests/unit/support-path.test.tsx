@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/link", () => ({
@@ -20,6 +20,7 @@ import { PublicFooter } from "@/components/public-page-chrome";
 import AboutPage from "@/app/(marketing)/about/page";
 import FaqPage from "@/app/(marketing)/faq/page";
 import PrivacyPage from "@/app/(marketing)/privacy/page";
+import { FeedbackPage } from "@/components/feedback/feedback-page";
 import { supportDesk, supportDeskUrl } from "@/lib/support";
 
 const repoRoot = path.resolve(__dirname, "../..");
@@ -92,17 +93,29 @@ describe("support path", () => {
   });
 
   it("puts the support desk, Support and Give us feedback on every public page through the shared footer", () => {
-    const { container } = render(<PublicFooter />);
+    render(<PublicFooter />);
 
-    const desk = screen.getByRole("link", { name: supportDesk.name });
+    const desk = screen.getByRole("link", { name: "Support desk" });
     expect(desk).toHaveAttribute("href", supportDeskUrl("home"));
     // The desk is another site, so it must not route through App Router.
     expect(desk).not.toHaveAttribute("data-next-link");
     for (const link of screen.getAllByRole("link", { name: "Support" })) {
       expect(link).toHaveAttribute("href", "/support");
     }
+    const feedback = screen.getByRole("link", { name: "Give us feedback" });
+    expect(feedback).toHaveAttribute("href", "/feedback");
+    expect(feedback).toHaveAccessibleDescription(/need help/i);
+  });
+
+  it("drops the footer's feedback banner on /feedback only, keeping every other help link (Law 41)", () => {
+    const { container } = render(<FeedbackPage page="feedback" />);
+    const footer = within(container.querySelector("footer") as HTMLElement);
+    expect(footer.queryByRole("link", { name: "Give us feedback" })).toBeNull();
+    expect(footer.getByRole("link", { name: "Support" })).toHaveAttribute("href", "/support");
+    expect(footer.getByRole("link", { name: "Support desk" })).toHaveAttribute("href", supportDeskUrl("home"));
+    cleanup();
+    render(<FeedbackPage page="support" />);
     expect(screen.getByRole("link", { name: "Give us feedback" })).toHaveAttribute("href", "/feedback");
-    expect(container).toHaveTextContent(/runs no mailbox of its own/i);
   });
 
   it("publishes no Moving mailbox, only the shared desk address", () => {
