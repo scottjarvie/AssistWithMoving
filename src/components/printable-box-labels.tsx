@@ -83,6 +83,12 @@ export function PrintableBoxLabels({
   return (
     <div className="p-4 sm:p-6">
       <style>{`
+        /* Labels are white paper in both modes, so their ink stays dark. */
+        .box-label {
+          --foreground: oklch(0.17 0.015 85);
+          --muted-foreground: oklch(0.47 0.026 83);
+          --border: oklch(0.86 0.017 94);
+        }
         @page { size: ${preset.pageSize}; margin: ${preset.printMargin}; }
         @media print {
           header, aside, .print-hidden { display: none !important; }

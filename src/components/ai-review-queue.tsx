@@ -534,7 +534,7 @@ function AiReviewEntryCard({
       className="rounded-md border border-border bg-card p-3"
     >
       <div className="flex items-start justify-between gap-3">
-        <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+        <label className="mt-1 flex pointer-coarse:min-h-11 items-center gap-2 text-xs text-muted-foreground">
           <input
             type="checkbox"
             className="size-3.5 accent-primary"

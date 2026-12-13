@@ -854,7 +854,7 @@ export function ApiKeyManager({
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {apiKeyScopeOptions.map(([scope, label]) => (
-              <label key={scope} className="flex items-center gap-2 text-sm">
+              <label key={scope} className="flex min-h-11 items-center gap-2 text-sm">
                 <input
                   type="checkbox"
                   checked={scopes.includes(scope)}

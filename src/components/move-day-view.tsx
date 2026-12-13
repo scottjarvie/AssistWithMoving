@@ -886,7 +886,7 @@ export function MoveDayView({
                       details while helpers are handling boxes.
                     </p>
                   </div>
-                  <label className="flex items-center gap-2 text-sm">
+                  <label className="flex pointer-coarse:min-h-11 items-center gap-2 text-sm">
                     <input
                       type="checkbox"
                       className="size-4 accent-primary"

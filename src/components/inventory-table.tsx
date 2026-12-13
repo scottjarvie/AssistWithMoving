@@ -455,7 +455,7 @@ function InventoryItemCard({
         className="absolute inset-y-0 left-12 right-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-ring"
       />
       <label
-        className="flex min-h-11 min-w-9 items-center justify-center"
+        className="flex min-h-11 min-w-11 items-center justify-center"
         aria-label={`Select ${item.name}`}
       >
         <Checkbox
@@ -1271,10 +1271,9 @@ export function InventoryTable({
                         return (
                           <label
                             key={column.id}
-                            className="flex items-start gap-2 rounded-md border border-border px-2 py-1.5 text-sm"
+                            className="flex min-h-11 items-center gap-2 rounded-md border border-border px-2 py-1.5 text-sm"
                           >
                             <Checkbox
-                              className="mt-0.5"
                               checked={visible}
                               aria-label={`Toggle ${
                                 column.meta?.label ??

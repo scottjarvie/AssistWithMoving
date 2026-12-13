@@ -100,7 +100,7 @@ function FlagField({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex items-center gap-2 rounded-md border border-border px-2.5 py-2 text-sm">
+    <label className="flex pointer-coarse:min-h-11 items-center gap-2 rounded-md border border-border px-2.5 py-2 text-sm">
       <input
         type="checkbox"
         className="size-3.5 accent-primary"

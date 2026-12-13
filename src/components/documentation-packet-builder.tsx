@@ -1364,7 +1364,7 @@ function OptionGroup<TValue extends string>({
       <h3 className="text-sm font-medium">{title}</h3>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         {options.map(([value, label]) => (
-          <label key={value} className="flex items-center gap-2 text-sm">
+          <label key={value} className="flex pointer-coarse:min-h-11 items-center gap-2 text-sm">
             <input
               type="checkbox"
               checked={selected.includes(value)}
