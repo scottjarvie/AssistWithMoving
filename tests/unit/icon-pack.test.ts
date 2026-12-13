@@ -77,6 +77,6 @@ describe("Assist Icon Pack v2 subset", () => {
     // Law 30: the prompts climb, and the cue is wordless but announced.
     const levels = movingPrompts.map((prompt) => prompt.level);
     expect(levels).toEqual([...levels].sort());
-    expect(html).toContain('aria-label="Level 3 of 3"');
+    expect(html).toContain('aria-label="Depth 3 of 3"');
   });
 });

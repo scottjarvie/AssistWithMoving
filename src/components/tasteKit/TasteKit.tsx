@@ -1,4 +1,4 @@
-// assist-taste-kit-ui v0.2.0 sha256:f7e78df923a89ba9f6658e3ce6f191864b6f86cb31487ef647efd45deeedfa0f
+// assist-taste-kit-ui v0.2.1 sha256:6a366b35c815dcf8e0d5139fe083c15cc25b8e394149fccf11a317f173086101
 // Synced from assistwithlife shared/taste-kit/TasteKit.tsx. Do not edit here; change it upstream and re-sync.
 "use client";
 
@@ -39,6 +39,8 @@ import {
   pageRangeLabel,
   placeAnchoredMenu,
   promptLevelLabel,
+  PROMPT_LADDER_SCALE,
+  type PromptLadderScale,
   provenanceLabel,
   provenanceSummary,
   type AppearanceChoice,
@@ -53,7 +55,7 @@ import { TasteIcon, UniversalProDiamond, type TasteIconName } from "./icons";
  * React only, no Radix, no icon library. Styles live in taste-kit.css under the `awk-` prefix and
  * read AW-TOKENS v1 roles with fallbacks, so every site keeps its own palette and personality.
  */
-export const TASTE_UI_VERSION = "0.2.0";
+export const TASTE_UI_VERSION = "0.2.1";
 
 export { UniversalProDiamond, TasteIcon };
 export type { TasteIconName };
@@ -1302,27 +1304,48 @@ export type LadderPrompt = {
   art?: ReactNode;
 };
 
-/** Wordless level pips: filled dots out of three, named for screen readers. */
-export function PromptLevelPips({ level }: { level: PromptLevel }) {
+/**
+ * Wordless level pips: filled bars out of three, named for screen readers ("Depth 2 of 3").
+ * Pass `decorative` when nearby text already says what they mean.
+ */
+export function PromptLevelPips({ level, decorative = false }: { level: PromptLevel; decorative?: boolean }) {
+  const bars = [1, 2, 3].map((step) => <span key={step} data-on={step <= level ? "" : undefined} />);
+  return decorative
+    ? <span className="awk-pips" aria-hidden="true">{bars}</span>
+    : <span className="awk-pips" role="img" aria-label={promptLevelLabel(level)}>{bars}</span>;
+}
+
+/** The ladder's quiet key: one bar, "Quick → Deep", three bars. Read aloud as "Depth: quick to deep". */
+function PromptLadderKey({ scale }: { scale: PromptLadderScale }) {
   return (
-    <span className="awk-pips" role="img" aria-label={promptLevelLabel(level)}>
-      {[1, 2, 3].map((step) => <span key={step} data-on={step <= level ? "" : undefined} />)}
-    </span>
+    <p className="awk-ladder-key">
+      <span className="awk-sr-only">Depth: </span>
+      <PromptLevelPips level={1} decorative />
+      <span>{scale.from}</span>
+      <span aria-hidden="true">→</span>
+      <span className="awk-sr-only"> to </span>
+      <span>{scale.to}</span>
+      <PromptLevelPips level={3} decorative />
+    </p>
   );
 }
 
 /**
  * A prompt ladder (Taste Law 30): short copyable prompts that climb from simple to deep. It
- * replaces scenario essays. No captions; each copy icon names the prompt it copies.
+ * replaces scenario essays. No captions; each copy icon names the prompt it copies. A one-line
+ * key ("Quick → Deep", drawn with the same pips) says what the pips mean; `scale={false}` hides it.
  */
 export function PromptLadder({
   prompts,
   label = "Things you could ask your AI",
+  scale = PROMPT_LADDER_SCALE,
   onCopy,
   className,
 }: {
   prompts: LadderPrompt[];
   label?: string;
+  /** The key's two ends. Defaults to Quick → Deep. */
+  scale?: PromptLadderScale | false;
   onCopy?: (prompt: LadderPrompt) => void;
   className?: string;
 }) {
@@ -1334,6 +1357,7 @@ export function PromptLadder({
   const message = result ? (result.ok ? "Copied" : "Couldn't copy") : "";
   return (
     <div className={cx("awk-ladder-wrap", className)}>
+      {scale && prompts.length > 0 ? <PromptLadderKey scale={scale} /> : null}
       <ol className="awk-ladder" aria-label={label}>
         {prompts.map((item, index) => {
           const key = item.id ?? String(index);

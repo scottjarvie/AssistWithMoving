@@ -1,6 +1,6 @@
-/* assist-taste-kit-css v0.2.0 sha256:5df9d056f1b0a5b8828745f222837b0e0978f023de48179f0017a8e9e7f123d1 */
+/* assist-taste-kit-css v0.2.1 sha256:d70134c715b3d883cac3e2854eb1bc1440aeaef27b648ad9d18b812d29aa5d3b */
 /* Synced from assistwithlife shared/taste-kit/taste-kit.css. Do not edit here; change it upstream and re-sync. */
-/* Assist With Taste Kit: TASTE_CSS_VERSION = "0.2.0"
+/* Assist With Taste Kit: TASTE_CSS_VERSION = "0.2.1"
  *
  * Plain CSS for Tailwind and plain-CSS sites alike. Every class starts with `awk-`. Colours,
  * radii and motion read, in order: a `--awk-*` override (set on any ancestor), the site's
@@ -932,6 +932,46 @@
 .awk-pips > span:nth-child(2) { height: 13px; }
 .awk-pips > span:nth-child(3) { height: 18px; }
 .awk-pips > span[data-on] { background: currentColor; }
+/* The ladder's key: one quiet line, the same pips at each end of "Quick → Deep". */
+.awk-ladder-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+  margin: 0 0 4px;
+  color: var(--awk-ink-2, var(--ink-2, #4a524d));
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Family rail (Taste Law 34): one scrolling line of family links, then an "All N" button.
+   The track starts on the page gutter, fades out a short way before a hairline divider, and
+   keeps a tail so its last link can scroll fully clear of the fade. No label sits half-faded
+   against the button. Classes only: each site keeps its own markup and data. */
+.awk-familyrail { display: flex; align-items: center; min-width: 0; }
+.awk-familyrail-track {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding-inline-start: var(--awk-familyrail-inset, max(16px, env(safe-area-inset-left)));
+  scroll-padding-inline: var(--awk-familyrail-inset, 16px) var(--awk-familyrail-fade, 28px);
+}
+.awk-familyrail-track::-webkit-scrollbar { display: none; }
+.awk-familyrail-track > * { flex: none; }
+.awk-familyrail-track::after { content: ""; flex: none; width: var(--awk-familyrail-fade, 28px); }
+.awk-familyrail-track:has(+ .awk-familyrail-all) {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--awk-familyrail-fade, 28px)), transparent);
+}
+.awk-familyrail-all {
+  flex: none;
+  min-height: var(--tap-min, 44px);
+  margin-inline-start: 6px;
+  border-inline-start: 1px solid var(--awk-line, var(--line, rgba(20, 24, 22, 0.12)));
+}
 .awk-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Pagination: the range, then one line of 44px links. */

@@ -1,4 +1,4 @@
-// assist-taste-kit-contract v0.2.0 sha256:96902525ee59abc4fc09c4bec46f1659e36df0855ae55f2fef1cf5133ddcb9fa
+// assist-taste-kit-contract v0.2.1 sha256:19c4d664e3da218c54a5c7c611c91ab11bc93f625979c0376bec6457bf34f6ba
 // Synced from assistwithlife shared/taste-kit/contract.ts. Do not edit here; change it upstream and re-sync.
 /**
  * Assist With Taste Kit: the pure rules behind the shared interaction grammar.
@@ -7,7 +7,7 @@
  * numbers drive the components, the CSS and the phone checks. Exports are a contract with
  * every site that syncs this file: add, never rename.
  */
-export const TASTE_CONTRACT_VERSION = "0.2.0";
+export const TASTE_CONTRACT_VERSION = "0.2.1";
 
 /** How long a finger must rest on an icon before its label shows (Scott, decision 4a). */
 export const TASTE_PRESS_HOLD_MS = 400;
@@ -467,10 +467,14 @@ export function pageHref(pathname: string, search: string, page: number, pagePar
 
 export type PromptLevel = 1 | 2 | 3;
 
-/** The spoken form of the wordless level pips. */
+/** The spoken form of the wordless level pips: how deep the prompt goes. */
 export function promptLevelLabel(level: PromptLevel): string {
-  return `Level ${level} of 3`;
+  return `Depth ${level} of 3`;
 }
+
+/** The visible key above a prompt ladder: one bar is quick, three bars go deep. */
+export const PROMPT_LADDER_SCALE = { from: "Quick", to: "Deep" } as const;
+export type PromptLadderScale = { from: string; to: string };
 
 export type AppearanceChoice = "light" | "dark" | "system";
 
