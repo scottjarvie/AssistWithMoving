@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronsUpDown, Plus } from "lucide-react";
 
 import { useMoveWorkspace } from "@/components/move-workspace-context";
+import { clearMoveUrlState } from "@/components/url-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -55,8 +56,9 @@ export function MoveSwitcher() {
   }
 
   function switchMove(nextMoveId: (typeof activeMoves)[number]["_id"]) {
-    selectMove(nextMoveId);
     const target = buildMoveSwitchTarget(pathname, nextMoveId);
+    if (!target && nextMoveId !== moveId) clearMoveUrlState();
+    selectMove(nextMoveId);
     if (target) {
       router.replace(target);
     }

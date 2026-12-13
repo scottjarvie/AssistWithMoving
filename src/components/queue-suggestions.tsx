@@ -1,12 +1,18 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, usePaginatedQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { UrlPager } from "@/components/url-pager";
+import {
+  KeepLookingNotice,
+  READ_BATCH,
+  READ_BUDGET,
+  useReadAhead,
+} from "@/components/read-ahead";
+import { PastEndNotice, UrlPager } from "@/components/url-pager";
 import { When } from "@/components/when";
 import { pageCount } from "@/components/tasteKit/contract";
 import { toastError } from "@/lib/toast";
@@ -27,9 +33,12 @@ export function SuggestionPanel({
   onReview,
   loading = false,
   pager,
+  notice,
 }: {
   loading?: boolean;
   pager?: React.ReactNode;
+  /** Says why rows are missing, with a way on. Takes the empty text's place. */
+  notice?: React.ReactNode;
   items: Suggestion[];
   count: number | null;
   archived: boolean;
@@ -102,11 +111,11 @@ export function SuggestionPanel({
           </p>
           <div id="queue-suggestion-list" className="scroll-mt-20">
           {!items.length ? (
-            <p role="status">
-              {loading || count === null ? "Loading…" : pager
-                  ? "Nothing on this page."
-                  : "Nothing waiting here."}
-            </p>
+            loading || count === null ? (
+              <p role="status">Loading…</p>
+            ) : notice ? null : (
+              <p role="status">Nothing waiting here.</p>
+            )
           ) : (
             items.map((item) => (
               <article
@@ -258,6 +267,7 @@ export function SuggestionPanel({
           )}
           </div>
           {loading ? null : pager}
+          {loading || count === null ? null : notice}
         </div>
       ) : null}
     </section>
@@ -282,53 +292,79 @@ export function QueueSuggestions({
   const suggestions = usePaginatedQuery(
     api.queue.suggestionPage,
     { householdId, moveId, archived },
-    { initialNumItems: 50 },
+    { initialNumItems: READ_BATCH },
   );
   const counts = useQuery(api.queue.counts, { householdId, moveId });
   const review = useMutation(api.queue.reviewSuggestion);
 
-  // Read up to this page and one row past it, so "next" is never a dead end.
-  const wanted = page * SUGGESTION_PAGE_SIZE + 1;
-  const { status, results, loadMore } = suggestions;
-  useEffect(() => {
-    if (active && status === "CanLoadMore" && results.length < wanted) {
-      loadMore(50);
-    }
-  }, [active, status, results.length, wanted, loadMore]);
-
+  const { status, results } = suggestions;
+  // The server counts open suggestions, not archived ones.
+  const counted = archived ? undefined : counts?.suggestions;
   const total =
     status === "Exhausted"
       ? results.length
-      : archived
+      : counted === undefined
         ? undefined
-        : counts?.suggestions;
-  const current =
-    total === undefined
-      ? page
-      : Math.min(page, pageCount(total, SUGGESTION_PAGE_SIZE));
-  const shown = results.slice(
-    (current - 1) * SUGGESTION_PAGE_SIZE,
-    current * SUGGESTION_PAGE_SIZE,
+        : Math.max(counted, results.length);
+  const last =
+    total === undefined ? undefined : pageCount(total, SUGGESTION_PAGE_SIZE);
+  const pastEnd = last !== undefined && page > last;
+  // Read up to this page and one row past it, so "next" is never a dead end.
+  const read = useReadAhead(
+    suggestions,
+    `${archived}|${page}`,
+    active && !pastEnd ? page * SUGGESTION_PAGE_SIZE + 1 : 0,
+    counted === undefined ? READ_BUDGET : Infinity,
   );
+  const shown = results.slice(
+    (page - 1) * SUGGESTION_PAGE_SIZE,
+    page * SUGGESTION_PAGE_SIZE,
+  );
+  const stopped =
+    !read.reading &&
+    read.more &&
+    !pastEnd &&
+    results.length <= page * SUGGESTION_PAGE_SIZE;
   return (
     <SuggestionPanel
       items={shown}
       count={counts?.suggestions ?? null}
       archived={archived}
       active={active}
-      loading={status !== "Exhausted" && shown.length === 0}
+      loading={read.reading && shown.length === 0}
       pager={
-        // An emptied or out-of-range page keeps its way back to page 1.
-        shown.length || current > 1 ? (
+        shown.length ? (
           <UrlPager
-            page={current}
+            page={page}
             pageSize={SUGGESTION_PAGE_SIZE}
             total={total}
             shown={shown.length}
-            hasNext={results.length > current * SUGGESTION_PAGE_SIZE}
+            hasNext={results.length > page * SUGGESTION_PAGE_SIZE}
             label={archived ? "Archived pages" : "AI suggestion pages"}
             listId="queue-suggestion-list"
           />
+        ) : null
+      }
+      notice={
+        pastEnd ? (
+          <PastEndNotice
+            page={page}
+            last={last}
+            total={total}
+            listId="queue-suggestion-list"
+          />
+        ) : stopped ? (
+          <KeepLookingNotice
+            page={shown.length ? 1 : page}
+            lastFound={pageCount(results.length, SUGGESTION_PAGE_SIZE)}
+            listId="queue-suggestion-list"
+            onKeepLooking={read.keepLooking}
+          >
+            {shown.length
+              ? null
+              : `Nothing on page ${page.toLocaleString("en-US")} so far. `}
+            Older ones have not been read yet.
+          </KeepLookingNotice>
         ) : null
       }
       onArchived={(next) => onViewChange({ active: true, archived: next })}

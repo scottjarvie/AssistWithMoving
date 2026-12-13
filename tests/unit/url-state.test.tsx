@@ -69,15 +69,6 @@ describe("a list whose view lives in the address", () => {
     expect(window.location.search).toBe("?show=even&page=2");
   });
 
-  it("shows the last page, with a way back, for a page past the end", () => {
-    window.history.replaceState(null, "", "/rows?page=99");
-    render(<List />);
-    expect(screen.getByText("51–60 of 60")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Previous page" }),
-    ).toHaveAttribute("href", "/rows?page=2");
-  });
-
   it("ignores a filter value the list does not have", () => {
     window.history.replaceState(null, "", "/rows?show=nonsense");
     render(<List />);

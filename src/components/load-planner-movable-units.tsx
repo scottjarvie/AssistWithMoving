@@ -12,7 +12,7 @@ import {
   MovableUnitFollowUpQueue,
   MovableUnitMeasurementRoute,
 } from "@/components/load-planner-follow-ups";
-import { UrlPager } from "@/components/url-pager";
+import { PastEndNotice, UrlPager } from "@/components/url-pager";
 import { usePagedRows } from "@/components/url-state";
 import { MetricPill } from "@/components/load-planner-metric-pill";
 import {
@@ -97,10 +97,12 @@ export function MovableUnitsPanel({
       ),
     [units, filter, normalizedSearch],
   );
-  const { page, rows: displayedUnits } = usePagedRows(
-    filteredUnits,
-    movableUnitsPageSize,
-  );
+  const {
+    page,
+    rows: displayedUnits,
+    last,
+    pastEnd,
+  } = usePagedRows(filteredUnits, movableUnitsPageSize);
   const selectedUnits = filteredUnits.filter((unit) =>
     selectedUnitIds.includes(unit.id),
   );
@@ -368,6 +370,13 @@ export function MovableUnitsPanel({
 
       {loading ? (
         <Skeleton className="h-72 rounded-md" />
+      ) : pastEnd ? (
+        <PastEndNotice
+          page={page}
+          last={last}
+          total={filteredUnits.length}
+          listId="planner-units"
+        />
       ) : filteredUnits.length ? (
         <div id="planner-units" className="scroll-mt-20 space-y-3">
           {usesDesktopUnitTable === undefined ? (

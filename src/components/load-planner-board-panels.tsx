@@ -289,28 +289,30 @@ export function UnboxedItemsPanel({
         <PackageOpen className="size-4 text-primary" aria-hidden="true" />
       </div>
       {unboxedItems.length ? (
-        <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-          {shown.map((item) => (
-            <div
-              key={item._id}
-              className="border-b border-border py-2 text-sm"
-            >
-              <div className="font-medium">{item.name}</div>
-              <div className="mt-1 flex flex-wrap gap-1">
-                <Badge variant="outline">{item.room ?? "room unset"}</Badge>
-                <Badge variant="outline">{item.status}</Badge>
-                {item.highValue ? (
-                  <Badge variant="secondary">high value</Badge>
-                ) : null}
-                {item.requiresPersonalTransport ? (
-                  <Badge variant="secondary">personal</Badge>
-                ) : null}
-                {item.planningDefaultKeys.includes("firstNight") ? (
-                  <Badge variant="secondary">first night</Badge>
-                ) : null}
+        <div className="mt-3 space-y-3">
+          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {shown.map((item) => (
+              <div
+                key={item._id}
+                className="border-b border-border py-2 text-sm"
+              >
+                <div className="font-medium">{item.name}</div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  <Badge variant="outline">{item.room ?? "room unset"}</Badge>
+                  <Badge variant="outline">{item.status}</Badge>
+                  {item.highValue ? (
+                    <Badge variant="secondary">high value</Badge>
+                  ) : null}
+                  {item.requiresPersonalTransport ? (
+                    <Badge variant="secondary">personal</Badge>
+                  ) : null}
+                  {item.planningDefaultKeys.includes("firstNight") ? (
+                    <Badge variant="secondary">first night</Badge>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
           {pager("loose items")}
         </div>
       ) : (

@@ -45,7 +45,7 @@ import { useMoveWorkspace } from "@/components/move-workspace-context";
 import { ItemDetailSheet } from "@/components/item-detail-sheet";
 import { buildBoxLookupPath } from "@/lib/box-labels";
 import { toastSaved, toastError } from "@/lib/toast";
-import { UrlPager } from "@/components/url-pager";
+import { PastEndNotice, UrlPager } from "@/components/url-pager";
 import { usePagedRows, useUrlState } from "@/components/url-state";
 import { useScrollRestoration } from "@/components/use-scroll-restoration";
 import {
@@ -944,10 +944,13 @@ function ContainerDetail({
     [container.entries],
   );
   const Icon = container.icon;
-  const { page, rows: pageEntries, total } = usePagedRows(
-    visibleEntries,
-    ENTRY_PAGE_SIZE,
-  );
+  const {
+    page,
+    rows: pageEntries,
+    total,
+    last,
+    pastEnd,
+  } = usePagedRows(visibleEntries, ENTRY_PAGE_SIZE);
 
   return (
     <div className="space-y-3">
@@ -1105,7 +1108,14 @@ function ContainerDetail({
       </div>
 
       {/* Entry list */}
-      {visibleEntries.length === 0 ? (
+      {pastEnd ? (
+        <PastEndNotice
+          page={page}
+          last={last}
+          total={total}
+          listId="organizer-entries"
+        />
+      ) : visibleEntries.length === 0 ? (
         <p className="py-4 text-sm text-muted-foreground">
           {container.entries.length === 0
             ? "Nothing here yet."

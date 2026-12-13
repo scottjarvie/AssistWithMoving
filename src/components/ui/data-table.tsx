@@ -25,7 +25,7 @@ import {
 } from "lucide-react"
 
 import { pageCount } from "@/components/tasteKit/contract"
-import { UrlPager, useUrlPage } from "@/components/url-pager"
+import { PastEndNotice, UrlPager, useUrlPage } from "@/components/url-pager"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -338,7 +338,7 @@ export function DataTable<TData>({
   )
 
   const listId = React.useId()
-  const askedPage = useUrlPage()
+  const page = useUrlPage()
 
   const resolvedColumns = React.useMemo<ColumnDef<TData, unknown>[]>(() => {
     if (!enableRowSelection) {
@@ -388,7 +388,7 @@ export function DataTable<TData>({
       columnFilters,
       columnVisibility,
       rowSelection,
-      pagination: { pageIndex: askedPage - 1, pageSize },
+      pagination: { pageIndex: page - 1, pageSize },
     },
     autoResetPageIndex: false,
     enableRowSelection,
@@ -402,19 +402,9 @@ export function DataTable<TData>({
     getPaginationRowModel: getPaginationRowModel(),
   })
 
-  // A page past the end (a filter narrowed the list, or an old link) shows the
-  // last page that exists.
   const filteredRowCount = table.getFilteredRowModel().rows.length
-  const page = Math.min(askedPage, pageCount(filteredRowCount, pageSize))
-  if (page !== askedPage) {
-    table.setOptions((previous) => ({
-      ...previous,
-      state: {
-        ...previous.state,
-        pagination: { pageIndex: page - 1, pageSize },
-      },
-    }))
-  }
+  const lastPage = pageCount(filteredRowCount, pageSize)
+  const pastEnd = page > lastPage
 
   const clearSelection = React.useCallback(() => {
     setRowSelection({})
@@ -603,13 +593,20 @@ export function DataTable<TData>({
             </div>
           ) : null}
         </>
+      ) : pastEnd ? (
+        <PastEndNotice
+          page={page}
+          last={lastPage}
+          total={filteredRowCount}
+          listId={listId}
+        />
       ) : (
         emptyState ?? (
           <EmptyState title="Nothing here yet" description="No rows to show." />
         )
       )}
 
-      {filteredRowCount > pageSize ? (
+      {!pastEnd && filteredRowCount > pageSize ? (
         <UrlPager
           page={page}
           pageSize={pageSize}

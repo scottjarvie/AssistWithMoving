@@ -65,19 +65,54 @@ export function useUrlState<T extends string>(
   return [held ? held.value : fromUrl, setValue];
 }
 
-/** The rows for the page in the address, and the page number once clamped. */
+/**
+ * Something that is not in the address changed what the list holds (a tab, the
+ * active move), so the page number in the address no longer means anything.
+ */
+export function resetUrlPage(pageParam = "page") {
+  replaceUrlParam(pageParam, null, { pageParam });
+}
+
+/** `owner` choices that mean the same thing in every move. */
+const SHARED_OWNERS = ["all", "unassigned"];
+
+/**
+ * Call before switching the active move on a page that has no move in its
+ * address. The page number, the open container (`in`), the room (`group`) and a
+ * chosen person (`owner`) belong to the move being left; searches, sorts and
+ * every other filter carry over.
+ */
+export function clearMoveUrlState() {
+  const url = new URL(window.location.href);
+  const before = url.search;
+  for (const param of ["page", "in", "group"]) url.searchParams.delete(param);
+  if (!SHARED_OWNERS.includes(url.searchParams.get("owner") ?? "all")) {
+    url.searchParams.delete("owner");
+  }
+  if (url.search === before) return;
+  try {
+    window.history.replaceState(null, "", url);
+  } catch {
+    // Browsers limit how often the address may change; the view still works.
+  }
+}
+
+/**
+ * The rows for the page in the address. A page past the end has no rows and
+ * `pastEnd` set: show `PastEndNotice`, never another page's rows.
+ */
 export function usePagedRows<T>(
   rows: readonly T[],
   pageSize: number,
   pageParam = "page",
 ) {
-  const asked = parsePageParam(useSearchParams()?.get(pageParam));
-  const page = Math.min(asked, Math.max(1, pageCount(rows.length, pageSize)));
+  const page = parsePageParam(useSearchParams()?.get(pageParam));
+  const last = pageCount(rows.length, pageSize);
   const visible = useMemo(
     () => rows.slice((page - 1) * pageSize, page * pageSize),
     [page, pageSize, rows],
   );
-  return { page, rows: visible, total: rows.length };
+  return { page, rows: visible, total: rows.length, last, pastEnd: page > last };
 }
 
 /** Column-header sorting as one address value: `name`, or `-name` for descending. */

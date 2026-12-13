@@ -20,6 +20,13 @@ const photoData = vi.hoisted(() => ({
     url: "https://example.com/original.jpg",
   })),
   updateEvidence: vi.fn(),
+  photos: null as unknown[] | null,
+  summary: null as Record<string, number> | null | undefined,
+}));
+
+vi.mock("next/navigation", () => import("../helpers/live-navigation"));
+vi.mock("next/link", async () => ({
+  default: (await import("../helpers/live-navigation")).LiveLink,
 }));
 
 vi.mock("../../convex/_generated/api", () => ({
@@ -35,6 +42,15 @@ vi.mock("convex/react", () => ({
   },
   useMutation: () => photoData.updateEvidence,
   useQuery: (query: string) => {
+    if (query === apiMock.photos.listForMove && photoData.photos) {
+      return photoData.photos;
+    }
+    if (
+      query === apiMock.photos.evidenceSummary &&
+      photoData.summary !== null
+    ) {
+      return photoData.summary;
+    }
     if (query === apiMock.photos.listForMove) {
       return [
         {
@@ -112,6 +128,8 @@ import { PhotoReviewWorkspace } from "@/components/photo-review-workspace";
 describe("PhotoReviewWorkspace", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    photoData.photos = null;
+    photoData.summary = null;
   });
 
   it("keeps photo cards scan-first and moves review controls into one selected panel", async () => {
@@ -192,5 +210,133 @@ describe("PhotoReviewWorkspace", () => {
     expect(
       screen.getByRole("button", { name: "Review Garage shelf photo" }),
     ).toBeInTheDocument();
+  });
+
+  describe("with a full list of 120", () => {
+    // Every fourth photo needs review; every third is sensitive.
+    const photos = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        _id: `photo_${index}`,
+        photoType: "serialNumber",
+        caption: `Photo ${index + 1}`,
+        room: "Garage",
+        privacyLevel: index % 3 ? "normal" : "sensitive",
+        visibilityScope: "private",
+        verificationStatus: index % 4 ? "verified" : "needsReview",
+        aiProcessed: true,
+        documentationProfileTypes: [],
+        derivativeRefs: {},
+        createdAt: 1,
+        updatedAt: 1,
+      }));
+    const summary = (overrides: Record<string, number>) => ({
+      photoCount: 120,
+      unassignedCount: 0,
+      needsReviewCount: 30,
+      sensitiveCount: 40,
+      highValueWithoutPhotoCount: 0,
+      ...overrides,
+    });
+    const open = (search = "") => {
+      window.history.replaceState(null, "", `/photos${search}`);
+      return render(
+        <PhotoReviewWorkspace
+          householdId={"household_123" as Id<"households">}
+          moveId={"move_123" as Id<"moves">}
+        />,
+      );
+    };
+
+    it("treats exactly 120 photos as all of them", () => {
+      photoData.photos = photos(120);
+      photoData.summary = summary({});
+      open();
+      expect(screen.getByText("1–24 of 120")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Page 5" })).toBeInTheDocument();
+      expect(screen.queryByText(/newest/)).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Serial: 120 photos" }),
+      ).toBeInTheDocument();
+    });
+
+    it("says newest 120 of 200 and never calls 120 the total", () => {
+      photoData.photos = photos(120);
+      photoData.summary = summary({
+        photoCount: 200,
+        unassignedCount: 7,
+        needsReviewCount: 50,
+        sensitiveCount: 40,
+      });
+      open();
+      expect(
+        screen.getByText("Showing the newest 120 of 200 photos."),
+      ).toBeInTheDocument();
+      expect(screen.getByText("1–24")).toBeInTheDocument();
+      expect(screen.queryByText(/of 120$/)).not.toBeInTheDocument();
+      for (const name of [
+        "All: 200 photos",
+        "Review: 50 photos",
+        "Unassigned: 7 photos",
+        "Sensitive: 40 photos",
+        "Serial: 120+ photos",
+      ]) {
+        expect(screen.getByRole("button", { name })).toBeInTheDocument();
+      }
+    });
+
+    it("ends the newest 120 at page 5 and says so past it", () => {
+      photoData.photos = photos(120);
+      photoData.summary = summary({ photoCount: 200 });
+      const view = open("?page=5");
+      expect(screen.getByText("97–120")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Next page" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      view.unmount();
+      open("?page=6");
+      expect(screen.getByText(/past the photos listed here/)).toHaveTextContent(
+        "Page 6 is past the photos listed here. Showing the newest 120 of 200 photos.",
+      );
+      expect(screen.getByRole("link", { name: "Go to page 5" })).toHaveAttribute(
+        "href",
+        "/photos?page=5",
+      );
+      expect(screen.queryByRole("button", { name: /^Review Photo/ })).toBeNull();
+    });
+
+    it("gives a filter its true total, and no total it cannot know", () => {
+      photoData.photos = photos(120);
+      photoData.summary = summary({ photoCount: 200, needsReviewCount: 50 });
+      const review = open("?view=review");
+      expect(
+        screen.getByText(
+          "Showing 30 of 50, found in the newest 120 of 200 photos.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByText("1–24")).toBeInTheDocument();
+      review.unmount();
+      // All 40 sensitive photos are in the list, so this total is exact.
+      const sensitive = open("?view=sensitive");
+      expect(screen.getByText("1–24 of 40")).toBeInTheDocument();
+      sensitive.unmount();
+      open("?view=serialNumber");
+      expect(
+        screen.getByText(
+          "Showing 120, found in the newest 120 of 200 photos.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("claims no total while the summary is still loading", () => {
+      photoData.photos = photos(120);
+      photoData.summary = undefined;
+      open();
+      expect(screen.getByText("1–24")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "All: 120+ photos" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/newest/)).not.toBeInTheDocument();
+    });
   });
 });

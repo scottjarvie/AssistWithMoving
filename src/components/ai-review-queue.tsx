@@ -7,7 +7,7 @@ import { Check, ListChecks, Pencil, X } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { UrlPager } from "@/components/url-pager";
+import { PastEndNotice, UrlPager } from "@/components/url-pager";
 import { usePagedRows, useUrlState } from "@/components/url-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -184,10 +184,12 @@ export function AiReviewQueue({
   const activeReviewFilter = reviewFilters.find(
     (filter) => filter.value === reviewFilter,
   );
-  const { page, rows: visibleEntries } = usePagedRows(
-    filteredEntries,
-    REVIEW_PAGE_SIZE,
-  );
+  const {
+    page,
+    rows: visibleEntries,
+    last,
+    pastEnd,
+  } = usePagedRows(filteredEntries, REVIEW_PAGE_SIZE);
   const filterCounts = useMemo(
     () =>
       reviewFilters.reduce<Record<AiReviewFilter, number>>(
@@ -413,6 +415,13 @@ export function AiReviewQueue({
             <Skeleton className="h-12 w-full" />
             <Skeleton className="h-12 w-4/5" />
           </div>
+        ) : pastEnd ? (
+          <PastEndNotice
+            page={page}
+            last={last}
+            total={filteredEntries.length}
+            listId="ai-review-list"
+          />
         ) : entries.length ? (
           <div id="ai-review-list" className="scroll-mt-20 space-y-3">
             {visibleEntries.length ? (

@@ -452,7 +452,7 @@ function InventoryItemCard({
         type="button"
         aria-label={`Open ${item.name}`}
         onClick={onOpenDetails}
-        className="absolute inset-y-0 left-12 right-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+        className="absolute inset-y-0 left-14 right-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-ring"
       />
       <label
         className="flex min-h-11 min-w-11 items-center justify-center"

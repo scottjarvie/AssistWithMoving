@@ -15,7 +15,7 @@ import {
 
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import { UrlPager } from "@/components/url-pager";
+import { PastEndNotice, UrlPager } from "@/components/url-pager";
 import { usePagedRows, useUrlState } from "@/components/url-state";
 import { PhotoUploadControl } from "@/components/photo-upload-control";
 import { Badge } from "@/components/ui/badge";
@@ -134,10 +134,36 @@ export function PhotoReviewWorkspace({
       },
     );
   }, [photos]);
-  const { page, rows: visiblePhotos } = usePagedRows(
-    filteredPhotos,
-    PHOTO_PAGE_SIZE,
-  );
+  const {
+    page,
+    rows: visiblePhotos,
+    last,
+    pastEnd,
+  } = usePagedRows(filteredPhotos, PHOTO_PAGE_SIZE);
+  // The list holds the newest PHOTO_LIMIT photos; the summary counts them all.
+  // Until the summary arrives a full list may or may not be everything.
+  const listedCount = photos?.length ?? 0;
+  const capped = Boolean(summary && summary.photoCount > listedCount);
+  const complete = summary ? !capped : listedCount < PHOTO_LIMIT;
+  const wholeCounts: Partial<Record<PhotoReviewFilterKey, number>> = summary
+    ? {
+        all: summary.photoCount,
+        unassigned: summary.unassignedCount,
+        review: summary.needsReviewCount,
+        sensitive: summary.sensitiveCount,
+      }
+    : {};
+  /** Every photo in a filter, or undefined when only the listed ones are known. */
+  const trueCount = (key: PhotoReviewFilterKey) =>
+    complete
+      ? filterCounts[key]
+      : wholeCounts[key] === undefined
+        ? undefined
+        : Math.max(wholeCounts[key], filterCounts[key]);
+  const filterTotal = trueCount(filter);
+  // Only a total the list really reaches may become page numbers.
+  const pagerTotal =
+    filterTotal === filteredPhotos.length ? filterTotal : undefined;
   const selectedPhoto =
     visiblePhotos.find((photo) => photo._id === selectedPhotoId) ??
     visiblePhotos[0] ??
@@ -183,6 +209,19 @@ export function PhotoReviewWorkspace({
       cancelled = true;
     };
   }, [getDisplayUrl, householdId, moveId, photoKey, visiblePhotos]);
+
+  /** What the list leaves out, said in real totals. */
+  function cappedPhotoNote() {
+    const listed = listedCount.toLocaleString("en-US");
+    const all = (summary?.photoCount ?? 0).toLocaleString("en-US");
+    if (filter === "all") return `Showing the newest ${listed} of ${all} photos.`;
+    const found = filteredPhotos.length.toLocaleString("en-US");
+    const ofTotal =
+      filterTotal === undefined
+        ? ""
+        : ` of ${filterTotal.toLocaleString("en-US")}`;
+    return `Showing ${found}${ofTotal}, found in the newest ${listed} of ${all} photos.`;
+  }
 
   async function updatePhotoPrivacy(
     photo: ReviewPhoto,
@@ -268,7 +307,9 @@ export function PhotoReviewWorkspace({
             <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
               {photoReviewFilters.map(({ key, label }) => {
                 const active = filter === key;
-                const count = filterCounts[key];
+                const total = trueCount(key);
+                const count =
+                  total === undefined ? `${filterCounts[key]}+` : `${total}`;
 
                 return (
                   <Button
@@ -306,6 +347,20 @@ export function PhotoReviewWorkspace({
                 <Skeleton key={index} className="aspect-square rounded-md" />
               ))}
             </div>
+          ) : pastEnd ? (
+            <PastEndNotice
+              page={page}
+              last={last}
+              total={filteredPhotos.length}
+              listId="photo-review-list"
+            >
+              {capped ? (
+                <>
+                  Page {page.toLocaleString("en-US")} is past the photos listed
+                  here. {cappedPhotoNote()}
+                </>
+              ) : null}
+            </PastEndNotice>
           ) : filteredPhotos.length ? (
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
               <div className="space-y-2">
@@ -375,14 +430,16 @@ export function PhotoReviewWorkspace({
                   <UrlPager
                     page={page}
                     pageSize={PHOTO_PAGE_SIZE}
-                    total={filteredPhotos.length}
+                    total={pagerTotal}
+                    shown={visiblePhotos.length}
+                    hasNext={page < last}
                     label="Photo pages"
                     listId="photo-review-list"
                   />
                 ) : null}
-                {photos.length >= PHOTO_LIMIT ? (
+                {capped ? (
                   <p className="text-sm text-muted-foreground">
-                    Counts cover the newest {PHOTO_LIMIT} photos.
+                    {cappedPhotoNote()}
                   </p>
                 ) : null}
               </div>
@@ -399,7 +456,7 @@ export function PhotoReviewWorkspace({
           ) : (
             <div className="py-3 text-sm text-muted-foreground">
               No {activeFilter?.emptyLabel ?? "photos"} match this review
-              filter.
+              filter. {capped ? cappedPhotoNote() : null}
             </div>
           )}
         </CardContent>
@@ -565,8 +622,8 @@ function getPhotoLabel(
   return photo.caption ?? photo.room ?? `${photo.photoType} photo`;
 }
 
-function formatPhotoCount(count: number) {
-  return `${count} ${count === 1 ? "photo" : "photos"}`;
+function formatPhotoCount(count: string) {
+  return `${count} ${count === "1" ? "photo" : "photos"}`;
 }
 
 function formatBytes(value?: number) {

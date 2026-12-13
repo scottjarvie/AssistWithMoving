@@ -24,8 +24,12 @@ import {
 
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import { UrlPager } from "@/components/url-pager";
-import { usePagedRows, useUrlState } from "@/components/url-state";
+import { PastEndNotice, UrlPager } from "@/components/url-pager";
+import {
+  resetUrlPage,
+  usePagedRows,
+  useUrlState,
+} from "@/components/url-state";
 import { MoveWorkspaceTabList } from "@/components/move-workspace-tab-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -514,6 +518,12 @@ export function MoveDayView({
   const boxPage = usePagedRows(filteredBoxes, BOX_PAGE_SIZE);
   const cachedPage = usePagedRows(filteredCachedBoxes, BOX_PAGE_SIZE);
 
+  // Each tab is its own list, so its pages start over.
+  function switchTask(task: string) {
+    resetUrlPage();
+    setMoveDayTask(task);
+  }
+
   function renderBoxPager({ page, total }: { page: number; total: number }) {
     if (total <= BOX_PAGE_SIZE) return null;
     return (
@@ -699,6 +709,18 @@ export function MoveDayView({
       );
     }
 
+    const shownPage = usingCachedBoxes ? cachedPage : boxPage;
+    if (shownPage.pastEnd) {
+      return (
+        <PastEndNotice
+          page={shownPage.page}
+          last={shownPage.last}
+          total={shownPage.total}
+          listId="move-day-boxes"
+        />
+      );
+    }
+
     if (usingCachedBoxes && filteredCachedBoxes.length) {
       return (
         <>
@@ -814,7 +836,7 @@ export function MoveDayView({
       <CardContent>
         <Tabs
           value={moveDayTask}
-          onValueChange={setMoveDayTask}
+          onValueChange={switchTask}
           className="gap-4"
         >
           <MoveWorkspaceTabList tabs={moveDayTabs} activeValue={moveDayTask} />

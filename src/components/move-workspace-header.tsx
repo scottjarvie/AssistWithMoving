@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 import type { Id } from "../../convex/_generated/dataModel";
 import { useMoveWorkspace } from "@/components/move-workspace-context";
+import { clearMoveUrlState } from "@/components/url-state";
 import { Badge } from "@/components/ui/badge";
 import { buildMoveSwitchTarget } from "@/lib/move-links";
 import { cn } from "@/lib/utils";
@@ -24,8 +25,9 @@ export function MoveWorkspaceHeader({
     useMoveWorkspace();
 
   function handleMoveChange(nextMoveId: Id<"moves">) {
-    selectMove(nextMoveId);
     const target = buildMoveSwitchTarget(pathname, nextMoveId);
+    if (!target && nextMoveId !== moveId) clearMoveUrlState();
+    selectMove(nextMoveId);
     if (target) {
       router.replace(target);
     }

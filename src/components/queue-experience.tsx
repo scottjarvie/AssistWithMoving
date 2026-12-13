@@ -9,7 +9,8 @@ import {
 } from "./manifest-tools";
 import { SectionHeader } from "./ledger/section-header";
 import { StepPager } from "./step-pager";
-import { UrlPager } from "./url-pager";
+import { KeepLookingNotice } from "./read-ahead";
+import { PastEndNotice, UrlPager } from "./url-pager";
 import { When } from "./when";
 import { pageCount } from "./tasteKit/contract";
 import Link from "next/link";
@@ -764,6 +765,7 @@ export function QueueDesk({
   page = 1,
   total,
   moreOnServer = false,
+  onKeepLooking,
   manifest,
   onCreateDirective,
   onSelectItem,
@@ -798,6 +800,8 @@ export function QueueDesk({
   total?: number;
   /** True while older handoffs are still unread, so nothing claims to be everything. */
   moreOnServer?: boolean;
+  /** Reads more handoffs when reading stopped before the end. */
+  onKeepLooking?: () => void;
   /** Search, source, order and layout, when the address holds them. */
   manifest?: ManifestState;
   onCreateDirective: (directive: string) => Promise<boolean>;
@@ -857,16 +861,29 @@ export function QueueDesk({
     ? visibleItems.length
     : narrowed
       ? undefined
-      : total;
-  const currentPage =
+      : total === undefined
+        ? undefined
+        : Math.max(total, visibleItems.length);
+  const lastPage =
     knownTotal === undefined
-      ? page
-      : Math.min(page, pageCount(knownTotal, QUEUE_PAGE_SIZE));
+      ? undefined
+      : pageCount(knownTotal, QUEUE_PAGE_SIZE);
+  const pastEnd = lastPage !== undefined && page > lastPage;
   const pageItems = visibleItems.slice(
-    (currentPage - 1) * QUEUE_PAGE_SIZE,
-    currentPage * QUEUE_PAGE_SIZE,
+    (page - 1) * QUEUE_PAGE_SIZE,
+    page * QUEUE_PAGE_SIZE,
   );
-  const reading = loading || (moreOnServer && pageItems.length === 0);
+  const reading =
+    loading ||
+    (moreOnServer && pageItems.length === 0 && !pastEnd && !onKeepLooking);
+  // Reading stopped at its budget: say so instead of calling this the end.
+  const stopped =
+    !reading &&
+    moreOnServer &&
+    !pastEnd &&
+    onKeepLooking !== undefined &&
+    visibleItems.length < (knownTotal ?? Infinity) &&
+    (tools.reverse || visibleItems.length <= page * QUEUE_PAGE_SIZE);
   const selectedItem = selectedItemKey
     ? (items.find(
         (item) =>
@@ -1074,11 +1091,16 @@ export function QueueDesk({
                   />
                 ))}
               </div>
-            ) : stateItems.length || currentPage > 1 ? (
+            ) : pastEnd ? (
+              <PastEndNotice
+                page={page}
+                last={lastPage}
+                total={knownTotal}
+                listId="queue-list"
+              />
+            ) : stopped ? null : stateItems.length || narrowed ? (
               <p role="status" className="py-4">
-                {currentPage > 1
-                  ? "Nothing on this page."
-                  : "No matching handoffs."}
+                No matching handoffs.
               </p>
             ) : (
               <div className="py-6">
@@ -1091,18 +1113,32 @@ export function QueueDesk({
               </div>
             )}
           </div>
-          {/* An emptied or out-of-range page keeps its way back to page 1. */}
-          {!reading && (pageItems.length || currentPage > 1) ? (
+          {!reading && pageItems.length ? (
             <UrlPager
               className="mt-3"
-              page={currentPage}
+              page={page}
               pageSize={QUEUE_PAGE_SIZE}
               total={knownTotal}
               shown={pageItems.length}
-              hasNext={visibleItems.length > currentPage * QUEUE_PAGE_SIZE}
+              hasNext={visibleItems.length > page * QUEUE_PAGE_SIZE}
               label="Queue pages"
               listId="queue-list"
             />
+          ) : null}
+          {stopped ? (
+            <KeepLookingNotice
+              page={pageItems.length ? 1 : page}
+              lastFound={pageCount(visibleItems.length, QUEUE_PAGE_SIZE)}
+              listId="queue-list"
+              onKeepLooking={onKeepLooking}
+            >
+              {pageItems.length
+                ? null
+                : `${narrowed ? "No matches" : "Nothing"} on page ${page.toLocaleString("en-US")} so far. `}
+              {tools.reverse
+                ? "Some handoffs have not been read yet, so the oldest may be missing."
+                : "Older handoffs have not been read yet."}
+            </KeepLookingNotice>
           ) : null}
         </section>
       </div>

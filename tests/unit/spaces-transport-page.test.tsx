@@ -208,4 +208,15 @@ describe("SpacesTransportPageContent (mobile-first)", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByText("Broken chair")).toBeInTheDocument();
   });
+
+  it("links back from a page the container does not have", () => {
+    window.history.replaceState(null, "", "/spaces?in=space_1&page=2");
+    render(<SpacesTransportPageContent />);
+    expect(screen.getByText(/Page 2 is past the end/)).toBeInTheDocument();
+    expect(screen.queryByText("Nothing here yet.")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to page 1" })).toHaveAttribute(
+      "href",
+      "/spaces?in=space_1",
+    );
+  });
 });

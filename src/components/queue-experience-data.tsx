@@ -10,6 +10,8 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { filterRows, type ManifestState } from "@/components/manifest-tools";
 import { useUrlPage } from "@/components/url-pager";
+import { READ_BATCH, READ_BUDGET, useReadAhead } from "@/components/read-ahead";
+import { pageCount } from "@/components/tasteKit/contract";
 import {
   QUEUE_PAGE_SIZE,
   QueueDesk,
@@ -178,7 +180,7 @@ export function QueueExperience({
           state: activeState === "everything" ? undefined : activeState,
         }
       : "skip",
-    { initialNumItems: QUEUE_BATCH },
+    { initialNumItems: READ_BATCH },
   );
   const captures = usePaginatedQuery(
     api.queue.listCaptureAdapter,
@@ -190,7 +192,7 @@ export function QueueExperience({
           state: activeState === "everything" ? undefined : activeState,
         }
       : "skip",
-    { initialNumItems: QUEUE_BATCH },
+    { initialNumItems: READ_BATCH },
   );
   const legacyCaptures = usePaginatedQuery(
     api.queue.listLegacyCaptureAdapter,
@@ -202,7 +204,7 @@ export function QueueExperience({
           state: activeState === "everything" ? undefined : activeState,
         }
       : "skip",
-    { initialNumItems: QUEUE_BATCH },
+    { initialNumItems: READ_BATCH },
   );
   const connectionStatus = useQuery(
     api.queue.connectionStatus,
@@ -219,45 +221,52 @@ export function QueueExperience({
           queueItemId: selectedCanonicalId as Id<"queueItems">,
         }
       : "skip",
-    { initialNumItems: QUEUE_BATCH },
+    { initialNumItems: READ_BATCH },
   );
   const createDirective = useMutation(api.queue.createDirective);
   const provideInput = useMutation(api.queue.provideInput);
   const reviewSuggestion = useMutation(api.queue.reviewSuggestion);
 
   // State is worked out after the indexed read (an expired lease changes it
-  // without a write), so a batch can come back short. Keep reading until every
-  // source covers this page and one row past it; search, a source filter and
+  // without a write), so a batch can come back short. Every source reads until
+  // it covers this page and one row past it; search, a source filter and
   // oldest-first need the whole Queue to be honest.
-  const needsEverything = Boolean(
-    manifest.query.trim() || manifest.facet || manifest.reverse,
+  const narrowed = Boolean(manifest.query.trim() || manifest.facet);
+  const counted = narrowed ? undefined : counts?.[activeState];
+  const beyondTheEnd =
+    counted !== undefined && page > pageCount(counted, QUEUE_PAGE_SIZE);
+  const wantedPerSource = beyondTheEnd
+    ? 0
+    : narrowed || manifest.reverse
+      ? Infinity
+      : page * QUEUE_PAGE_SIZE + 1;
+  // A counted page really exists, so it is read in full. Any other page number
+  // is only a guess: read a little, then ask.
+  const readBudget = counted === undefined ? READ_BUDGET : Infinity;
+  const view = [
+    selectedOwnerUserId ?? effectiveOwnerScope,
+    activeState,
+    page,
+    manifest.facet,
+    manifest.reverse,
+    manifest.query.trim(),
+  ].join("|");
+  const handoffRead = useReadAhead(handoffs, view, wantedPerSource, readBudget);
+  const captureRead = useReadAhead(captures, view, wantedPerSource, readBudget);
+  const legacyRead = useReadAhead(
+    legacyCaptures,
+    view,
+    wantedPerSource,
+    readBudget,
   );
-  const wantedPerSource = needsEverything
-    ? Infinity
-    : page * QUEUE_PAGE_SIZE + 1;
-  const sources = [
-    handoffs,
-    captures,
+  const reads = [
+    handoffRead,
+    captureRead,
     // Skipped when every owner is shown: the capture list already covers it.
-    ...(selectedOwnerUserId ? [legacyCaptures] : []),
+    ...(selectedOwnerUserId ? [legacyRead] : []),
   ];
-  useEffect(() => {
-    for (const source of sources) {
-      if (
-        source.status === "CanLoadMore" &&
-        source.results.length < wantedPerSource
-      ) {
-        source.loadMore(QUEUE_BATCH);
-      }
-    }
-  });
-  const moreOnServer = sources.some((source) => source.status !== "Exhausted");
-  const readingThisPage = sources.some(
-    (source) =>
-      source.status === "LoadingFirstPage" ||
-      (source.status !== "Exhausted" &&
-        source.results.length < wantedPerSource),
-  );
+  const moreOnServer = reads.some((read) => read.more);
+  const readingThisPage = reads.some((read) => read.reading);
 
   const currentHandoffs = handoffs.results.map((item) =>
     mapCanonicalItem(
@@ -367,6 +376,7 @@ export function QueueExperience({
       page={page}
       total={counts?.[activeState]}
       moreOnServer={moreOnServer}
+      onKeepLooking={() => reads.forEach((read) => read.keepLooking())}
       canCreateDirective={selectedOwnerUserId !== undefined}
       directiveTargetLabel={
         selectedOwnerUserId
@@ -417,8 +427,6 @@ export function QueueExperience({
     />
   );
 }
-
-const QUEUE_BATCH = 50;
 
 function readQueueView(value: string | null | undefined): QueueView {
   return value === "working" ||
