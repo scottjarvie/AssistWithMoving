@@ -75,7 +75,7 @@ function EnabledAccountMenu() {
 
   if (!isLoaded) {
     return (
-      <Button size="sm" variant="outline" disabled>
+      <Button size="sm" variant="outline" className="max-sm:size-11" disabled>
         <LockKeyhole aria-hidden="true" />
         <span className="max-sm:sr-only">Checking</span>
       </Button>
