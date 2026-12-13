@@ -127,7 +127,7 @@ export function ClaimsCenterPanel({
         {summary === undefined ? (
           <LoadingState />
         ) : summary.summary.claimItemCount === 0 ? (
-          <div className="flex items-start gap-3 rounded-md border border-dashed border-border p-4 text-sm">
+          <div className="flex items-start gap-3 py-3 text-sm">
             <FileText
               className="mt-0.5 size-4 text-primary"
               aria-hidden="true"
@@ -153,7 +153,7 @@ export function ClaimsCenterPanel({
             </TabsContent>
 
             <TabsContent value="metrics" id="claim-metrics">
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+              <div className="grid grid-cols-2 gap-2 xl:grid-cols-5">
                 <Metric
                   label="Claim items"
                   value={summary.summary.claimItemCount.toString()}
@@ -249,7 +249,7 @@ function TopClaimItems({
           return (
             <div
               key={item.itemId}
-              className="rounded-md border border-border bg-muted/20 p-3"
+              className="rounded-md bg-muted/40 p-3"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -396,7 +396,7 @@ function Metric({
         alert && "border-amber-500/35 bg-amber-500/10"
       )}
     >
-      <div className="text-xs font-medium uppercase tracking-normal text-muted-foreground">
+      <div className="text-xs font-medium text-muted-foreground">
         {label}
       </div>
       <div className="mt-2 font-mono text-2xl font-semibold leading-none">

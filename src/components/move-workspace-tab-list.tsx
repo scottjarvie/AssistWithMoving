@@ -9,6 +9,8 @@ type MoveWorkspaceTab = {
   description?: string;
   count?: number | string;
   countLabel?: string;
+  /** The panel's id, when it carries its own for deep links. */
+  panelId?: string;
 };
 
 export function MoveWorkspaceTabList({
@@ -32,6 +34,7 @@ export function MoveWorkspaceTabList({
               <TabsTrigger
                 key={tab.value}
                 value={tab.value}
+                {...(tab.panelId ? { "aria-controls": tab.panelId } : null)}
                 className={hasCount ? "gap-2" : undefined}
                 aria-label={
                   hasCount

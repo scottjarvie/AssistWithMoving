@@ -7,10 +7,11 @@
  */
 import type { Metadata } from "next";
 
-import { CopyTextButton } from "@/components/copy-text-button";
 import { HashTargetSettler } from "@/components/hash-target-settler";
-import { MovingExamples } from "@/components/landing/moving-examples";
-import { PublicBand, PublicPageChrome } from "@/components/public-page-chrome";
+import { movingParts } from "@/components/landing/moving-content";
+import { MovingPromptLadder } from "@/components/landing/moving-prompt-ladder";
+import { moreMovingPrompts, movingPrompts } from "@/components/landing/moving-prompts";
+import { PublicPageChrome } from "@/components/public-page-chrome";
 import { AiFamilyTabs } from "@/components/ai-family-tabs";
 import { AiHeroVisual } from "../ai-page-sections";
 
@@ -22,14 +23,6 @@ export const metadata: Metadata = {
 
 /** Sections that `/ai#…` bookmarks and direct links point at. */
 const IDEAS_SECTIONS = ["prompts", "moving-examples"] as const;
-
-const examplePrompts = [
-  "Create a move from Nashua, New Hampshire to Tucson, Arizona with my Ram truck, Toyota Tundra, trailer, and moving company shipment.",
-  "Add these photos as inventory in the Den. Estimate obvious fields, choose confidence from the evidence, and tell me what needs measuring later.",
-  "Add this packed office box with these photos, dimensions, weight, and the contents I describe.",
-  "Find everything marked sell and draft Facebook Marketplace titles, descriptions, price ranges, and research notes.",
-  "Build a move-day checklist for unboxed, fragile, high-value, first-night, or personal-transport items.",
-];
 
 export default function AiIdeasPage() {
   return (
@@ -47,28 +40,18 @@ export default function AiIdeasPage() {
           <h2 id="prompts-title" className="manifest-title">
             Things to <em>ask</em>
           </h2>
-          <ul className="mt-6 grid gap-3">
-            {examplePrompts.map((prompt, index) => (
-              <li
-                key={prompt}
-                className="flex items-start justify-between gap-3 rounded-xl border border-border bg-card p-4"
-              >
-                <blockquote className="min-w-0 text-sm leading-6">“{prompt}”</blockquote>
-                <CopyTextButton
-                  text={prompt}
-                  label="Copy"
-                  ariaLabel={`Copy idea ${index + 1}`}
-                  iconOnly="phone"
-                  className="min-h-11"
-                />
-              </li>
-            ))}
-          </ul>
+          <MovingPromptLadder
+            label="Things to ask"
+            prompts={[...movingPrompts, ...moreMovingPrompts].sort((a, b) => a.level - b.level)}
+          />
+        </section>
+        <section id="moving-examples" aria-labelledby="moving-examples-title" className="pb-8">
+          <h2 id="moving-examples-title" className="manifest-title">
+            For every <em>part of the move</em>
+          </h2>
+          <MovingPromptLadder label="One prompt for every part of the move" prompts={movingParts} />
         </section>
       </div>
-      <PublicBand>
-        <MovingExamples />
-      </PublicBand>
     </PublicPageChrome>
   );
 }

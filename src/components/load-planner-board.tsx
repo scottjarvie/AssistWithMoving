@@ -12,6 +12,7 @@ import {
   LoadPlannerZoneBoard,
   UnboxedItemsPanel,
 } from "@/components/load-planner-lazy-views";
+import { useUrlState } from "@/components/url-state";
 import { MovableUnitsPanel } from "@/components/load-planner-movable-units";
 import {
   matchesPlannerFilter,
@@ -133,8 +134,8 @@ function LoadPlannerBoardForMove({
     householdId && moveId ? { householdId, moveId } : "skip",
   );
 
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<PlannerFilter>("all");
+  const [search, setSearch] = useUrlState<string>("boxes", "");
+  const [filter, setFilter] = useUrlState<PlannerFilter>("show", "all");
   const [selectedBoxIds, setSelectedBoxIds] = useState<Id<"boxes">[]>([]);
   const [targetResourceId, setTargetResourceId] = useState("");
   const [targetZoneId, setTargetZoneId] = useState("");
@@ -142,9 +143,11 @@ function LoadPlannerBoardForMove({
   const [includeLockedInBulk, setIncludeLockedInBulk] = useState(false);
   const [activePlannerTask, setActivePlannerTask] =
     useState<LoadPlannerTask>("units");
-  const [unitSearch, setUnitSearch] = useState("");
-  const [unitKindFilter, setUnitKindFilter] =
-    useState<MovableUnitFilter>("all");
+  const [unitSearch, setUnitSearch] = useUrlState<string>("q", "");
+  const [unitKindFilter, setUnitKindFilter] = useUrlState<MovableUnitFilter>(
+    "kind",
+    "all",
+  );
   // Once the rough-unit intake is opened, the Movable units panel stays mounted
   // (hidden) on other tabs so a pasted draft, edited rows, partial-save retry
   // rows and any in-flight save survive a tab switch.
@@ -204,7 +207,6 @@ function LoadPlannerBoardForMove({
       ),
     [boxedItemIds, items],
   );
-  const unboxedItems = allUnboxedItems.slice(0, 12);
   const resourceNamesById = useMemo(
     () =>
       new Map(
@@ -488,8 +490,7 @@ function LoadPlannerBoardForMove({
 
           <TabsContent value="unboxed">
             <UnboxedItemsPanel
-              allUnboxedItemCount={allUnboxedItems.length}
-              unboxedItems={unboxedItems}
+              unboxedItems={allUnboxedItems}
             />
           </TabsContent>
         </Tabs>

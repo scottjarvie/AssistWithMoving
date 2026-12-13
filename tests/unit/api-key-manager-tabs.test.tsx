@@ -279,7 +279,7 @@ it("pages older API keys and returns to recent keys", async () => {
     await user.click(screen.getByRole("button", { name: "Older API keys" }));
     expect(apiKeyManagerData.queryCalls).toHaveBeenCalledWith(apiMock.apiKeys.listForHousehold, { householdId: "household_123", cursor: "older-keys" });
     expect(screen.getByText("Older archived key")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Recent API keys" }));
+    await user.click(screen.getByRole("button", { name: "Newer API keys" }));
     expect(screen.getByText("Photo helper key")).toBeInTheDocument();
   } finally { apiKeyManagerData.historyMode = false; }
 });

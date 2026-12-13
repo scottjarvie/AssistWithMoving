@@ -12,6 +12,8 @@ import {
   MovableUnitFollowUpQueue,
   MovableUnitMeasurementRoute,
 } from "@/components/load-planner-follow-ups";
+import { PastEndNotice, UrlPager } from "@/components/url-pager";
+import { usePagedRows } from "@/components/url-state";
 import { MetricPill } from "@/components/load-planner-metric-pill";
 import {
   MovableUnitMobileList,
@@ -37,7 +39,7 @@ import { summarizeMovableUnitReadiness } from "@/lib/movable-unit-followups";
 import type { MovableUnit, summarizeMovableUnits } from "@/lib/movable-units";
 import { useMediaQuery } from "@/lib/use-media-query";
 
-const movableUnitsPageSize = 100;
+const movableUnitsPageSize = 25;
 
 export function MovableUnitsPanel({
   existingBoxes,
@@ -87,7 +89,6 @@ export function MovableUnitsPanel({
   const [bulkZoneId, setBulkZoneId] = useState("");
   const [bulkOverrideReason, setBulkOverrideReason] = useState("");
   const [bulkIncludeLocked, setBulkIncludeLocked] = useState(false);
-  const [pageIndex, setPageIndex] = useState(0);
   const normalizedSearch = search.trim().toLowerCase();
   const filteredUnits = useMemo(
     () =>
@@ -96,16 +97,12 @@ export function MovableUnitsPanel({
       ),
     [units, filter, normalizedSearch],
   );
-  const pageCount = Math.max(
-    1,
-    Math.ceil(filteredUnits.length / movableUnitsPageSize),
-  );
-  const currentPageIndex = Math.min(pageIndex, pageCount - 1);
-  const pageStartIndex = currentPageIndex * movableUnitsPageSize;
-  const displayedUnits = filteredUnits.slice(
-    pageStartIndex,
-    pageStartIndex + movableUnitsPageSize,
-  );
+  const {
+    page,
+    rows: displayedUnits,
+    last,
+    pastEnd,
+  } = usePagedRows(filteredUnits, movableUnitsPageSize);
   const selectedUnits = filteredUnits.filter((unit) =>
     selectedUnitIds.includes(unit.id),
   );
@@ -170,20 +167,18 @@ export function MovableUnitsPanel({
   }
 
   function handleFilterChange(value: MovableUnitFilter) {
-    setPageIndex(0);
     pruneSelectionFor(value, search);
     onFilterChange(value);
   }
 
   function handleSearchChange(value: string) {
-    setPageIndex(0);
     pruneSelectionFor(filter, value);
     onSearchChange(value);
   }
 
   return (
-    <div className="space-y-3 rounded-md border border-border p-3">
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="space-y-3">
+      <div className="grid gap-3">
         <div>
           <p className="text-sm font-medium">Movable units table</p>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -192,7 +187,7 @@ export function MovableUnitsPanel({
           </p>
         </div>
         <div
-          className="grid grid-cols-2 gap-2 sm:grid-cols-5 xl:grid-cols-10"
+          className="grid grid-cols-3 gap-2 sm:grid-cols-5 xl:grid-cols-10"
           role="group"
           aria-label="Movable unit summary"
         >
@@ -215,7 +210,7 @@ export function MovableUnitsPanel({
         </div>
       </div>
 
-      <div className="grid gap-2 rounded-md border border-border bg-background/65 p-3 md:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="grid gap-2 rounded-md bg-muted/40 p-3">
         <div>
           <p className="text-sm font-medium">Readiness scan</p>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -258,14 +253,16 @@ export function MovableUnitsPanel({
       </div>
 
       <MovableUnitMeasurementRoute
-          householdId={householdId}
-          moveId={moveId}
-          units={units}
-          onFilterChange={handleFilterChange}
-          onSearchChange={handleSearchChange}
-        />
+        open={usesDesktopUnitTable}
+        householdId={householdId}
+        moveId={moveId}
+        units={units}
+        onFilterChange={handleFilterChange}
+        onSearchChange={handleSearchChange}
+      />
 
       <MovableUnitFollowUpQueue
+        open={usesDesktopUnitTable}
         householdId={householdId}
         moveId={moveId}
         units={units}
@@ -373,8 +370,15 @@ export function MovableUnitsPanel({
 
       {loading ? (
         <Skeleton className="h-72 rounded-md" />
+      ) : pastEnd ? (
+        <PastEndNotice
+          page={page}
+          last={last}
+          total={filteredUnits.length}
+          listId="planner-units"
+        />
       ) : filteredUnits.length ? (
-        <>
+        <div id="planner-units" className="scroll-mt-20 space-y-3">
           {usesDesktopUnitTable === undefined ? (
             <Skeleton
               className="h-72 rounded-md"
@@ -434,18 +438,17 @@ export function MovableUnitsPanel({
             />
           )}
           {filteredUnits.length > movableUnitsPageSize ? (
-            <MovableUnitsPager
-              currentPageIndex={currentPageIndex}
-              pageCount={pageCount}
+            <UrlPager
+              page={page}
               pageSize={movableUnitsPageSize}
-              totalCount={filteredUnits.length}
-              visibleCount={displayedUnits.length}
-              onPageChange={setPageIndex}
+              total={filteredUnits.length}
+              label="Unit pages"
+              listId="planner-units"
             />
           ) : null}
-        </>
+        </div>
       ) : (
-        <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+        <div className="py-3 text-sm text-muted-foreground">
           <p>No movable units match this filter.</p>
           <Button
             type="button"
@@ -461,53 +464,6 @@ export function MovableUnitsPanel({
           </Button>
         </div>
       )}
-    </div>
-  );
-}
-
-function MovableUnitsPager({
-  currentPageIndex,
-  pageCount,
-  pageSize,
-  totalCount,
-  visibleCount,
-  onPageChange,
-}: {
-  currentPageIndex: number;
-  pageCount: number;
-  pageSize: number;
-  totalCount: number;
-  visibleCount: number;
-  onPageChange: (pageIndex: number) => void;
-}) {
-  const firstVisible = currentPageIndex * pageSize + 1;
-  const lastVisible = firstVisible + visibleCount - 1;
-
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground">
-      <span>
-        Showing {firstVisible}–{lastVisible} of {totalCount}
-      </span>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={currentPageIndex === 0}
-        onClick={() => onPageChange(Math.max(0, currentPageIndex - 1))}
-      >
-        Previous
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={currentPageIndex >= pageCount - 1}
-        onClick={() =>
-          onPageChange(Math.min(pageCount - 1, currentPageIndex + 1))
-        }
-      >
-        Next
-      </Button>
     </div>
   );
 }
@@ -566,7 +522,7 @@ function MovableUnitBulkAssignmentPanel({
     !allMatchingSelected;
 
   return (
-    <div className="rounded-md border border-border bg-background/65 p-3">
+    <div className="rounded-md bg-muted/40 p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium">Mixed-unit bulk assignment</p>
@@ -660,7 +616,7 @@ function MovableUnitBulkAssignmentPanel({
               </option>
             ))}
           </select>
-          <label className="flex min-h-9 items-center gap-2 rounded-md border border-input bg-background px-2 text-sm">
+          <label className="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
             <input
               type="checkbox"
               className="size-3.5 accent-primary"

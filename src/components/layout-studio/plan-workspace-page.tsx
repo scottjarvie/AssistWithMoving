@@ -150,7 +150,7 @@ function PlanEmptyState({
   onLoadExampleHome: () => void;
 }) {
   return (
-    <section className="grid min-h-[520px] place-items-center rounded-lg border border-dashed border-border bg-card p-6">
+    <section className="grid min-h-[520px] place-items-center p-6">
       <div className="max-w-xl text-center">
         <div className="mx-auto grid size-12 place-items-center rounded-lg border border-border bg-secondary">
           <Home

@@ -11,7 +11,8 @@ import { describe, expect, it } from "vitest";
 
 import { MovingIcon } from "@/components/icons/MovingIcon";
 import { GLYPHS, ICON_PACK_VERSION } from "@/components/icons/glyphs.generated";
-import { MovingExamples } from "@/components/landing/moving-examples";
+import { MovingPromptLadder } from "@/components/landing/moving-prompt-ladder";
+import { movingPrompts } from "@/components/landing/moving-prompts";
 import { MovingRecordDiagram } from "@/components/landing/moving-record-diagram";
 import { PACK_IMPORT, contrastReport, verifyReceipt } from "../../scripts/icon-pack.mjs";
 
@@ -69,12 +70,13 @@ describe("Assist Icon Pack v2 subset", () => {
     expect(html.match(/class="moving-drawing /g)).toHaveLength(6);
   });
 
-  it("sample records are typed by glyph and the copy buttons stay real buttons", () => {
-    const html = renderToStaticMarkup(createElement(MovingExamples));
-    expect(iconsIn(html)).toEqual(["moving-box", "moving-inventory", "moving-inventory", "moving-box", "moving-inventory", "moving-truck", "moving-truck"]);
-    expect(html.match(/<button[^>]*type="button"/g)).toHaveLength(5);
-    // The cards also render on /features, /faq, /ai and in the ideas dialog,
-    // which do not load the home stylesheet: the row layout must travel with them.
-    expect(html.match(/<li class="flex items-start gap-2"><svg[^>]*class="awm-pack-icon mt-\[3px\]"/g)).toHaveLength(7);
+  it("every prompt on the ladder wears its record glyph and has a named copy button", () => {
+    const html = renderToStaticMarkup(createElement(MovingPromptLadder, { prompts: movingPrompts, label: "Ideas" }));
+    expect(iconsIn(html)).toEqual(movingPrompts.map((prompt) => prompt.icon));
+    expect(html.match(/<button[^>]*aria-label="Copy prompt: /g)).toHaveLength(movingPrompts.length);
+    // Law 30: the prompts climb, and the cue is wordless but announced.
+    const levels = movingPrompts.map((prompt) => prompt.level);
+    expect(levels).toEqual([...levels].sort());
+    expect(html).toContain('aria-label="Depth 3 of 3"');
   });
 });

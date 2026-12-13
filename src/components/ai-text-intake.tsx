@@ -107,7 +107,7 @@ function AiTextSuggestionCard({
   return (
     <div role="listitem" className="rounded-md border border-border p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <label className="flex pointer-coarse:min-h-11 items-center gap-2 text-xs text-muted-foreground">
           <input
             type="checkbox"
             className="size-3.5 accent-primary"
@@ -465,7 +465,7 @@ export function AiTextIntake({
             </div>
           </>
         ) : (
-          <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+          <div className="py-3 text-sm text-muted-foreground">
             No pending AI text suggestions.
           </div>
         )}

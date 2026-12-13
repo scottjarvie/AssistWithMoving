@@ -99,7 +99,7 @@ export function EstimateSummary({ householdId, moveId }: EstimateSummaryProps) {
             </div>
           ) : (
             <>
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
                 <EstimateMetric
                   label="Weight"
                   value={`${formatNumber(report.totalEstimatedWeightLb)} lb`}
@@ -150,7 +150,7 @@ export function EstimateSummary({ householdId, moveId }: EstimateSummaryProps) {
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
               <Card>
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base">
+                  <CardTitle className="flex items-center gap-2">
                     <MapPinned className="size-4 text-primary" aria-hidden="true" />
                     Room and disposition rollup
                   </CardTitle>
@@ -174,7 +174,7 @@ export function EstimateSummary({ householdId, moveId }: EstimateSummaryProps) {
 
               <Card>
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base">
+                  <CardTitle className="flex items-center gap-2">
                     <ListChecks className="size-4 text-primary" aria-hidden="true" />
                     Review posture
                   </CardTitle>
@@ -196,7 +196,7 @@ export function EstimateSummary({ householdId, moveId }: EstimateSummaryProps) {
                       </div>
                     </div>
                   ) : (
-                    <div className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
+                    <div className="py-3 text-sm text-muted-foreground">
                       No move allowance entered yet.
                     </div>
                   )}
@@ -220,7 +220,7 @@ export function EstimateSummary({ householdId, moveId }: EstimateSummaryProps) {
           <TabsContent value="capacity" id="estimate-capacity">
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
+                <CardTitle className="flex items-center gap-2">
                   <Gauge className="size-4 text-primary" aria-hidden="true" />
                   Resource capacity
                 </CardTitle>
@@ -304,7 +304,7 @@ export function EstimateSummary({ householdId, moveId }: EstimateSummaryProps) {
           <TabsContent value="warnings" id="estimate-warnings">
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
+                <CardTitle className="flex items-center gap-2">
                   <AlertTriangle
                     className="size-4 text-primary"
                     aria-hidden="true"
@@ -324,7 +324,7 @@ export function EstimateSummary({ householdId, moveId }: EstimateSummaryProps) {
           <TabsContent value="assumptions" id="estimate-assumptions">
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
+                <CardTitle className="flex items-center gap-2">
                   <Boxes className="size-4 text-primary" aria-hidden="true" />
                   Assumptions and missing estimates
                 </CardTitle>
@@ -528,7 +528,7 @@ function WarningBoxList({
 
 function EmptyEstimateState({ text }: { text: string }) {
   return (
-    <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+    <div className="py-3 text-sm text-muted-foreground">
       {text}
     </div>
   );

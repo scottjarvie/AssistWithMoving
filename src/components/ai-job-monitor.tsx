@@ -289,7 +289,7 @@ export function AiJobMonitor({
                 </div>
               </>
             ) : (
-              <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+              <div className="py-3 text-sm text-muted-foreground">
                 No AI jobs yet. Run a local review to exercise the auditable AI
                 boundary without calling a paid model.
               </div>
@@ -369,7 +369,7 @@ export function AiJobMonitor({
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+                  <div className="py-3 text-sm text-muted-foreground">
                     No AI usage has been recorded for this move yet.
                   </div>
                 )}
@@ -420,7 +420,7 @@ export function AiJobMonitor({
                   ) : null}
                 </div>
               ) : (
-                <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+                <div className="py-3 text-sm text-muted-foreground">
                   No recent failures or cost outliers for this move.
                 </div>
               )
@@ -496,7 +496,7 @@ function AiJobCardDetail({
 }) {
   return (
     <div className="min-w-0">
-      <p className="text-[11px] font-medium uppercase text-muted-foreground">
+      <p className="text-xs font-medium text-muted-foreground">
         {label}
       </p>
       <div className="mt-1 break-words">{children}</div>

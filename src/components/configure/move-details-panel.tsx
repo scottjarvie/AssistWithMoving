@@ -402,7 +402,7 @@ export function MoveDetailsPanel({
               </div>
             </form>
           ) : (
-            <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+            <div className="py-3 text-sm text-muted-foreground">
               This move uses the {move ? moveTypeLabel(move.type) : "current"}{" "}
               template. Military PCS fields appear when a move is created with the
               Military PCS template.

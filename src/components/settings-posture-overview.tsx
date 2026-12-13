@@ -73,7 +73,7 @@ export function SettingsPostureOverview({
           state.
         </p>
       </div>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid divide-y divide-border md:grid-cols-2 md:gap-x-10 xl:grid-cols-3">
         {!authReady
           ? Array.from({ length: 6 }).map((_, index) => (
               <Skeleton key={index} className="h-28" />
@@ -83,7 +83,7 @@ export function SettingsPostureOverview({
               return (
                 <div
                   key={item.key}
-                  className="rounded-md border border-border p-3"
+                  className="py-3"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -94,7 +94,7 @@ export function SettingsPostureOverview({
                         />
                         {item.label}
                       </p>
-                      <p className="mt-2 text-xl font-semibold leading-tight">
+                      <p className="mt-1 text-lg font-semibold leading-tight">
                         {item.value}
                       </p>
                     </div>
@@ -102,7 +102,7 @@ export function SettingsPostureOverview({
                       {badgeLabel(item.tone)}
                     </Badge>
                   </div>
-                  <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                  <p className="text-xs leading-5 text-muted-foreground">
                     {item.detail}
                   </p>
                 </div>

@@ -335,7 +335,7 @@ export function AiPlanningSuggestions({
             </div>
           </>
         ) : (
-          <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+          <div className="py-3 text-sm text-muted-foreground">
             No pending planning suggestions.
           </div>
         )}
@@ -360,7 +360,7 @@ function PlanningSuggestionCard({
       role="listitem"
       className="rounded-md border border-border bg-card p-3"
     >
-      <label className="flex items-center gap-2 text-xs text-muted-foreground">
+      <label className="flex pointer-coarse:min-h-11 items-center gap-2 text-xs text-muted-foreground">
         <input
           type="checkbox"
           className="size-3.5 accent-primary"

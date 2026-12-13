@@ -336,7 +336,7 @@ export function RoomWalkIntake({
                 ))}
               </div>
             ) : (
-              <div className="mt-3 rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+              <div className="mt-3 py-3 text-sm text-muted-foreground">
                 No items captured in this room yet.
               </div>
             )}

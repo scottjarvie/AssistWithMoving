@@ -9,9 +9,12 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ sessionId: "session-test" }) }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
+  ...(await import("../helpers/live-navigation")),
   useRouter: () => ({ push: fixture.push }),
-  usePathname: () => "/app/movable-units",
+}));
+vi.mock("next/link", async () => ({
+  default: (await import("../helpers/live-navigation")).LiveLink,
 }));
 vi.mock("convex/react", async () => {
   const { getFunctionName } = await import("convex/server");

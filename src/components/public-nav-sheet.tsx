@@ -46,7 +46,7 @@ export default function PublicMobileNavSheet({
           <Menu aria-hidden="true" />
         </Button>
       </SheetTrigger>
-      <SheetContent side="right" className="w-72">
+      <SheetContent side="right" className="data-[side=right]:w-72">
         <SheetHeader>
           <SheetTitle>Menu</SheetTitle>
           <SheetDescription className="sr-only">Browse Assist With Moving and manage sign-in</SheetDescription>

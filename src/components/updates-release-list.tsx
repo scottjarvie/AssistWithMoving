@@ -69,7 +69,7 @@ export function UpdatesReleaseList({
     <>
       <div
         aria-label="Release note reading depth"
-        className="mb-6 inline-flex min-h-11 flex-wrap items-center gap-1 rounded-md border border-border bg-card p-1"
+        className="mb-2 inline-flex min-h-11 flex-wrap items-center gap-1 rounded-md border border-border bg-card p-1"
         role="group"
       >
         <button
@@ -90,13 +90,13 @@ export function UpdatesReleaseList({
         </button>
       </div>
 
-      <p className="mb-8 max-w-3xl text-sm leading-6 text-muted-foreground">
+      <p className="mb-3 max-w-3xl text-sm leading-6 text-muted-foreground">
         {readingMode === "quick"
           ? "Quick read shows one outcome sentence per change."
           : "Learn the changes adds what changed, why it matters, and where to find it."}
       </p>
 
-      <div className="space-y-8">
+      <div className="divide-y divide-border border-t border-border">
         {entries.map((entry) => {
           const entryId = releaseId(entry);
           const releaseOpen = openReleases[entryId] ?? false;
@@ -104,12 +104,12 @@ export function UpdatesReleaseList({
 
           return (
             <article
-              className="min-w-0 scroll-mt-6 rounded-lg border border-border bg-card p-5 shadow-sm sm:p-6"
+              className="min-w-0 scroll-mt-6 py-4 sm:py-5"
               id={entryId}
               key={`${entry.version}-${entry.releasedAt}`}
             >
               <div
-                className={`flex min-w-0 flex-col gap-2 ${releaseOpen ? "border-b border-border pb-5" : ""}`}
+                className="flex min-w-0 flex-col gap-1"
               >
                 <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <a
@@ -125,7 +125,7 @@ export function UpdatesReleaseList({
                     {formatReleaseTimestamp(entry.releasedAt, entry.timezone)}
                   </time>
                 </div>
-                <h2 className="break-words text-2xl font-semibold tracking-normal">
+                <h2 className="break-words text-xl font-semibold tracking-normal sm:text-2xl">
                   {entry.title}
                 </h2>
                 <button
@@ -152,11 +152,11 @@ export function UpdatesReleaseList({
               </div>
 
               <div id={bodyId} hidden={!releaseOpen}>
-                <p className="mt-5 max-w-3xl text-sm leading-6 text-muted-foreground">
+                <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
                   {entry.summary}
                 </p>
                 {entry.backfillNote ? (
-                  <p className="mt-3 max-w-3xl rounded-md border border-border bg-muted/50 px-3 py-2 text-xs leading-5 text-muted-foreground">
+                  <p className="mt-3 max-w-3xl rounded-md bg-muted/50 px-3 py-2 text-xs leading-5 text-muted-foreground">
                     <span className="font-semibold text-foreground">
                       Backfilled:
                     </span>{" "}
@@ -165,7 +165,7 @@ export function UpdatesReleaseList({
                 ) : null}
 
                 <div
-                  className="mt-7 grid min-w-0 gap-7 lg:grid-cols-3"
+                  className="mt-5 grid min-w-0 gap-6 lg:grid-cols-3"
                   data-release-categories=""
                 >
                   {releaseCategories.map((category) => {
@@ -182,7 +182,7 @@ export function UpdatesReleaseList({
                       >
                         <h3
                           aria-label={`${sectionLabels[category]} ${items.length}`}
-                          className="flex min-h-7 items-center gap-2 text-sm font-semibold uppercase tracking-wide text-foreground"
+                          className="flex min-h-7 items-center gap-2 text-sm font-semibold text-foreground"
                           id={`${categoryKey}-heading`}
                         >
                           <span
@@ -197,7 +197,7 @@ export function UpdatesReleaseList({
                           </span>
                         </h3>
 
-                        <ul className="mt-4 space-y-4" id={listId}>
+                        <ul className="mt-3 space-y-3" id={listId}>
                           {items.map((item, index) => (
                             <li
                               className="min-w-0 border-l-2 border-border pl-3"

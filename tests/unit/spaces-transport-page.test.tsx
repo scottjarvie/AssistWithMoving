@@ -28,9 +28,9 @@ vi.mock("convex/react", () => ({
   useAction: () => vi.fn(async () => ({ url: null })),
 }));
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
+  ...(await import("../helpers/live-navigation")),
   useRouter: () => ({ push: mockData.push }),
-  usePathname: () => "/app/spaces-transport",
 }));
 
 vi.mock("@/components/move-workspace-context", () => ({
@@ -207,5 +207,16 @@ describe("SpacesTransportPageContent (mobile-first)", () => {
       screen.queryByText("B-1 · 2 items · 40 lb"),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Broken chair")).toBeInTheDocument();
+  });
+
+  it("links back from a page the container does not have", () => {
+    window.history.replaceState(null, "", "/spaces?in=space_1&page=2");
+    render(<SpacesTransportPageContent />);
+    expect(screen.getByText(/Page 2 is past the end/)).toBeInTheDocument();
+    expect(screen.queryByText("Nothing here yet.")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to page 1" })).toHaveAttribute(
+      "href",
+      "/spaces?in=space_1",
+    );
   });
 });

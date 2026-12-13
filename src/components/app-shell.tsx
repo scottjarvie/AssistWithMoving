@@ -38,7 +38,7 @@ export function AppShell({
             <Link
               href="/app"
               aria-label="Assist With Moving home"
-              className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring"
             >
               <BrandMark compactOnMobile />
             </Link>

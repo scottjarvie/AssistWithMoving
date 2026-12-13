@@ -164,7 +164,7 @@ function OptionalReadinessRow({
   check: LaunchReadinessOptionalCheck;
 }) {
   return (
-    <div className="rounded-md border border-dashed border-border p-3">
+    <div className="rounded-md bg-muted/40 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="secondary">{check.issue}</Badge>
         <Badge variant="ghost">{ownerLabel(check.owner)}</Badge>

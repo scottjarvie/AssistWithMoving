@@ -1,3 +1,5 @@
+import { saveAppearance } from "@/lib/appearance";
+
 export const MOVE_DAY_CACHE_STORAGE_PREFIX = "assistwithmoving:move-day:";
 export const SCROLL_RESTORE_STORAGE_PREFIX = "scroll-restore:";
 
@@ -6,6 +8,8 @@ export function clearMovingAccountClientState() {
 
   clearStoragePrefix("localStorage", MOVE_DAY_CACHE_STORAGE_PREFIX);
   clearStoragePrefix("sessionStorage", SCROLL_RESTORE_STORAGE_PREFIX);
+  // Back to auto: the light or dark choice belongs to the person leaving.
+  saveAppearance("system");
 }
 
 function clearStoragePrefix(storageName: "localStorage" | "sessionStorage", prefix: string) {

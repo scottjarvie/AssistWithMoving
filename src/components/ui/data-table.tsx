@@ -22,10 +22,10 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react"
 
+import { pageCount } from "@/components/tasteKit/contract"
+import { PastEndNotice, UrlPager, useUrlPage } from "@/components/url-pager"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -108,7 +108,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center gap-2 rounded-md border border-dashed border-border p-6 text-center",
+        "flex flex-col items-center gap-2 py-3 text-center",
         className
       )}
     >
@@ -218,6 +218,8 @@ export type DataTableProps<TData> = {
   >
   enableRowSelection?: boolean
   pageSize?: number
+  /** What the rows are, for the pager: "Items". Pages live in the address. */
+  pagerLabel?: string
   loading?: boolean
   renderMobileCard?: (input: {
     row: TData
@@ -298,6 +300,7 @@ export function DataTable<TData>({
   onRowSelectionChange,
   enableRowSelection = false,
   pageSize = 10,
+  pagerLabel = "Records",
   loading = false,
   renderMobileCard,
   cardOnly = false,
@@ -333,6 +336,9 @@ export function DataTable<TData>({
     onRowSelectionChange,
     {}
   )
+
+  const listId = React.useId()
+  const page = useUrlPage()
 
   const resolvedColumns = React.useMemo<ColumnDef<TData, unknown>[]>(() => {
     if (!enableRowSelection) {
@@ -382,13 +388,9 @@ export function DataTable<TData>({
       columnFilters,
       columnVisibility,
       rowSelection,
+      pagination: { pageIndex: page - 1, pageSize },
     },
-    initialState: {
-      pagination: {
-        pageIndex: 0,
-        pageSize,
-      },
-    },
+    autoResetPageIndex: false,
     enableRowSelection,
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
@@ -399,6 +401,10 @@ export function DataTable<TData>({
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   })
+
+  const filteredRowCount = table.getFilteredRowModel().rows.length
+  const lastPage = pageCount(filteredRowCount, pageSize)
+  const pastEnd = page > lastPage
 
   const clearSelection = React.useCallback(() => {
     setRowSelection({})
@@ -418,7 +424,6 @@ export function DataTable<TData>({
   const selectedRowModel = table.getSelectedRowModel().rows
   const selectedRows = selectedRowModel.map((row) => row.original)
   const selectedRowCount = selectedRows.length
-  const filteredRowCount = table.getFilteredRowModel().rows.length
 
   if (loading) {
     return <DataTableSkeleton rows={pageSize > 6 ? 6 : pageSize} />
@@ -429,7 +434,7 @@ export function DataTable<TData>({
     wrapPage ? wrapPage(pageRows.map((row) => row.original), children) : children
 
   return (
-    <div className="@container min-w-0 space-y-2">
+    <div id={listId} className="@container min-w-0 scroll-mt-20 space-y-2">
       {toolbar}
 
       {enableRowSelection && batchActions ? (
@@ -588,52 +593,28 @@ export function DataTable<TData>({
             </div>
           ) : null}
         </>
+      ) : pastEnd ? (
+        <PastEndNotice
+          page={page}
+          last={lastPage}
+          total={filteredRowCount}
+          listId={listId}
+        />
       ) : (
         emptyState ?? (
           <EmptyState title="Nothing here yet" description="No rows to show." />
         )
       )}
 
-      <DataTablePagination table={table} />
-    </div>
-  )
-}
-
-function DataTablePagination<TData>({
-  table,
-}: {
-  table: TanstackTable<TData>
-}) {
-  const pageCount = Math.max(table.getPageCount(), 1)
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-      <span>
-        Page {table.getState().pagination.pageIndex + 1} of {pageCount}
-      </span>
-      <div className="flex items-center gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
-          disabled={!table.getCanPreviousPage()}
-          onClick={() => table.previousPage()}
-        >
-          <ChevronLeft aria-hidden="true" />
-          Prev
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
-          disabled={!table.getCanNextPage()}
-          onClick={() => table.nextPage()}
-        >
-          Next
-          <ChevronRight aria-hidden="true" />
-        </Button>
-      </div>
+      {!pastEnd && filteredRowCount > pageSize ? (
+        <UrlPager
+          page={page}
+          pageSize={pageSize}
+          total={filteredRowCount}
+          label={`${pagerLabel} pages`}
+          listId={listId}
+        />
+      ) : null}
     </div>
   )
 }

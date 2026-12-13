@@ -5,6 +5,7 @@ import { useQuery } from "convex/react";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { StepPager } from "@/components/step-pager";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
@@ -51,20 +52,24 @@ export function RoomHistory({
   name: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [limit, setLimit] = useState(pageSize);
+  const [page, setPage] = useState(1);
+  const limit = page * pageSize;
   const history = useQuery(api.moveSpaces.history, open ? { householdId, moveId, spaceId, limit } : "skip");
+
+  const start = (page - 1) * pageSize;
+  const rows = history?.rows.slice(start, limit) ?? [];
 
   return (
     <Sheet open={open} onOpenChange={(next) => {
       setOpen(next);
-      if (!next) setLimit(pageSize);
+      if (!next) setPage(1);
     }}>
       <SheetTrigger asChild>
         <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" aria-label={`History for ${name}`}>
           History
         </Button>
       </SheetTrigger>
-      <SheetContent className="w-full max-w-md sm:max-w-md">
+      <SheetContent className="data-[side=right]:sm:max-w-md">
         <SheetHeader className="border-b border-border pr-14">
           <SheetTitle>Room history</SheetTitle>
           <SheetDescription className="sr-only">Recorded changes for this room.</SheetDescription>
@@ -75,11 +80,11 @@ export function RoomHistory({
             : <>
               {history.rows.length === 0 && !history.legacyCreation && !history.hasMore &&
                 <p className="text-muted-foreground">No recorded changes to show.</p>}
-              <ol className="space-y-3">
-                {history.rows.map((row, index) => (
+              <ol className="divide-y divide-border">
+                {rows.map((row, index) => (
                   <li key={`${index}-${row.committedAt}-${row.operation}`}>
-                    <details className="rounded-md border border-border p-3">
-                      <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
+                    <details className="py-3">
+                      <summary className="min-h-11 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
                         <span className="font-medium">{operations[row.operation]}</span>
                         <span className="mt-1 block text-xs text-muted-foreground">
                           <DateLabel time={row.committedAt} /> · {row.actor.label}
@@ -95,7 +100,7 @@ export function RoomHistory({
                     </details>
                   </li>
                 ))}
-                {history.legacyCreation && <li className="rounded-md border border-border p-3">
+                {history.legacyCreation && !history.hasMore && <li className="py-3">
                   <p className="font-medium">Room added</p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     <DateLabel time={history.legacyCreation.committedAt} /> · Editor and source unrecorded
@@ -106,17 +111,16 @@ export function RoomHistory({
                 ? <p className="text-xs text-muted-foreground">Some recorded changes are no longer available.</p>
                 : <p className="text-xs text-muted-foreground">Earlier changes may not have been tracked.</p>}
             </>}
-          {history !== null && (history?.hasMore || limit > pageSize) && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-disabled={!history?.hasMore}
-              onClick={() => { if (history?.hasMore) setLimit(limit + pageSize); }}
-            >
-              {history && !history.hasMore ? "All available changes shown" : "Show older changes"}
-            </Button>
-          )}
+          {history ? (
+            <StepPager
+              noun="changes"
+              position={`Page ${page}`}
+              hasNewer={page > 1}
+              hasOlder={history.hasMore}
+              onNewer={() => setPage(page - 1)}
+              onOlder={() => setPage(page + 1)}
+            />
+          ) : null}
         </div>
       </SheetContent>
     </Sheet>

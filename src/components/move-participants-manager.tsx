@@ -187,7 +187,7 @@ export function MoveParticipantsManager({
 
         {canManage ? (
           <form
-            className="grid gap-2 rounded-md border border-border bg-muted/20 p-3"
+            className="grid gap-2 rounded-md bg-muted/40 p-3"
             onSubmit={handleInvite}
           >
             <div className="grid gap-2 sm:grid-cols-2">
@@ -273,7 +273,7 @@ export function MoveParticipantsManager({
         ) : null}
 
         {canManage && people.some((p) => !p.isSelf && p.userId) ? (
-          <div className="rounded-md border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+          <div className="rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
             <p className="flex items-center gap-1.5 font-medium text-foreground">
               <UserRoundCheck className="size-3.5 text-primary" aria-hidden="true" />
               Capture queues &amp; AI agents
@@ -326,13 +326,13 @@ export function MoveParticipantsManager({
             ))}
           </ul>
         ) : (
-          <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+          <div className="py-3 text-sm text-muted-foreground">
             No one else has access to this move yet. Add a person above.
           </div>
         )}
 
         {showMoveOnlyQueueSharingExplainer ? (
-          <div className="rounded-md border border-border bg-muted/20 p-3 text-sm text-muted-foreground">
+          <div className="rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">
             Queue sharing is managed by the household — ask a move manager to
             set up delegation for you.
           </div>
@@ -558,7 +558,7 @@ function ParticipantRow({
       ) : null}
 
       {canShareMyQueue ? (
-        <div className="mt-3 rounded-md border border-border bg-muted/20 p-2.5">
+        <div className="mt-3 rounded-md bg-muted/40 p-2.5">
           <p className="flex items-center gap-1.5 text-xs font-medium">
             <UserRoundCheck className="size-3.5 text-primary" aria-hidden="true" />
             Share your queue
@@ -766,7 +766,7 @@ function ContactsSection({
       ) : null}
 
       <form
-        className="grid gap-2 rounded-md border border-dashed border-border p-2.5 sm:grid-cols-[minmax(140px,1fr)_minmax(140px,1fr)_140px_auto]"
+        className="grid gap-2 rounded-md bg-muted/40 p-2.5 sm:grid-cols-[minmax(140px,1fr)_minmax(140px,1fr)_140px_auto]"
         onSubmit={addContact}
       >
         <Input

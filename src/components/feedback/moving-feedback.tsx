@@ -24,7 +24,11 @@ export function AccountFeedbackItem() {
         className="feedback-link account-feedback-trigger"
         onClick={() => dialog.current?.showModal()}
       >
-        Give us feedback
+        <span>
+          Give us feedback
+          {/* A nudge for the eye; the button's name stays short. */}
+          <small aria-hidden="true">We make the site better with your feedback</small>
+        </span>
       </button>
       <dialog ref={dialog} className="feedback-dialog" aria-labelledby={titleId}>
         <div className="feedback-dialog-heading">

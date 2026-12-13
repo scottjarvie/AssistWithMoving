@@ -60,16 +60,12 @@ export function FirstMoveJourney({
   return (
     <section
       aria-labelledby="first-move-journey-title"
-      className="relative overflow-hidden rounded-2xl border border-primary/25 bg-[linear-gradient(135deg,color-mix(in_oklch,var(--primary),transparent_93%),color-mix(in_oklch,var(--accent),transparent_96%))] p-4 sm:p-5"
+      className="rounded-md bg-primary/5 p-4"
     >
-      <div
-        className="pointer-events-none absolute -right-12 -top-16 size-52 rounded-full border-[34px] border-primary/[0.035]"
-        aria-hidden="true"
-      />
-      <div className="relative">
+      <div>
         <h2
           id="first-move-journey-title"
-          className="mt-1 text-xl font-semibold"
+          className="text-lg font-semibold"
         >
           Start small. The move can grow later.
         </h2>
@@ -78,7 +74,7 @@ export function FirstMoveJourney({
           handoff waits durably for your chosen AI, and any saved decisions,
           estimates, plans, or source checks remain visible in this move.
         </p>
-        <div className="mt-4 grid gap-3 lg:grid-cols-3">
+        <div className="mt-3 grid divide-y divide-border lg:grid-cols-3 lg:gap-6 lg:divide-y-0">
           <JourneyStep
             number={1}
             title={hasRoute ? "Route noted" : "Name the route"}

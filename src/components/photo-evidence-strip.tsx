@@ -118,7 +118,7 @@ export function PhotoEvidenceStrip({
 
   if (photos.length === 0) {
     return (
-      <div className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground">
+      <div className="py-3 text-xs text-muted-foreground">
         {emptyLabel}
       </div>
     );

@@ -168,7 +168,7 @@ export function DispositionPipelinePanel({
         {summary === undefined ? (
           <LoadingState />
         ) : summary.counts.itemCount === 0 ? (
-          <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+          <div className="py-3 text-sm text-muted-foreground">
             No sell, donate, free, dump, or storage items yet. Set item
             dispositions in Inventory to start these workflows.
           </div>
@@ -189,7 +189,7 @@ export function DispositionPipelinePanel({
               id="disposition-actions"
               className="space-y-4"
             >
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
                 <Metric
                   label="Open queues"
                   value={summary.counts.actionCount}
@@ -245,7 +245,7 @@ export function DispositionPipelinePanel({
               id="disposition-summary"
               className="space-y-4"
             >
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+              <div className="grid grid-cols-2 gap-2 xl:grid-cols-5">
                 <Metric
                   label="Pipeline items"
                   value={summary.counts.itemCount}
@@ -366,7 +366,7 @@ function PipelineTabContent({
 
   if (!activeGroups.length) {
     return (
-      <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+      <div className="py-3 text-sm text-muted-foreground">
         {emptyLabel}
       </div>
     );
@@ -456,7 +456,7 @@ function PipelineCard({
 
       {group.highlights.length ? (
         <div className="mt-3 space-y-2">
-          <p className="text-xs font-medium uppercase text-muted-foreground">
+          <p className="text-xs font-medium text-muted-foreground">
             Next records
           </p>
           {group.highlights.map((item) => (
@@ -493,7 +493,7 @@ function PipelineCard({
       ) : null}
 
       <div className="mt-3 space-y-1.5">
-        <p className="text-xs font-medium uppercase text-muted-foreground">
+        <p className="text-xs font-medium text-muted-foreground">
           Work queue
         </p>
         {group.actions.map((action) => (
@@ -570,7 +570,7 @@ function Metric({ label, value }: { label: string; value: string | number }) {
 function MiniMetric({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-md bg-muted/40 px-3 py-2">
-      <p className="text-[0.7rem] uppercase text-muted-foreground">{label}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
       <p className="mt-0.5 font-semibold">{value.toLocaleString()}</p>
     </div>
   );

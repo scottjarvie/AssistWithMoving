@@ -193,18 +193,15 @@ export function MovesHome() {
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
+      <header className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             Your <em>moves</em>
           </h1>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Open a move to capture, plan, and document it.
-          </p>
         </div>
         <Button
           type="button"
-          className="w-full sm:w-auto"
+          size="touch"
           disabled={!canCreateMove}
           onClick={() => setCreateOpen(true)}
         >
@@ -214,10 +211,10 @@ export function MovesHome() {
       </header>
 
       {households && households.length > 1 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card/40 px-3 py-2">
+        <div className="flex items-center gap-2">
           <label
             htmlFor="household-switcher"
-            className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+            className="text-sm text-muted-foreground"
           >
             Workspace
           </label>
@@ -228,7 +225,7 @@ export function MovesHome() {
               selectHousehold(event.target.value as Id<"households">)
             }
             aria-label="Switch household"
-            className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm font-medium text-foreground sm:min-w-56 sm:flex-none"
+            className="h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-base font-medium text-foreground sm:min-w-56 sm:flex-none md:text-sm"
           >
             {households.map((entry) => (
               <option key={entry.household._id} value={entry.household._id}>
@@ -236,9 +233,6 @@ export function MovesHome() {
               </option>
             ))}
           </select>
-          <span className="text-xs text-muted-foreground">
-            Switch to see moves in another workspace.
-          </span>
         </div>
       ) : null}
 
@@ -254,7 +248,7 @@ export function MovesHome() {
                 type="search"
                 value={moveSearch}
                 onChange={(event) => setMoveSearch(event.target.value)}
-                placeholder="Search by name, origin, or destination"
+                placeholder="Name or place"
                 aria-label="Search moves"
                 className="h-11 md:h-9"
               />
@@ -314,7 +308,7 @@ export function MovesHome() {
       {needsHousehold ? (
         <FirstMoveSetupCard />
       ) : loadingMoves ? (
-        <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
           <Skeleton className="h-44 rounded-md" />
           <Skeleton className="h-44 rounded-md" />
           <Skeleton className="h-44 rounded-md" />
@@ -322,7 +316,7 @@ export function MovesHome() {
       ) : activeMoves.length ? (
         visibleMoves.length ? (
           <div
-            className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3"
+            className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3"
             role="list"
             aria-label="Moves"
           >
@@ -338,7 +332,7 @@ export function MovesHome() {
             ))}
           </div>
         ) : (
-          <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+          <div className="py-4 text-sm text-muted-foreground">
             <p>No moves match this search and status.</p>
             <Button
               type="button"
@@ -355,8 +349,8 @@ export function MovesHome() {
           </div>
         )
       ) : (
-        <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
-          <p className="font-medium text-foreground">Start with one private move.</p>
+        <div className="py-4 text-sm text-muted-foreground">
+          <p className="text-base font-medium text-foreground">Start with one private move.</p>
           <p className="mt-1 max-w-2xl leading-6">
             A name and whatever you know about the route are enough. Rooms,
             belongings, people, evidence, and advanced planning can wait.
@@ -409,6 +403,8 @@ function MoveCard({
 
   return (
     <Card
+      framed
+      size="sm"
       role="listitem"
       className={cn(
         "relative transition-colors hover:border-primary/60",
@@ -435,6 +431,7 @@ function MoveCard({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span
+                    role="img"
                     className="relative z-10 mt-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
                     aria-label="Current move"
                   >
@@ -448,14 +445,14 @@ function MoveCard({
               </Tooltip>
             ) : null}
             <div className="min-w-0">
-              <CardTitle className="break-words text-lg font-semibold sm:text-xl">
+              <CardTitle className="wrap-anywhere text-base font-semibold sm:text-lg">
                 {move.title}
               </CardTitle>
-              <CardDescription className="mt-1">
+              <CardDescription className="mt-0.5 wrap-anywhere">
                 {route || "Route not set"}
               </CardDescription>
               {when ? (
-                <p className="mt-1 text-sm font-medium text-foreground">
+                <p className="mt-0.5 text-sm font-medium text-foreground">
                   {when}
                 </p>
               ) : null}
@@ -573,23 +570,19 @@ function FirstMoveSetupCard() {
   }
 
   return (
-    <Card className="overflow-hidden border-primary/30 bg-[linear-gradient(135deg,color-mix(in_oklch,var(--primary),transparent_94%),transparent_62%)]">
-      <CardHeader className="border-b border-border/70">
-        <div className="flex items-start gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 text-primary">
-            <Home className="size-5" aria-hidden="true" />
-          </span>
-          <div>
-            <CardTitle className="mt-1 text-xl">Start your move</CardTitle>
-            <CardDescription className="mt-2 max-w-2xl leading-6">
+    <Card>
+      <CardHeader>
+            <CardTitle>
+              <Home aria-hidden="true" />
+              Start your move
+            </CardTitle>
+            <CardDescription className="max-w-2xl leading-6">
               Give the move a name and add any route details you already know.
               Nothing is shared when you create it; you can invite people or
               connect your chosen AI later.
             </CardDescription>
-          </div>
-        </div>
       </CardHeader>
-      <CardContent className="pt-5">
+      <CardContent>
         <form className="space-y-4" onSubmit={handleCreateFirstMove}>
           <label className="grid gap-1.5 text-sm font-medium">
             Move name
@@ -744,7 +737,7 @@ function CreateMoveSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+      <SheetContent side="right" className="overflow-y-auto data-[side=right]:sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>New move</SheetTitle>
           <SheetDescription>
@@ -775,7 +768,7 @@ function CreateMoveSheet({
                 className="h-11"
               />
               <select
-                className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-11 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm disabled:cursor-not-allowed disabled:opacity-50"
                 value={moveType}
                 aria-label="Move template"
                 onChange={(event) => {
@@ -819,7 +812,7 @@ function CreateMoveSheet({
 
             <TabsContent value="pcs">
               {moveType === "pcs" ? (
-                <div className="space-y-3 rounded-md border border-border bg-muted/30 p-3">
+                <div className="space-y-3">
                   <div>
                     <p className="text-sm font-medium">PCS details</p>
                     <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -830,7 +823,7 @@ function CreateMoveSheet({
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <select
-                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                      className="h-11 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm disabled:cursor-not-allowed disabled:opacity-50"
                       value={pcsBranch}
                       aria-label="Military branch"
                       onChange={(event) =>
@@ -846,7 +839,7 @@ function CreateMoveSheet({
                       ))}
                     </select>
                     <select
-                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                      className="h-11 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm disabled:cursor-not-allowed disabled:opacity-50"
                       value={pcsShipmentType}
                       aria-label="PCS shipment type"
                       onChange={(event) =>
@@ -872,7 +865,7 @@ function CreateMoveSheet({
                       disabled={!householdId}
                     />
                     <select
-                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                      className="h-11 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm disabled:cursor-not-allowed disabled:opacity-50"
                       value={pcsDependentStatus}
                       aria-label="PCS dependent status"
                       onChange={(event) =>
@@ -944,8 +937,8 @@ function CreateMoveSheet({
                   />
                 </div>
               ) : (
-                <div className="rounded-md border border-dashed border-border p-3 text-xs leading-5 text-muted-foreground">
-                  Choose the Military PCS template in Basics when this move needs
+                <div className="text-sm leading-6 text-muted-foreground">
+                  Choose the Military PCS template in Start when this move needs
                   branch, allowance, orders, transportation office, or restricted
                   item tracking.
                 </div>
@@ -953,7 +946,7 @@ function CreateMoveSheet({
             </TabsContent>
 
             <TabsContent value="packets">
-              <div className="space-y-2 rounded-md border border-border p-3">
+              <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm font-medium">Documentation profiles</p>
                   <Badge variant="secondary">
@@ -968,11 +961,11 @@ function CreateMoveSheet({
                     .map(([value, label]) => (
                       <label
                         key={value}
-                        className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-xs"
+                        className="flex min-h-11 items-center gap-2 text-sm"
                       >
                         <input
                           type="checkbox"
-                          className="size-3.5 accent-primary"
+                          className="size-4 accent-primary"
                           checked={documentationProfileTypes.includes(value)}
                           disabled={!householdId}
                           onChange={(event) => {

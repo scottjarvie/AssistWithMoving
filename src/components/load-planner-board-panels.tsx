@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useQuery } from "convex/react";
 import {
   AlertTriangle,
@@ -13,6 +14,7 @@ import {
 
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import { StepPager } from "@/components/step-pager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,7 +62,7 @@ export function BoardControls({
   onSelectVisible: () => void;
 }) {
   return (
-    <div className="space-y-3 rounded-md border border-border p-3">
+    <div className="space-y-3">
       <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
         <div className="relative">
           <Search
@@ -143,7 +145,7 @@ export function BulkAssignmentPanel({
   onZoneChange: (value: string) => void;
 }) {
   return (
-    <div className="rounded-md border border-border p-3">
+    <div className="border-t border-border pt-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-sm font-medium">Bulk assignment</p>
@@ -210,7 +212,7 @@ export function BulkAssignmentPanel({
             Include locked boxes deliberately
           </label>
         </div>
-        <div className="rounded-md border border-border p-3 text-sm text-muted-foreground">
+        <div className="rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">
           <p className="font-medium text-foreground">Assignment workflow</p>
           <p className="mt-1">
             Select boxes on the Board tab, then assign or clear them here.
@@ -245,15 +247,37 @@ export function BulkAssignmentPanel({
   );
 }
 
+/** Pages inside one lane or panel of the board, which has no address of its own. */
+function useStepPages<T>(rows: readonly T[], pageSize: number) {
+  const [asked, setAsked] = useState(0);
+  const last = Math.max(0, Math.ceil(rows.length / pageSize) - 1);
+  const page = Math.min(asked, last);
+  const start = page * pageSize;
+  const shown = rows.slice(start, start + pageSize);
+  return {
+    shown,
+    pager: (noun: string) => (
+      <StepPager
+        noun={noun}
+        steps={["Previous", "Next"]}
+        position={`${start + 1}–${start + shown.length} of ${rows.length}`}
+        hasNewer={page > 0}
+        hasOlder={page < last}
+        onNewer={() => setAsked(page - 1)}
+        onOlder={() => setAsked(page + 1)}
+      />
+    ),
+  };
+}
+
 export function UnboxedItemsPanel({
-  allUnboxedItemCount,
   unboxedItems,
 }: {
-  allUnboxedItemCount: number;
   unboxedItems: Doc<"items">[];
 }) {
+  const { shown, pager } = useStepPages(unboxedItems, 12);
   return (
-    <div className="rounded-md border border-border p-3">
+    <div className="border-t border-border pt-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium">Loose item queue</p>
@@ -265,37 +289,34 @@ export function UnboxedItemsPanel({
         <PackageOpen className="size-4 text-primary" aria-hidden="true" />
       </div>
       {unboxedItems.length ? (
-        <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-          {unboxedItems.map((item) => (
-            <div
-              key={item._id}
-              className="rounded-md border border-border px-3 py-2 text-sm"
-            >
-              <div className="font-medium">{item.name}</div>
-              <div className="mt-1 flex flex-wrap gap-1">
-                <Badge variant="outline">{item.room ?? "room unset"}</Badge>
-                <Badge variant="outline">{item.status}</Badge>
-                {item.highValue ? (
-                  <Badge variant="secondary">high value</Badge>
-                ) : null}
-                {item.requiresPersonalTransport ? (
-                  <Badge variant="secondary">personal</Badge>
-                ) : null}
-                {item.planningDefaultKeys.includes("firstNight") ? (
-                  <Badge variant="secondary">first night</Badge>
-                ) : null}
+        <div className="mt-3 space-y-3">
+          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {shown.map((item) => (
+              <div
+                key={item._id}
+                className="border-b border-border py-2 text-sm"
+              >
+                <div className="font-medium">{item.name}</div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  <Badge variant="outline">{item.room ?? "room unset"}</Badge>
+                  <Badge variant="outline">{item.status}</Badge>
+                  {item.highValue ? (
+                    <Badge variant="secondary">high value</Badge>
+                  ) : null}
+                  {item.requiresPersonalTransport ? (
+                    <Badge variant="secondary">personal</Badge>
+                  ) : null}
+                  {item.planningDefaultKeys.includes("firstNight") ? (
+                    <Badge variant="secondary">first night</Badge>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          ))}
-          {allUnboxedItemCount > unboxedItems.length ? (
-            <div className="rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">
-              Showing {unboxedItems.length} of {allUnboxedItemCount} - search
-              or filter to narrow.
-            </div>
-          ) : null}
+            ))}
+          </div>
+          {pager("loose items")}
         </div>
       ) : (
-        <div className="mt-3 rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+        <div className="mt-3 py-3 text-sm text-muted-foreground">
           No active unboxed items in the current move.
         </div>
       )}
@@ -481,6 +502,7 @@ function DropSection({
   lockSavingBoxIds: Id<"boxes">[];
   onDropBox: (boxId: Id<"boxes">) => void;
 }) {
+  const { shown, pager } = useStepPages(boxes, 25);
   return (
     <div
       className="min-h-28 border-b border-border p-3 last:border-b-0"
@@ -494,7 +516,7 @@ function DropSection({
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <div>
-          <p className="text-xs font-medium uppercase text-muted-foreground">
+          <p className="text-xs font-medium text-muted-foreground">
             {title}
           </p>
           {subtitle ? (
@@ -504,7 +526,7 @@ function DropSection({
         <Badge variant="secondary">{boxes.length}</Badge>
       </div>
       <div className="space-y-2">
-        {boxes.slice(0, 60).map((record) => (
+        {shown.map((record) => (
           <BoxTile
             key={record.box._id}
             record={record}
@@ -515,14 +537,9 @@ function DropSection({
             lockSaving={lockSavingBoxIds.includes(record.box._id)}
           />
         ))}
-        {boxes.length > 60 ? (
-          <div className="rounded-md border border-dashed border-border p-2 text-xs text-muted-foreground">
-            {boxes.length - 60} more boxes hidden by the board limit. Use search
-            or filters to narrow this lane.
-          </div>
-        ) : null}
+        {pager(`boxes in ${title}`)}
         {!boxes.length ? (
-          <div className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground">
+          <div className="py-3 text-xs text-muted-foreground">
             Drop a box here or assign selected boxes with the bulk controls.
           </div>
         ) : null}
@@ -556,8 +573,8 @@ function BoxTile({
   return (
     <div
       className={cn(
-        "rounded-md border border-border bg-background p-2 text-sm",
-        selected && "border-primary bg-primary/5",
+        "rounded-md bg-muted/40 p-2 text-sm",
+        selected && "bg-primary/10 ring-1 ring-primary",
       )}
       draggable
       onDragStart={(event) => {

@@ -141,7 +141,7 @@ export function MobileCaptureAction({
                 />
               </>
             ) : (
-              <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+              <p className="py-3 text-sm text-muted-foreground">
                 Select or create a move first.
               </p>
             )}

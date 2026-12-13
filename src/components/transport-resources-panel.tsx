@@ -240,7 +240,7 @@ export function TransportResourcesPanel({
                 ))}
               </div>
             ) : (
-              <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+              <div className="py-3 text-sm text-muted-foreground">
                 No transport resources yet. Open Add to create trucks, trailers,
                 movers, storage, sell/donate/dump/free, or unknown planning
                 buckets.
@@ -255,7 +255,7 @@ export function TransportResourcesPanel({
           >
             <div
               id="transport-resource-presets"
-              className="rounded-md border border-border bg-muted/20 p-3"
+              className="rounded-md bg-muted/40 p-3"
             >
               <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -290,7 +290,7 @@ export function TransportResourcesPanel({
           </TabsContent>
 
           <TabsContent value="capacity" id="capacity-posture">
-            <div className="rounded-md border border-border bg-muted/20 p-3">
+            <div className="rounded-md bg-muted/40 p-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-medium">Capacity posture</p>

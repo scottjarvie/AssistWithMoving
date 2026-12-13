@@ -715,7 +715,7 @@ function PublicPlanRoomManifest({
   room: PublicPlanPacket["levels"][number]["rooms"][number];
 }) {
   return (
-    <Card className="sticky bottom-3 z-10 shadow-lg lg:static lg:shadow-none">
+    <Card framed className="sticky bottom-3 z-10 shadow-lg lg:static lg:shadow-none">
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -929,7 +929,12 @@ function PublicSubManifest({
             workingTarget={workingTarget}
             onStatusUpdate={onStatusUpdate}
           />
-          <div className="packet-desktop-table mt-3 hidden overflow-x-auto rounded-md border border-border md:block">
+          <div
+            className="packet-desktop-table mt-3 hidden overflow-x-auto md:block"
+            role="region"
+            aria-label="Box map table"
+            tabIndex={0}
+          >
             <table
               className="packet-table w-full border-collapse text-left text-sm"
               aria-label="Sub-manifest box table"
@@ -999,7 +1004,12 @@ function PublicSubManifest({
             workingTarget={workingTarget}
             onStatusUpdate={onStatusUpdate}
           />
-          <div className="packet-desktop-table mt-3 hidden overflow-x-auto rounded-md border border-border md:block">
+          <div
+            className="packet-desktop-table mt-3 hidden overflow-x-auto md:block"
+            role="region"
+            aria-label="Manifest items table"
+            tabIndex={0}
+          >
             <table
               className="packet-table w-full border-collapse text-left text-sm"
               aria-label="Sub-manifest item table"
@@ -1259,7 +1269,12 @@ function PublicDocumentationPacketView({
             workingTarget={workingTarget}
             onStatusUpdate={onStatusUpdate}
           />
-          <div className="packet-desktop-table mt-3 hidden overflow-x-auto rounded-md border border-border md:block">
+          <div
+            className="packet-desktop-table mt-3 hidden overflow-x-auto md:block"
+            role="region"
+            aria-label="Box map table"
+            tabIndex={0}
+          >
             <table
               className="packet-table w-full border-collapse text-left text-sm"
               aria-label="Documentation packet box table"
@@ -1345,7 +1360,12 @@ function PublicDocumentationPacketView({
             workingTarget={workingTarget}
             onStatusUpdate={onStatusUpdate}
           />
-          <div className="packet-desktop-table mt-3 hidden overflow-x-auto rounded-md border border-border md:block">
+          <div
+            className="packet-desktop-table mt-3 hidden overflow-x-auto md:block"
+            role="region"
+            aria-label="Manifest items table"
+            tabIndex={0}
+          >
             <table
               className="packet-table w-full border-collapse text-left text-sm"
               aria-label="Documentation packet item table"

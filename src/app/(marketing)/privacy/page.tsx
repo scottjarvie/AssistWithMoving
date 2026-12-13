@@ -6,6 +6,7 @@ import {
   PublicBand,
   PublicPageChrome,
 } from "@/components/public-page-chrome";
+import { INLINE_LINK } from "@/lib/inline-link";
 import { supportDesk, supportDeskUrl } from "@/lib/support";
 
 export const metadata: Metadata = {
@@ -40,7 +41,6 @@ const privacyCards = [
 export default function PrivacyPage() {
   return (
     <PublicPageChrome
-      eyebrow="Privacy overview"
       title="Moving records can be sensitive. The product treats them that way."
       description="A move inventory can contain addresses, dates, room layouts, valuables, documents, serial numbers, and family photos. Assist With Moving is designed around scoped access and private originals."
     >
@@ -48,8 +48,8 @@ export default function PrivacyPage() {
         <FeatureGrid cards={privacyCards} />
       </PublicBand>
       <PublicBand>
-        <div className="max-w-4xl space-y-5 text-sm leading-7 text-muted-foreground">
-          <h2 className="text-2xl font-semibold tracking-normal text-foreground">
+        <div className="max-w-4xl space-y-4 text-sm leading-7 text-muted-foreground">
+          <h2 className="manifest-title text-foreground">
             Privacy posture
           </h2>
           <p>
@@ -67,14 +67,14 @@ export default function PrivacyPage() {
             This page is a product privacy overview for launch readiness. Formal
             legal policy text should be reviewed before broad commercial launch.
           </p>
-          <h2 className="text-2xl font-semibold tracking-normal text-foreground">
+          <h2 className="manifest-title text-foreground">
             Privacy questions and requests
           </h2>
           <p>
             Check the current intake status at the{" "}
             <a
               href={supportDeskUrl("home")}
-              className="text-foreground underline underline-offset-4 hover:text-primary"
+              className={INLINE_LINK}
             >
               {supportDesk.name}
             </a>

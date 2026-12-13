@@ -1,0 +1,105 @@
+/* Ledger-line section header (Taste Law 31). Moving's tokens are mapped once
+   here; the weight and spacing of the title never depend on a tint. */
+.ledger {
+  --ledger-ink: var(--foreground);
+  --ledger-muted: var(--muted-foreground);
+  --ledger-line: var(--edge);
+  --ledger-accent: var(--status-ok);
+  --ledger-tint: color-mix(in oklch, var(--status-ok), transparent 88%);
+  margin-bottom: 6px;
+}
+.ledger-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+}
+.ledger-glyph {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--ledger-accent);
+}
+.ledger-glyph > svg {
+  width: 100%;
+  height: 100%;
+}
+.ledger-head .ledger-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--ledger-ink);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.3125rem;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.ledger-head .ledger-title em {
+  color: var(--ledger-accent);
+}
+.ledger-count {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: var(--ledger-tint);
+  color: var(--ledger-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.ledger-count[data-zero] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--ledger-muted);
+}
+.ledger-rule {
+  flex: 1 1 24px;
+  min-width: 16px;
+  height: 1px;
+  background: linear-gradient(to right, var(--ledger-line), var(--ledger-line) 70%, transparent);
+  opacity: 0.6;
+}
+.ledger-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 3px;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--ledger-accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ledger-action:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ledger-sub {
+  margin: -4px 0 8px;
+  color: var(--ledger-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+/* 320px: the rule goes first, then the glyph, and only then may a title wrap. */
+@media (max-width: 374px) {
+  .ledger-head { gap: 7px; }
+  .ledger-rule { flex: 1 1 0; min-width: 0; }
+  .ledger-glyph { display: none; }
+}
+@media (min-width: 900px) {
+  .ledger { margin-bottom: 10px; }
+  .ledger-head { gap: 12px; }
+  .ledger-glyph { width: 22px; height: 22px; }
+  .ledger-head .ledger-title { font-size: 1.625rem; }
+}

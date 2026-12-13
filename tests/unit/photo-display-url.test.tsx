@@ -11,7 +11,13 @@ const fixture = vi.hoisted(() => ({
   items: [] as object[],
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", async () => ({
+  ...(await import("../helpers/live-navigation")),
+  useRouter: () => ({ push: vi.fn() }),
+}));
+vi.mock("next/link", async () => ({
+  default: (await import("../helpers/live-navigation")).LiveLink,
+}));
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ sessionId: fixture.sessionId }) }));
 vi.mock("convex/react", async () => {
   const { getFunctionName } = await import("convex/server");
@@ -71,11 +77,11 @@ it("signs the ten mounted covers in one call, signs only the next page, and reus
     householdId, moveId, photoIds: fixture.photos.slice(0, 10).map((photo) => photo._id),
   });
   expect(container.querySelectorAll("img")).toHaveLength(10);
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(screen.getByRole("link", { name: "Next page" }));
   await act(async () => {});
   expect(fixture.batch).toHaveBeenLastCalledWith({ householdId, moveId, photoIds: ["photo-10"] });
   expect(container.querySelectorAll("img")).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Prev" }));
+  fireEvent.click(screen.getByRole("link", { name: "Previous page" }));
   await act(async () => {});
   expect(fixture.batch).toHaveBeenCalledTimes(2);
   expect(container.querySelectorAll("img")).toHaveLength(10);
@@ -161,10 +167,10 @@ it("keeps the mounted cover after expiry and re-signs it only on page revisit", 
     }
     visibility.mockReturnValue("visible");
     fireEvent(document, new Event("visibilitychange"));
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("link", { name: "Next page" }));
     await act(async () => vi.advanceTimersByTimeAsync(0));
     expect(fixture.batch).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Prev" }));
+    fireEvent.click(screen.getByRole("link", { name: "Previous page" }));
     await act(async () => vi.advanceTimersByTimeAsync(0));
     expect(fixture.batch).toHaveBeenCalledTimes(2);
     expect(fixture.batch).toHaveBeenLastCalledWith({ householdId, moveId, photoIds: [photoId] });

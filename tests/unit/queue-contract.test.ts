@@ -264,7 +264,11 @@ describe("canonical Queue behavior contract", () => {
     expect(dataSource).toContain("activities.loadMore(50)");
     expect(dataSource).toContain("state: activeState");
     expect(dataSource).toContain("ownerUserId: selectedOwnerUserId");
-    expect(dataSource).toContain('handoffs.status === "CanLoadMore"');
+    // Every page is reachable: each source loads up to the page in the address.
+    for (const source of ["handoffs", "captures"]) {
+      expect(dataSource).toContain(`useReadAhead(${source}, view,`);
+    }
+    expect(dataSource).toMatch(/useReadAhead\(\s*legacyCaptures,\s*view,/);
     expect(dataSource).not.toContain("setOlderHandoffs");
     expect(dataSource).not.toContain("setOlderCaptures");
   });

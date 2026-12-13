@@ -161,7 +161,7 @@ export function PlanningDefaultsPanel({
                 ))}
               </div>
             ) : (
-              <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+              <div className="py-3 text-sm text-muted-foreground">
                 Add first-night, personal transport, high-value, document,
                 medication, electronics, fragile, sensitive, and restricted
                 review defaults for the selected move.

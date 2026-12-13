@@ -317,7 +317,7 @@ export function AccountPrivacyControls({
                 {Object.entries(privacyStatus.retentionPolicy).map(
                   ([key, value]) => (
                     <div key={key} className="rounded-md bg-muted/40 p-3">
-                      <p className="text-xs font-medium uppercase text-muted-foreground">
+                      <p className="text-xs font-medium text-muted-foreground">
                         {labelize(key)}
                       </p>
                       <p className="mt-1 text-sm leading-6">{value}</p>
@@ -456,7 +456,7 @@ function AccountExportCards({
 
           <div className="mt-3 grid gap-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto]">
             <div>
-              <p className="text-[11px] font-medium uppercase text-muted-foreground">
+              <p className="text-xs font-medium text-muted-foreground">
                 Expires
               </p>
               <p className="mt-1">{formatDate(job.expiresAt)}</p>

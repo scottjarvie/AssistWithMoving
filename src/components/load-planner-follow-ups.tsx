@@ -34,12 +34,15 @@ function followUpFilterLabel(filter: MovableUnitFilter) {
   }
 }
 
+/** Both lists start closed on phones, so the units themselves come first. */
 export function MovableUnitFollowUpQueue({
+  open,
   householdId,
   moveId,
   units,
   onFilterChange,
 }: {
+  open?: boolean;
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
   units: readonly MovableUnit[];
@@ -55,7 +58,7 @@ export function MovableUnitFollowUpQueue({
   if (!followUps.length) {
     return (
       <div
-        className="rounded-md border border-border bg-primary/5 p-3 text-sm"
+        className="rounded-md bg-primary/5 p-3 text-sm"
         aria-label="Movable unit follow-ups"
       >
         <p className="font-medium">Next follow-ups</p>
@@ -68,28 +71,28 @@ export function MovableUnitFollowUpQueue({
   }
 
   return (
-    <div
-      className="rounded-md border border-border bg-muted/15 p-3"
+    <details
+      open={open}
+      className="border-b border-border"
+      role="group"
       aria-label="Movable unit follow-ups"
     >
+      <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+        Next follow-ups
+        <Badge variant="secondary">{followUps.length} shown</Badge>
+      </summary>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium">Next follow-ups</p>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Measure or assign these first so the rough load plan becomes more
-            reliable without fully itemizing every box.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="secondary">{followUps.length} shown</Badge>
-          <CopyTextButton
-            text={assistantPrompt}
-            label="Copy AI follow-ups"
-            ariaLabel="Copy movable unit follow-up list for assistant"
-          />
-        </div>
+        <p className="text-xs leading-5 text-muted-foreground">
+          Measure or assign these first so the rough load plan becomes more
+          reliable without fully itemizing every box.
+        </p>
+        <CopyTextButton
+          text={assistantPrompt}
+          label="Copy AI follow-ups"
+          ariaLabel="Copy movable unit follow-up list for assistant"
+        />
       </div>
-      <div className="mt-3 grid gap-2 lg:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-2 pb-3 lg:grid-cols-2">
         {followUps.map(({ unit, followUps, filter }) => (
           <MovableUnitFollowUpCard
             key={unit.id}
@@ -102,7 +105,7 @@ export function MovableUnitFollowUpQueue({
           />
         ))}
       </div>
-    </div>
+    </details>
   );
 }
 
@@ -132,7 +135,7 @@ function MovableUnitFollowUpCard({
       : null;
 
   return (
-    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-md border border-border bg-background/70 p-3">
+    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 border-b border-border py-3">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant={unit.kind === "box" ? "outline" : "secondary"}>
@@ -241,12 +244,14 @@ export function buildMovableUnitMeasurementRoute(
 }
 
 export function MovableUnitMeasurementRoute({
+  open,
   householdId,
   moveId,
   units,
   onFilterChange,
   onSearchChange,
 }: {
+  open?: boolean;
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
   units: readonly MovableUnit[];
@@ -261,31 +266,31 @@ export function MovableUnitMeasurementRoute({
   }
 
   return (
-    <section
+    <details
+      open={open}
+      role="group"
       aria-label="Measurement route"
-      className="rounded-md border border-border bg-background/65 p-3"
+      className="border-b border-border"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium">Measurement route</p>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Work room by room when you have a tape measure or scale. Pick a
-            room gap to filter the table to the units worth measuring next.
-          </p>
-        </div>
+      <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+        Measurement route
         <Badge variant={groups.length ? "outline" : "default"}>
           {groups.length
             ? `${groups.length} ${groups.length === 1 ? "room" : "rooms"} with gaps`
             : "all measured"}
         </Badge>
-      </div>
+      </summary>
+      <p className="text-xs leading-5 text-muted-foreground">
+        Work room by room when you have a tape measure or scale. Pick a room
+        gap to filter the table to the units worth measuring next.
+      </p>
       {groups.length ? (
-        <div className="mt-3 grid gap-2 lg:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-2 lg:grid-cols-2">
           {groups.slice(0, 4).map((group) => (
             <div
               key={group.roomLabel}
               aria-label={`Measurement route for ${group.roomLabel}`}
-              className="rounded-md border border-border bg-muted/15 p-3"
+              className="min-w-0 rounded-md bg-muted/40 p-3 wrap-anywhere"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -374,6 +379,6 @@ export function MovableUnitMeasurementRoute({
           needed for rough load planning.
         </p>
       )}
-    </section>
+    </details>
   );
 }

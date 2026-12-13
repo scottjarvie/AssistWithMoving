@@ -70,6 +70,11 @@ const moveDayData = vi.hoisted(() => ({
   mutation: vi.fn(),
 }));
 
+vi.mock("next/navigation", () => import("../helpers/live-navigation"));
+vi.mock("next/link", async () => ({
+  default: (await import("../helpers/live-navigation")).LiveLink,
+}));
+
 vi.mock("@clerk/nextjs", () => ({
   useUser: () => ({ user: moveDayData.userId ? { id: moveDayData.userId } : null }),
 }));
@@ -272,5 +277,53 @@ describe("MoveDayView", () => {
     expect(
       screen.queryByLabelText("Move Day box lookup"),
     ).not.toBeInTheDocument();
+  });
+
+  describe("with more boxes than one page", () => {
+    const original = moveDayData.boxes;
+    const make = (status: string, count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        ...original[0],
+        box: {
+          ...original[0].box,
+          _id: `${status}_${index}` as Id<"boxes">,
+          code: `${status.toUpperCase()}-${index + 1}`,
+          status,
+        } as unknown as Doc<"boxes">,
+      }));
+    beforeEach(() => {
+      moveDayData.boxes = [...make("sealed", 70), ...make("damaged", 70)];
+    });
+    afterEach(() => {
+      moveDayData.boxes = original;
+    });
+
+    it("starts each tab at page 1 and keeps the lookup", async () => {
+      const user = userEvent.setup();
+      window.history.replaceState(null, "", "/day?q=kitchen&page=2");
+      renderMoveDayView();
+      expect(screen.getByText(/^\d+–\d+ of 70$/)).not.toHaveTextContent(/^1–/);
+
+      await user.click(screen.getByRole("tab", { name: "Exceptions" }));
+      expect(window.location.search).toBe("?q=kitchen");
+      expect(screen.getByText(/^1–\d+ of 70$/)).toBeInTheDocument();
+
+      await user.click(screen.getByRole("link", { name: "Next page" }));
+      expect(window.location.search).toBe("?q=kitchen&page=2");
+      await user.click(screen.getByRole("tab", { name: "Checklist" }));
+      expect(window.location.search).toBe("?q=kitchen");
+      expect(screen.getByText(/^1–\d+ of 70$/)).toBeInTheDocument();
+    });
+
+    it("says when the address asks for a page past the end", () => {
+      window.history.replaceState(null, "", "/day?show=all&page=9000");
+      renderMoveDayView();
+      expect(screen.getByText(/Page 9,000 is past the end/)).toBeInTheDocument();
+      expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Go to page 1" })).toHaveAttribute(
+        "href",
+        "/day?show=all",
+      );
+    });
   });
 });

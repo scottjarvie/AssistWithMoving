@@ -16,6 +16,7 @@ function getServerSnapshot() {
 export function useMediaQuery(query: string): boolean | undefined {
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
+      if (typeof window.matchMedia !== "function") return () => {};
       const mediaQuery = window.matchMedia(query);
       mediaQuery.addEventListener("change", onStoreChange);
       return () => mediaQuery.removeEventListener("change", onStoreChange);
@@ -23,7 +24,9 @@ export function useMediaQuery(query: string): boolean | undefined {
     [query],
   );
   const getSnapshot = useCallback(
-    () => window.matchMedia(query).matches,
+    () =>
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(query).matches,
     [query],
   );
 

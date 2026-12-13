@@ -425,7 +425,7 @@ export function AdminDashboard({ verifiedAdmin = false }: { verifiedAdmin?: bool
         </Card>
       ) : !adminToolsEnabled ? (
         <div className="space-y-4">
-          <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+          <div className="py-3 text-sm text-muted-foreground">
             Admin operational dashboards are disabled by feature flag. Runtime
             flag controls remain available so an app admin can re-enable them.
           </div>

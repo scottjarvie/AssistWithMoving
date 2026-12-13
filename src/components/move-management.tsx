@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import {
+  Archive,
   ArchiveRestore,
   EllipsisVertical,
   Loader2,
@@ -13,6 +14,7 @@ import {
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { SectionHeader } from "@/components/ledger/section-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -121,11 +123,15 @@ export function ArchivedMovesSection({
   }
 
   return (
-    <section className="space-y-2" aria-label="Archived moves">
-      <h2 className="text-sm font-semibold text-muted-foreground">
-        Archived ({moves.length})
-      </h2>
-      <ul className="space-y-2" role="list">
+    <section aria-label="Archived moves">
+      <SectionHeader
+        id="archived-moves"
+        title="Archived"
+        glyph={<Archive />}
+        count={moves.length}
+        countLabel={`${moves.length} archived ${moves.length === 1 ? "move" : "moves"}`}
+      />
+      <ul className="divide-y divide-border" role="list">
         {moves.map((move) => {
           const route = [move.origin, move.destination]
             .filter(Boolean)
@@ -133,10 +139,10 @@ export function ArchivedMovesSection({
           return (
             <li
               key={move._id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-border bg-muted/20 px-3 py-2"
+              className="flex flex-wrap items-center justify-between gap-2 py-2"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{move.title}</p>
+                <p className="line-clamp-2 text-sm font-medium wrap-anywhere">{move.title}</p>
                 <p className="truncate text-xs text-muted-foreground">
                   {route || "Route not set"}
                 </p>
@@ -148,7 +154,6 @@ export function ArchivedMovesSection({
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-8"
                       disabled={busyId === move._id}
                       onClick={() => void handleRestore(move._id)}
                     >
@@ -165,7 +170,6 @@ export function ArchivedMovesSection({
                       type="button"
                       size="sm"
                       variant="destructive"
-                      className="h-8"
                       onClick={() => setDeleteTarget(move)}
                     >
                       <Trash2 aria-hidden="true" />

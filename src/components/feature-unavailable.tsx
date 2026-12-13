@@ -8,7 +8,7 @@ export function FeatureUnavailable({
   description: string;
 }) {
   return (
-    <div className="rounded-md border border-dashed border-border p-4 text-sm">
+    <div className="py-3 text-sm">
       <div className="flex items-center gap-2 font-medium">
         <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden="true" />
         {title}

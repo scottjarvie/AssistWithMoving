@@ -332,7 +332,7 @@ function ProposalReviewPanel({
       ) : null}
 
       {reviewedProposals.length ? (
-        <details className="mt-4 rounded-md border border-border bg-muted/30 p-2">
+        <details className="mt-4 rounded-md bg-muted/40 p-2">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold">
             <span>Reviewed history</span>
             <Badge variant="outline">{reviewedProposals.length}</Badge>

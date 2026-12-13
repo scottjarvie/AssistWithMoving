@@ -8,7 +8,7 @@ import {
   useUser,
 } from "@clerk/nextjs";
 import {
-  ArrowRight,
+  BookOpen,
   KeyRound,
   LockKeyhole,
   LogOut,
@@ -21,6 +21,7 @@ import { useAction, useConvexAuth, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
+import { AppearanceRow } from "@/components/appearance-row";
 import { FamilySurface } from "@/components/family-surface";
 import { AccountFeedbackItem } from "@/components/feedback/moving-feedback";
 import { clearMovingAccountClientState } from "@/lib/moving-account-client-state";
@@ -146,16 +147,17 @@ function AccountContents({ close, verifyAdmin, isAdmin, displayName, email, erro
   const showAdmin = verifyAdmin ? verified : isAdmin;
   return <>
       <div className="account-band">
-        <p className="text-xs text-muted-foreground">Signed in as</p>
         <p className="account-identity font-medium">{displayName || email || "Account"}</p>
         {email && email !== displayName && <p className="account-identity text-xs text-muted-foreground">{email}</p>}
         {showAdmin && <span className="account-badge">Admin</span>}
-        <div className="account-links">
-          <Link href="/settings/ai" onClick={close} className="text-primary"><KeyRound aria-hidden="true" />Connect your chosen AI</Link>
-          <Link href="/ai" onClick={close}>AI setup guide<ArrowRight aria-hidden="true" /></Link>
-        </div>
       </div>
-      <div className="account-links account-settings"><Link href="/settings" onClick={close}><Settings aria-hidden="true" />Settings</Link><AccountFeedbackItem /></div>
+      <div className="account-links">
+        <Link href="/settings/ai" onClick={close} className="text-primary"><KeyRound aria-hidden="true" />Connect your chosen AI</Link>
+        <Link href="/ai" onClick={close}><BookOpen aria-hidden="true" />AI setup guide</Link>
+        <Link href="/settings" onClick={close}><Settings aria-hidden="true" />Settings</Link>
+        <AccountFeedbackItem />
+      </div>
+      <AppearanceRow />
       {showAdmin && <div className="account-links account-role"><Link href="/admin" prefetch={false} onClick={close}><ShieldAlert aria-hidden="true" />Admin</Link></div>}
       {error && <div role="alert" className="account-feedback">Could not sign out. <button type="button" onClick={() => void exit()} disabled={busy}>Retry</button></div>}
       <div className="account-exit"><button type="button" onClick={() => void exit()} disabled={busy}><LogOut aria-hidden="true" />{busy ? "Signing out…" : "Sign out"}</button></div>

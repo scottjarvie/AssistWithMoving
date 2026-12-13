@@ -27,7 +27,7 @@ export function CpscRecallSheet() {
           Check CPSC Recalls
         </Button>
       </SheetTrigger>
-      <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
+      <SheetContent className="gap-0 data-[side=right]:sm:max-w-md">
         <SheetHeader className="border-b border-border pr-12">
           <SheetTitle>Check CPSC Recalls</SheetTitle>
           <SheetDescription>

@@ -22,7 +22,7 @@ function NoActiveMove({ title, blurb }: { title: string; blurb: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
+        <CardTitle>{title}</CardTitle>
         <CardDescription>{blurb}</CardDescription>
       </CardHeader>
       <CardContent>

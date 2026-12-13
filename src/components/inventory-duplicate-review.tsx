@@ -194,7 +194,7 @@ export function InventoryDuplicateReview({
             })}
           </div>
         ) : (
-          <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+          <div className="py-3 text-sm text-muted-foreground">
             No duplicate candidates found in the active inventory.
           </div>
         )}
@@ -213,7 +213,7 @@ function summarizeGroups(groups: DuplicateGroup[]) {
 function Detail({ label, value }: { label: string; value: string | undefined }) {
   return (
     <div>
-      <p className="text-[11px] font-medium uppercase text-muted-foreground">
+      <p className="text-xs font-medium text-muted-foreground">
         {label}
       </p>
       <p className="mt-1 truncate text-sm">{value ?? "Unassigned"}</p>

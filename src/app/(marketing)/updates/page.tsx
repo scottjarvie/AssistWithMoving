@@ -28,17 +28,17 @@ export default function UpdatesPage() {
     <main className="min-h-screen overflow-x-clip bg-background text-foreground">
       <PublicHeader />
       <section className="border-b border-border">
-        <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-          <h1 className="text-4xl font-bold leading-tight tracking-normal sm:text-5xl">
-            What&apos;s New
+        <div className="mx-auto w-full max-w-6xl px-4 py-7 sm:px-6 lg:px-8 lg:py-12">
+          <h1 className="manifest-title">
+            What&apos;s <em>New</em>
           </h1>
-          <p className="mt-5 max-w-3xl text-lg leading-8 text-muted-foreground">
+          <p className="mt-4 max-w-3xl leading-7 text-muted-foreground sm:text-lg sm:leading-8">
             See what Assist With Moving can do now, what was fixed, and what became
             easier or safer.
           </p>
           <div className="mt-4">
             <Badge variant="secondary">
-              Release notes · current version{" "}
+              Current version{" "}
               <span className="font-mono">v{appVersion}</span>
             </Badge>
           </div>
@@ -46,7 +46,7 @@ export default function UpdatesPage() {
       </section>
 
       <section aria-label="Assist With Moving release history">
-        <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
           <UpdatesReleaseList entries={publicReleaseEntries} />
         </div>
       </section>

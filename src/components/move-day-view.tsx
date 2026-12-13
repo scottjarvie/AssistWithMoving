@@ -24,6 +24,12 @@ import {
 
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import { PastEndNotice, UrlPager } from "@/components/url-pager";
+import {
+  resetUrlPage,
+  usePagedRows,
+  useUrlState,
+} from "@/components/url-state";
 import { MoveWorkspaceTabList } from "@/components/move-workspace-tab-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -55,6 +61,8 @@ type BoxRecord = NonNullable<
 >[number];
 type BoxStatus = Doc<"boxes">["status"];
 type ItemStatus = Doc<"items">["status"];
+const BOX_PAGE_SIZE = 25;
+
 type CrewFilter = "all" | "ready" | "staged" | "loaded" | "exceptions";
 type MoveDayTask = "checklist" | "exceptions" | "progress" | "offline";
 type StatusAction = {
@@ -190,8 +198,10 @@ export function MoveDayView({
   const updateItem = useMutation(api.items.update);
 
   const lookupInputRef = useRef<HTMLInputElement | null>(null);
-  const [lookup, setLookup] = useState("");
-  const [filter, setFilter] = useState<CrewFilter>("ready");
+  const [lookup, setLookup] = useUrlState<string>("q", "");
+  const [filter, setFilter] = useUrlState<CrewFilter>("show", "ready", {
+    allowed: crewFilters.map((option) => option.key),
+  });
   const [moveDayTask, setMoveDayTask] = useHashTab<MoveDayTask>(
     "checklist",
     moveDayTabHashes,
@@ -505,6 +515,28 @@ export function MoveDayView({
   }
 
   const loading = boxes === undefined || resourcesWithZones === undefined;
+  const boxPage = usePagedRows(filteredBoxes, BOX_PAGE_SIZE);
+  const cachedPage = usePagedRows(filteredCachedBoxes, BOX_PAGE_SIZE);
+
+  // Each tab is its own list, so its pages start over.
+  function switchTask(task: string) {
+    resetUrlPage();
+    setMoveDayTask(task);
+  }
+
+  function renderBoxPager({ page, total }: { page: number; total: number }) {
+    if (total <= BOX_PAGE_SIZE) return null;
+    return (
+      <UrlPager
+        className="mt-3"
+        page={page}
+        pageSize={BOX_PAGE_SIZE}
+        total={total}
+        label="Box pages"
+        listId="move-day-boxes"
+      />
+    );
+  }
 
   function renderLookupPanel({
     showFilters,
@@ -514,11 +546,11 @@ export function MoveDayView({
     description?: string;
   }) {
     return (
-      <div className="sticky top-2 z-20 rounded-md border border-border bg-card/95 p-3 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80">
+      <div className="sticky top-2 z-20 rounded-md border border-border bg-card/95 p-3 backdrop-blur supports-[backdrop-filter]:bg-card/80">
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
-          <div className="space-y-3">
-            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-              <div className="relative">
+          <div className="min-w-0 space-y-3">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <div className="relative min-w-0">
                 <Search
                   className="pointer-events-none absolute left-2 top-3 size-4 text-muted-foreground"
                   aria-hidden="true"
@@ -585,14 +617,14 @@ export function MoveDayView({
             ) : null}
           </div>
 
-          <div className="flex min-w-44 items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+          <div className="flex min-w-44 items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium">Safe view</p>
               <p className="text-xs text-muted-foreground">
                 {safeView ? "Private details hidden" : "Contents visible"}
               </p>
             </div>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex min-h-11 items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 className="size-4 accent-primary"
@@ -677,34 +709,46 @@ export function MoveDayView({
       );
     }
 
+    const shownPage = usingCachedBoxes ? cachedPage : boxPage;
+    if (shownPage.pastEnd) {
+      return (
+        <PastEndNotice
+          page={shownPage.page}
+          last={shownPage.last}
+          total={shownPage.total}
+          listId="move-day-boxes"
+        />
+      );
+    }
+
     if (usingCachedBoxes && filteredCachedBoxes.length) {
       return (
+        <>
         <div
+          id="move-day-boxes"
           role="list"
           aria-label="Cached move day boxes"
-          className="grid gap-3 xl:grid-cols-2"
+          className="grid scroll-mt-20 gap-3 xl:grid-cols-2"
         >
-          {filteredCachedBoxes.slice(0, 80).map((box) => (
+          {cachedPage.rows.map((box) => (
             <CachedMoveDayBoxCard key={box.id} box={box} />
           ))}
-          {filteredCachedBoxes.length > 80 ? (
-            <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-              {filteredCachedBoxes.length - 80} more cached boxes hidden by the
-              crew view limit. Use scan/search to narrow the list.
-            </div>
-          ) : null}
         </div>
+        {renderBoxPager(cachedPage)}
+        </>
       );
     }
 
     if (!usingCachedBoxes && filteredBoxes.length) {
       return (
+        <>
         <div
+          id="move-day-boxes"
           role="list"
           aria-label="Move day boxes"
-          className="grid gap-3 xl:grid-cols-2"
+          className="grid scroll-mt-20 gap-3 xl:grid-cols-2"
         >
-          {filteredBoxes.slice(0, 80).map((record) => (
+          {boxPage.rows.map((record) => (
             <MoveDayBoxCard
               key={record.box._id}
               record={record}
@@ -747,18 +791,14 @@ export function MoveDayView({
               }
             />
           ))}
-          {filteredBoxes.length > 80 ? (
-            <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-              {filteredBoxes.length - 80} more boxes hidden by the crew view
-              limit. Use scan/search or filters to narrow the list.
-            </div>
-          ) : null}
         </div>
+        {renderBoxPager(boxPage)}
+        </>
       );
     }
 
     return (
-      <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+      <div className="py-3 text-sm text-muted-foreground">
         {emptyMessage}
       </div>
     );
@@ -796,7 +836,7 @@ export function MoveDayView({
       <CardContent>
         <Tabs
           value={moveDayTask}
-          onValueChange={setMoveDayTask}
+          onValueChange={switchTask}
           className="gap-4"
         >
           <MoveWorkspaceTabList tabs={moveDayTabs} activeValue={moveDayTask} />
@@ -868,7 +908,7 @@ export function MoveDayView({
                       details while helpers are handling boxes.
                     </p>
                   </div>
-                  <label className="flex items-center gap-2 text-sm">
+                  <label className="flex pointer-coarse:min-h-11 items-center gap-2 text-sm">
                     <input
                       type="checkbox"
                       className="size-4 accent-primary"
@@ -1002,7 +1042,7 @@ function MoveDayBoxCard({
       </div>
 
       {!safeView && contents.length ? (
-        <div className="mt-3 rounded-md border border-border">
+        <div className="mt-3 border-t border-border">
           {contents.slice(0, 6).map((entry) =>
             entry ? (
               <div
@@ -1025,7 +1065,7 @@ function MoveDayBoxCard({
       ) : null}
 
       {noteOpen ? (
-        <div className="mt-3 rounded-md border border-border p-3">
+        <div className="mt-3 rounded-md bg-muted/40 p-3">
           <div className="mb-2 flex items-center gap-2 text-sm font-medium">
             <StickyNote className="size-4 text-primary" aria-hidden="true" />
             Exception note
@@ -1086,7 +1126,7 @@ function MoveDayBoxCard({
       </div>
 
       {correctionActions.length ? (
-        <details className="mt-2 rounded-md border border-border px-3 py-2">
+        <details className="mt-2 border-t border-border">
           <summary className="cursor-pointer text-sm font-medium">
             Other statuses
           </summary>
@@ -1123,7 +1163,7 @@ function CachedMoveDayBoxCard({ box }: { box: MoveDayCachedBox }) {
       role="listitem"
       aria-label={`Cached move day box ${box.code}`}
       className={cn(
-        "rounded-md border border-dashed border-border p-3",
+        "rounded-md bg-muted/40 p-3",
         hasException && "border-destructive/50 bg-destructive/5",
       )}
     >
@@ -1162,12 +1202,12 @@ function CachedMoveDayBoxCard({ box }: { box: MoveDayCachedBox }) {
       </div>
 
       {box.moveDayNote ? (
-        <p className="mt-3 rounded-md border border-border p-3 text-sm text-muted-foreground">
+        <p className="mt-3 rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">
           {box.moveDayNote}
         </p>
       ) : null}
 
-      <div className="mt-3 rounded-md border border-border p-3 text-sm text-muted-foreground">
+      <div className="mt-3 rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">
         Cached checklist only. Reconnect before changing status.
       </div>
     </div>
@@ -1200,7 +1240,7 @@ function MoveDayStatusButton({
       {statusActionIcon(action.boxStatus)}
       {labelPrefix ? (
         <span className="grid min-w-0 text-left leading-tight">
-          <span className="text-[0.65rem] font-normal uppercase text-current/70">
+          <span className="text-xs font-normal text-current/70">
             {labelPrefix}
           </span>
           <span className="truncate">{action.label}</span>

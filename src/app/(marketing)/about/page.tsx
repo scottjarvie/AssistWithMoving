@@ -13,6 +13,7 @@ import {
   PublicPageChrome,
 } from "@/components/public-page-chrome";
 import { buildPhases, product } from "@/lib/product";
+import { INLINE_LINK } from "@/lib/inline-link";
 import { supportDesk, supportDeskUrl } from "@/lib/support";
 
 export const metadata: Metadata = {
@@ -47,12 +48,11 @@ const principleCards = [
 export default function AboutPage() {
   return (
     <PublicPageChrome
-      eyebrow="About the project"
       title="A move generates chaos. Assist With Moving turns it into one record you can trust."
       description="Assist With Moving is a system of record for moves: inventory, box manifests, photo evidence, load plans, and scoped documentation packets. It exists so the details of a move are captured once and stay usable for everyone who needs them."
     >
       <PublicBand>
-        <h2 className="mb-6 text-2xl font-semibold tracking-normal">
+        <h2 className="manifest-title mb-4">
           What we believe
         </h2>
         <FeatureGrid cards={principleCards} />
@@ -61,7 +61,7 @@ export default function AboutPage() {
       <PublicBand>
         <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
-            <h2 className="text-2xl font-semibold tracking-normal">
+            <h2 className="manifest-title">
               Where the project is
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
@@ -74,23 +74,20 @@ export default function AboutPage() {
               turning a move into a dependable record.
             </p>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid content-start gap-x-6 gap-y-2 sm:grid-cols-2">
             {buildPhases.map((phase) => (
-              <div
-                key={phase}
-                className="rounded-md border border-border p-3 text-sm"
-              >
+              <li key={phase} className="border-l-2 border-status-ok/40 pl-3 text-sm leading-6">
                 {phase}
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       </PublicBand>
 
       <PublicBand>
         <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
-            <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-normal">
+            <h2 className="manifest-title flex items-center gap-2">
               <HeartHandshake
                 className="size-6 text-primary"
                 aria-hidden="true"
@@ -117,7 +114,7 @@ export default function AboutPage() {
               Support information and current intake status are on the{" "}
               <a
                 href={supportDeskUrl("home")}
-                className="text-foreground underline underline-offset-4 hover:text-primary"
+                className={INLINE_LINK}
               >
                 {supportDesk.name}
               </a>

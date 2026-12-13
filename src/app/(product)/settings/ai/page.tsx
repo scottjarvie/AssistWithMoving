@@ -12,7 +12,7 @@ export default function SettingsAiPage() {
     <div className="mx-auto max-w-3xl p-4 sm:p-6">
       <AiFamilyTabs current="connection" className="mb-5 block" />
       <div className="mb-5">
-        <h2 className="text-3xl font-semibold tracking-tight">
+        <h2 className="manifest-title">
           Your AI, and what it may do
         </h2>
       </div>

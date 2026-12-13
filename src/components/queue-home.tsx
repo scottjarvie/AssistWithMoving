@@ -35,7 +35,7 @@ export function QueueHome() {
       <div className="space-y-4 p-3 sm:p-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">No active move</CardTitle>
+            <CardTitle>No active move</CardTitle>
             <CardDescription>
               Select or create a move to leave and follow AI handoffs.
             </CardDescription>
@@ -54,7 +54,7 @@ export function QueueHome() {
     <div className="space-y-5 p-3 sm:p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
             Queue for <em>this move</em>
             {selectedMove ? (
               <span className="ml-2 text-sm font-normal text-muted-foreground">
@@ -62,10 +62,6 @@ export function QueueHome() {
               </span>
             ) : null}
           </h1>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Leave durable route notes for your chosen AI, see what is waiting,
-            and keep every answer and result with the move.
-          </p>
         </div>
         {/* On mobile the bottom-bar "+ Add" (MobileCaptureAction) is the single
             Add-to-Queue entry point, so hide this in-page button there to avoid
@@ -84,7 +80,7 @@ export function QueueHome() {
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Queue access is still loading</CardTitle>
+            <CardTitle>Queue access is still loading</CardTitle>
             <CardDescription>
               The move is selected, but its household access has not resolved yet.
             </CardDescription>

@@ -39,15 +39,15 @@ export function FamilyRow() {
     observer.observe(node); measure();
     return () => observer.disconnect();
   }, []);
-  return <nav aria-label="Assist With family" className="family-row">
-    <ul ref={rail} className={`family-rail ${overflow ? "family-overflow" : ""}`} onFocusCapture={event => {
+  return <nav aria-label="Assist With family" className="family-row awk-familyrail">
+    <ul ref={rail} className="family-rail awk-familyrail-track" onFocusCapture={event => {
       if (event.target instanceof HTMLAnchorElement) event.target.scrollIntoView({block:"nearest",inline:"nearest"});
     }}>
       <li className="family-kicker">Assist With</li>
       {familySites.map(site => <li key={site.slug}>{site.slug === "moving" ? <span className="family-entry family-current" aria-current="page"><SiteContent site={site}/></span> : site.href ? <a className="family-entry" href={site.href}><SiteContent site={site}/></a> : <span className="family-entry"><SiteContent site={site}/></span>}</li>)}
       <li><a className="family-entry" href={lifeDirectory}>Life · all spaces</a></li>
     </ul>
-    {overflow && <div className="family-pin"><LazyRoster label={`All ${familySites.length}`} trigger={<>All {familySites.length}<ChevronDown aria-hidden="true" /></>} /></div>}
+    {overflow && <div className="family-pin awk-familyrail-all"><LazyRoster label={`All ${familySites.length}`} trigger={<>All {familySites.length}<ChevronDown aria-hidden="true" /></>} /></div>}
   </nav>;
 }
 

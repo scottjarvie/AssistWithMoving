@@ -170,7 +170,7 @@ export function PrintablePcsPacket({
                 {ownerMode ? "owner private" : "submission friendly"}
               </Badge>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Metric label="Items" value={packet.summary.itemCount} />
               <Metric label="Boxes" value={packet.summary.boxCount} />
               <Metric
@@ -192,7 +192,7 @@ export function PrintablePcsPacket({
             <h2 className="text-xl font-semibold tracking-normal">
               PCS reference
             </h2>
-            <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-3">
               <Info label="Move" value={packet.move.title} />
               <Info label="Origin" value={formatPcsValue(packet.move.origin)} />
               <Info
@@ -243,7 +243,7 @@ export function PrintablePcsPacket({
             <h2 className="text-xl font-semibold tracking-normal">
               Packet sections
             </h2>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-4">
               <Metric label="HHG" value={packet.summary.hhgCount} />
               <Metric label="PPM / personal" value={packet.summary.ppmCount} />
               <Metric label="Pro gear" value={packet.summary.proGearCount} />
@@ -277,9 +277,9 @@ export function PrintablePcsPacket({
 
 function Metric({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-md border border-border p-3">
+    <div className="border-t border-border pt-2">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 font-mono text-2xl font-semibold">{value}</p>
+      <p className="mt-1 font-mono text-xl font-semibold wrap-anywhere sm:text-2xl">{value}</p>
     </div>
   );
 }
@@ -287,7 +287,7 @@ function Metric({ label, value }: { label: string; value: string | number }) {
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs font-medium uppercase text-muted-foreground">
+      <p className="text-xs font-medium text-muted-foreground">
         {label}
       </p>
       <p className="mt-1 text-sm">{value}</p>
@@ -297,7 +297,7 @@ function Info({ label, value }: { label: string; value: string }) {
 
 function Note({ title, value }: { title: string; value?: string }) {
   return (
-    <div className="rounded-md border border-border p-3">
+    <div className="border-t border-border pt-2">
       <p className="text-sm font-medium">{title}</p>
       <p className="mt-1 text-sm text-muted-foreground">
         {value?.trim() || "Not set"}
@@ -327,7 +327,7 @@ function ReadinessChecklist({
       </div>
       <div className="grid gap-2 md:grid-cols-2">
         {items.map((item) => (
-          <div key={item.key} className="rounded-md border border-border p-3">
+          <div key={item.key} className="border-t border-border pt-2">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <p className="text-sm font-medium">{item.label}</p>
               <ChecklistStatus status={item.status} />
@@ -370,7 +370,12 @@ function ItemTable({
         <h2 className="text-xl font-semibold tracking-normal">{title}</h2>
         <Badge variant="outline">{items.length} items</Badge>
       </div>
-      <div className="overflow-x-auto rounded-md border border-border">
+      <div
+        className="overflow-x-auto"
+        role="region"
+        aria-label={`${title} table`}
+        tabIndex={0}
+      >
         <table className="packet-table w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-border">
@@ -429,7 +434,12 @@ function BoxTable({ boxes }: { boxes: PcsPacket["sections"]["boxes"] }) {
   return (
     <section className="packet-section rounded-md border border-border p-4">
       <h2 className="text-xl font-semibold tracking-normal">Box/load summary</h2>
-      <div className="mt-3 overflow-x-auto rounded-md border border-border">
+      <div
+        className="mt-3 overflow-x-auto"
+        role="region"
+        aria-label="Box/load summary table"
+        tabIndex={0}
+      >
         <table className="packet-table w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-border">
@@ -446,7 +456,7 @@ function BoxTable({ boxes }: { boxes: PcsPacket["sections"]["boxes"] }) {
           <tbody>
             {boxes.map((box) => (
               <tr key={box.boxId} className="border-b border-border last:border-b-0">
-                <td className="px-2 py-2 font-medium">{box.code}</td>
+                <td className="px-2 py-2 font-medium whitespace-nowrap">{box.code}</td>
                 <td className="px-2 py-2">{box.status}</td>
                 <td className="px-2 py-2">{box.room ?? "unset"}</td>
                 <td className="px-2 py-2">{box.destinationRoom ?? "unset"}</td>

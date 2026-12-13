@@ -1,6 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SignedInAccountSurface } from "@/components/account-menu";
+import { APPEARANCE_STORAGE_KEY } from "@/lib/appearance";
+import { clearMovingAccountClientState } from "@/lib/moving-account-client-state";
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/moves" }));
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 afterEach(cleanup);
@@ -14,6 +16,9 @@ describe("Moving account standard — 2026-11-12", () => {
     expect(screen.getByRole("link", {name:"AI setup guide"})).toHaveAttribute("href", "/ai");
     expect(screen.getByRole("link", {name:"Settings"})).toHaveAttribute("href", "/settings");
     expect(screen.queryByRole("link", {name:"Admin"})).toBeNull();
+    expect(screen.getByText("A synthetic person")).toBeInTheDocument();
+    expect(screen.queryByText("Signed in as")).toBeNull();
+    expect(screen.getByRole("button", {name:"Give us feedback"})).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("link", {name:"Connect your chosen AI"})).toHaveFocus());
     fireEvent.keyDown(document.activeElement!, {key:"End"});
     expect(screen.getByRole("button", {name:"Sign out"})).toHaveFocus();
@@ -21,6 +26,20 @@ describe("Moving account standard — 2026-11-12", () => {
     expect(screen.getByRole("link", {name:"Connect your chosen AI"})).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, {key:"Escape"});
     await waitFor(() => expect(trigger).toHaveFocus());
+  });
+  it("keeps light, dark and auto in one row, remembers the choice and clears it at sign-out", async () => {
+    render(<SignedInAccountSurface {...identity} isAdmin={false} signOut={vi.fn()}/>);
+    fireEvent.click(screen.getByRole("button", {name:"Account menu"}));
+    const row = await screen.findByRole("radiogroup", {name:"Appearance"});
+    expect(row.querySelectorAll("[role=radio]")).toHaveLength(3);
+    expect(row.querySelector("[aria-checked=true]")).toBe(row.querySelectorAll("[role=radio]")[2]);
+    fireEvent.click(screen.getByRole("radio", {name:"Dark"}));
+    expect(document.documentElement).toHaveClass("dark");
+    expect(screen.getByRole("radio", {name:"Dark"})).toHaveAttribute("aria-checked", "true");
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe("dark|");
+    act(() => clearMovingAccountClientState());
+    expect(document.documentElement).not.toHaveClass("dark");
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull();
   });
   it("locks duplicate sign-out and keeps failures retryable", async () => {
     let reject!: (error: Error) => void;

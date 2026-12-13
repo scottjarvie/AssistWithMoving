@@ -226,7 +226,7 @@ export function PrintableLoadPlanPacket({
                 {safeMode ? "crew safe" : "owner private"}
               </Badge>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
               <PacketMetric label="Boxes" value={packet.totals.boxCount} />
               <PacketMetric label="Items" value={packet.totals.itemCount} />
               <PacketMetric
@@ -244,7 +244,7 @@ export function PrintableLoadPlanPacket({
             <h2 className="text-xl font-semibold tracking-normal">
               Exception lists
             </h2>
-            <div className="mt-3 grid gap-3 xl:grid-cols-2">
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <ExceptionBlock title="Unassigned" boxes={packet.exceptions.unassigned} />
               <ExceptionBlock title="Fragile" boxes={packet.exceptions.fragile} />
               <ExceptionBlock
@@ -319,16 +319,16 @@ export function PrintableLoadPlanPacket({
 
 function PacketMetric({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-md border border-border p-3">
+    <div className="border-t border-border pt-2">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 font-mono text-2xl font-semibold">{value}</p>
+      <p className="mt-1 font-mono text-xl font-semibold wrap-anywhere sm:text-2xl">{value}</p>
     </div>
   );
 }
 
 function ExceptionBlock({ title, boxes }: { title: string; boxes: PacketBox[] }) {
   return (
-    <div className="rounded-md border border-border p-3">
+    <div className="border-t border-border pt-2">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-medium">{title}</p>
         <Badge variant={boxes.length ? "secondary" : "outline"}>
@@ -368,7 +368,12 @@ function ZoneTable({
         <h3 className="text-sm font-semibold tracking-normal">{title}</h3>
         <Badge variant="outline">{boxes.length} boxes</Badge>
       </div>
-      <div className="overflow-x-auto rounded-md border border-border">
+      <div
+        className="overflow-x-auto"
+        role="region"
+        aria-label={`${title} table`}
+        tabIndex={0}
+      >
         <table className="packet-table w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-border">
@@ -385,7 +390,7 @@ function ZoneTable({
           <tbody>
             {boxes.map((box) => (
               <tr key={box.boxId} className="border-b border-border last:border-b-0">
-                <td className="px-2 py-2 font-medium">{box.code}</td>
+                <td className="px-2 py-2 font-medium whitespace-nowrap">{box.code}</td>
                 <td className="px-2 py-2">{box.status}</td>
                 <td className="px-2 py-2">{box.room ?? "unset"}</td>
                 <td className="px-2 py-2">{box.destinationRoom ?? "unset"}</td>

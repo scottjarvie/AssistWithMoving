@@ -10,6 +10,10 @@ const routerMock = vi.hoisted(() => ({
   replace: vi.fn(),
 }));
 
+const routeMock = vi.hoisted(() => ({
+  pathname: "/app/moves/move_current/inventory",
+}));
+
 const workspaceMock = vi.hoisted(() => {
   const activeMoves = [
     {
@@ -63,7 +67,7 @@ const workspaceMock = vi.hoisted(() => {
 });
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/app/moves/move_current/inventory",
+  usePathname: () => routeMock.pathname,
   useRouter: () => routerMock,
 }));
 
@@ -87,13 +91,70 @@ vi.mock("@/components/move-workspace-context", () => ({
     }) satisfies MoveWorkspaceValue,
 }));
 
+import { CaptureMoveSwitcher } from "@/components/capture-move-switcher";
 import { MoveSwitcher } from "@/components/move-switcher";
+import { MoveWorkspaceHeader } from "@/components/move-workspace-header";
 
 describe("MoveSwitcher", () => {
   beforeEach(() => {
     workspaceMock.selectMove.mockClear();
     routerMock.push.mockClear();
     routerMock.replace.mockClear();
+    routeMock.pathname = "/app/moves/move_current/inventory";
+  });
+
+  async function switchTo(name: string) {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Phoenix apartment" }));
+    await user.click(screen.getByRole("button", { name: `Switch to ${name}` }));
+  }
+
+  it.each([
+    ["/app/items", "?q=lamp&owner=person_1&page=2", "?q=lamp"],
+    ["/app/items", "?owner=unassigned&page=2", "?owner=unassigned"],
+    ["/app/movable-units", "?show=boxes&group=Kitchen&page=3", "?show=boxes"],
+    ["/app/spaces-transport", "?in=space_1&needs=size&page=2", "?needs=size"],
+    ["/app/queue", "?state=done&owner=user_2&page=2", "?state=done"],
+  ])(
+    "leaves the old move's page and places behind on %s%s",
+    async (pathname, before, after) => {
+      routeMock.pathname = pathname;
+      window.history.replaceState(null, "", pathname + before);
+      render(<MoveSwitcher />);
+      await switchTo("Denver storage");
+      expect(workspaceMock.selectMove).toHaveBeenCalledWith("move_denver");
+      expect(window.location.pathname + window.location.search).toBe(
+        pathname + after,
+      );
+      expect(routerMock.replace).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the page when the same move is picked again", async () => {
+    routeMock.pathname = "/app/items";
+    window.history.replaceState(null, "", "/app/items?page=2");
+    render(<MoveSwitcher />);
+    await switchTo("Phoenix apartment");
+    expect(window.location.search).toBe("?page=2");
+  });
+
+  it("clears them from the other two move pickers as well", async () => {
+    const user = userEvent.setup();
+    routeMock.pathname = "/app/spaces-transport";
+    for (const picker of [
+      <CaptureMoveSwitcher key="capture" />,
+      <MoveWorkspaceHeader key="header" title="Spaces" description="" />,
+    ]) {
+      window.history.replaceState(
+        null,
+        "",
+        "/app/spaces-transport?in=space_1&page=2",
+      );
+      const view = render(picker);
+      await user.selectOptions(screen.getByRole("combobox"), "move_denver");
+      expect(window.location.search).toBe("");
+      view.unmount();
+    }
   });
 
   it("keeps a 35+ move workspace searchable and keyboard-switchable", async () => {

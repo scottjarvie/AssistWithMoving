@@ -354,7 +354,7 @@ function AbuseReviewQueue({ cards }: { cards: AbuseReviewCard[] }) {
             <div key={card.id} className="rounded-md border border-border p-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium uppercase text-muted-foreground">
+                  <p className="text-xs font-medium text-muted-foreground">
                     {card.area}
                   </p>
                   <h4 className="mt-1 text-sm font-semibold">{card.title}</h4>

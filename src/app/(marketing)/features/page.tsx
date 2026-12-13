@@ -1,7 +1,7 @@
-import { MovingExamples } from "@/components/landing/moving-examples";
 import { MovingParts, MovingKeeps } from "@/components/landing/moving-interactions";
 import "../home-drawn.css";
 import type { Metadata } from "next";
+import Link from "next/link";
 import {
   Cable,
   Boxes,
@@ -66,18 +66,16 @@ const featureCards = [
 export default function FeaturesPage() {
   return (
     <PublicPageChrome
-      eyebrow="Product features"
       title="Everything needed to turn a move into a usable record."
       description="Assist With Moving combines inventory, boxes, photos, load planning, privacy, packet exports, and AI-assisted review in one workspace."
     >
-      <PublicBand><MovingExamples /></PublicBand>
       <PublicBand>
         <FeatureGrid cards={featureCards} />
       </PublicBand>
       <PublicBand>
         <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
-            <h2 className="text-2xl font-semibold tracking-normal">
+            <h2 className="manifest-title">
               Built for the actual mess of moving.
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
@@ -104,7 +102,15 @@ export default function FeaturesPage() {
           </ul>
         </div>
       </PublicBand>
-      <PublicBand><section id="moving-workflows" className="moving-home"><h2 className="text-2xl font-semibold">Every part of the move</h2><MovingParts /><MovingKeeps /></section></PublicBand>
+      <PublicBand>
+        <section id="moving-workflows" className="moving-home">
+          <h2>Every part of <em>the move</em></h2>
+          <MovingParts />
+          <MovingKeeps />
+          {/* The prompts themselves live on the Ideas tab; old #links land here. */}
+          <Link id="moving-examples" className="moving-text-button" href="/ai/ideas">More ideas for your AI →</Link>
+        </section>
+      </PublicBand>
     </PublicPageChrome>
   );
 }

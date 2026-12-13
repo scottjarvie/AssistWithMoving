@@ -94,7 +94,7 @@ function QueueDetailGallery({
 
   if (ids.length === 0) {
     return (
-      <div className="flex items-center gap-2 rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+      <div className="flex items-center gap-2 py-3 text-sm text-muted-foreground">
         <ImageOff className="size-4" aria-hidden="true" />
         No photos on this capture — directions only.
       </div>

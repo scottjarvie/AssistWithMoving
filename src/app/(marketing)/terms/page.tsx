@@ -39,7 +39,6 @@ const termsCards = [
 export default function TermsPage() {
   return (
     <PublicPageChrome
-      eyebrow="Terms overview"
       title="Use Assist With Moving as an organizing system, not an official authority."
       description="Assist With Moving helps structure move data, evidence, exports, and AI-assisted planning. It does not replace official guidance, legal advice, mover requirements, employer policy, or insurance decisions."
     >
@@ -47,8 +46,8 @@ export default function TermsPage() {
         <FeatureGrid cards={termsCards} />
       </PublicBand>
       <PublicBand>
-        <div className="max-w-4xl space-y-5 text-sm leading-7 text-muted-foreground">
-          <h2 className="text-2xl font-semibold tracking-normal text-foreground">
+        <div className="max-w-4xl space-y-4 text-sm leading-7 text-muted-foreground">
+          <h2 className="manifest-title text-foreground">
             Practical terms for launch
           </h2>
           <p>

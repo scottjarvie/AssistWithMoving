@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import { api } from "../../../convex/_generated/api";
+import { SectionHeader } from "@/components/ledger/section-header";
 import { FirstMoveJourney } from "@/components/first-move-journey";
 import { MoveOperationsNav } from "@/components/move-operations-nav";
 import { MoveWorkspaceHeader } from "@/components/move-workspace-header";
@@ -70,15 +71,15 @@ function FactRow({
   configHref: string;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-md border border-border p-3">
+    <div className="flex min-h-14 items-center gap-3 border-b border-border py-1">
       <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="text-xs text-muted-foreground">{label}</div>
-        <div className="break-words text-sm font-medium">{value}</div>
+        <div className="text-sm font-medium wrap-anywhere">{value}</div>
       </div>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button asChild size="icon-sm" variant="ghost">
+          <Button asChild size="icon-touch" variant="ghost">
             <Link href={configHref} aria-label={`Configure ${label}`}>
               <Settings2 className="size-4" aria-hidden="true" />
             </Link>
@@ -210,7 +211,7 @@ export function MoveSummaryPage() {
       {stage ? (
         <section
           aria-label="Where this move stands"
-          className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-primary/25 bg-primary/5 p-4"
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-primary/8 px-4 py-3"
         >
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">Stage</span>
@@ -244,7 +245,14 @@ export function MoveSummaryPage() {
       ) : null}
 
       {facts.length ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <section aria-labelledby="move-facts">
+        <SectionHeader
+          id="move-facts"
+          title="The move so far"
+          glyph={<Truck />}
+          action={{ href: configBase, label: "Configure" }}
+        />
+        <div className="grid sm:grid-cols-2 sm:gap-x-8">
           {facts.map((fact) => (
             <FactRow
               key={fact.label}
@@ -255,8 +263,9 @@ export function MoveSummaryPage() {
             />
           ))}
         </div>
+        </section>
       ) : selectedMove ? (
-        <div className="rounded-lg border border-dashed border-border p-6 text-sm leading-6 text-muted-foreground">
+        <div className="text-sm leading-6 text-muted-foreground">
           <p className="font-medium text-foreground">Let&apos;s set up this move.</p>
           <p className="mt-1">
             Add the route, dates, distance, transportation, and who&apos;s
@@ -277,39 +286,35 @@ export function MoveSummaryPage() {
       )}
 
       {moveId ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card/40 p-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-foreground">
-              Move health & decisions
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Open questions, packing readiness, people, and planning defaults.
-            </p>
-          </div>
-          <Button asChild variant="outline" size="touch">
-            <Link href={moveWorkspacePath(moveId, "overview")}>
-              <HeartPulse className="size-4" aria-hidden="true" />
-              Open overview
-            </Link>
-          </Button>
-        </div>
+        <section aria-labelledby="move-health">
+          <SectionHeader
+            id="move-health"
+            title="Move health"
+            glyph={<HeartPulse />}
+            action={{
+              href: moveWorkspacePath(moveId, "overview"),
+              label: "Open overview",
+            }}
+            sub="Open questions, packing readiness, people, and planning defaults."
+          />
+        </section>
       ) : null}
 
       {/* The first-move guide stays one tap away; it opens by itself only
           while the move has nothing set up yet. */}
       {moveId && selectedMove ? (
         <details
-          className="group rounded-lg border border-border"
+          className="group border-t border-border"
           open={facts.length === 0}
         >
-          <summary data-marker="own" className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+          <summary data-marker="own" className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
             Getting started: three small steps
             <ChevronDown
               className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
               aria-hidden="true"
             />
           </summary>
-          <div className="border-t border-border p-3">
+          <div className="pb-3">
             <FirstMoveJourney moveId={moveId} hasRoute={Boolean(routeValue)} />
           </div>
         </details>

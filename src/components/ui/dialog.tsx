@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
-// A centered modal on desktop and a full-screen sheet on mobile — the
-// replacement for the old right-side slide-out. Kept separate from Sheet (which
+// A centered modal on desktop and a sheet from the bottom on phones that always
+// leaves the page's top bar in view (Taste Law 33). Kept separate from Sheet (which
 // 8 other surfaces still use for edge panels) so this never regresses those.
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -65,8 +65,8 @@ function DialogContent({
         className={cn(
           // Centered modal (desktop default).
           "fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg",
-          // Full-screen on phones.
-          "max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none",
+          // A bottom sheet on phones, never over the whole page.
+          "max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-h-[calc(100dvh-4rem)] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0",
           // Open/close animation.
           "duration-150 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
@@ -78,8 +78,8 @@ function DialogContent({
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button
               variant="ghost"
-              className="absolute right-3 top-3"
-              size="icon-sm"
+              className="absolute right-1.5 top-1.5"
+              size="icon-touch"
             >
               <XIcon />
               <span className="sr-only">Close</span>

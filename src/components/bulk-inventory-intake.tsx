@@ -43,7 +43,7 @@ function BulkDraftCard({
   return (
     <div role="listitem" className="rounded-md border border-border p-3">
       <div className="flex items-start justify-between gap-3">
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <label className="flex pointer-coarse:min-h-11 items-center gap-2 text-xs text-muted-foreground">
           <input
             type="checkbox"
             className="size-3.5 accent-primary"
@@ -231,7 +231,7 @@ export function BulkInventoryIntake({
 
       {rows.length ? (
         <div className="mt-3 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2">
             <div className="text-sm font-medium">Review parsed drafts</div>
             <Badge variant="secondary">{selectedRows.length} selected</Badge>
           </div>

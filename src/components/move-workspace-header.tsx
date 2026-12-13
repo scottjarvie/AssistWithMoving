@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 import type { Id } from "../../convex/_generated/dataModel";
 import { useMoveWorkspace } from "@/components/move-workspace-context";
+import { clearMoveUrlState } from "@/components/url-state";
 import { Badge } from "@/components/ui/badge";
 import { buildMoveSwitchTarget } from "@/lib/move-links";
 import { cn } from "@/lib/utils";
@@ -24,8 +25,9 @@ export function MoveWorkspaceHeader({
     useMoveWorkspace();
 
   function handleMoveChange(nextMoveId: Id<"moves">) {
-    selectMove(nextMoveId);
     const target = buildMoveSwitchTarget(pathname, nextMoveId);
+    if (!target && nextMoveId !== moveId) clearMoveUrlState();
+    selectMove(nextMoveId);
     if (target) {
       router.replace(target);
     }
@@ -36,7 +38,7 @@ export function MoveWorkspaceHeader({
     "route not set";
 
   return (
-    <section className="border-b border-border pb-4">
+    <section>
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -53,7 +55,7 @@ export function MoveWorkspaceHeader({
             {description}
           </p>
           {selectedMove ? (
-            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground wrap-anywhere">
               {/* The move name is said once: skip it when it is the title. */}
               {selectedMove.title !== title ? (
                 <>
@@ -77,7 +79,7 @@ export function MoveWorkspaceHeader({
         >
           {activeMoves.length > 1 ? (
             <select
-              className="h-9 max-w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="h-11 max-w-full rounded-md border border-input bg-background px-3 text-sm"
               value={moveId ?? ""}
               aria-label="Selected move"
               onChange={(event) =>

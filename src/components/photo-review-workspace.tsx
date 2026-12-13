@@ -15,6 +15,8 @@ import {
 
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import { PastEndNotice, UrlPager } from "@/components/url-pager";
+import { usePagedRows, useUrlState } from "@/components/url-state";
 import { PhotoUploadControl } from "@/components/photo-upload-control";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -79,14 +81,20 @@ const visibilityOptions = [
   ["private", "Private"],
 ] as const satisfies ReadonlyArray<readonly [PhotoVisibilityScope, string]>;
 
+const PHOTO_PAGE_SIZE = 24;
+/** The most photos the server hands over at once. */
+const PHOTO_LIMIT = 120;
+
 export function PhotoReviewWorkspace({
   householdId,
   moveId,
 }: PhotoReviewWorkspaceProps) {
-  const [filter, setFilter] = useState<PhotoReviewFilterKey>("all");
+  const [filter, setFilter] = useUrlState<PhotoReviewFilterKey>("view", "all", {
+    allowed: photoReviewFilters.map((entry) => entry.key),
+  });
   const photos = useQuery(
     api.photos.listForMove,
-    householdId && moveId ? { householdId, moveId, limit: 120 } : "skip",
+    householdId && moveId ? { householdId, moveId, limit: PHOTO_LIMIT } : "skip",
   );
   const summary = useQuery(
     api.photos.evidenceSummary,
@@ -126,10 +134,36 @@ export function PhotoReviewWorkspace({
       },
     );
   }, [photos]);
-  const visiblePhotos = useMemo(
-    () => filteredPhotos.slice(0, 24),
-    [filteredPhotos],
-  );
+  const {
+    page,
+    rows: visiblePhotos,
+    last,
+    pastEnd,
+  } = usePagedRows(filteredPhotos, PHOTO_PAGE_SIZE);
+  // The list holds the newest PHOTO_LIMIT photos; the summary counts them all.
+  // Until the summary arrives a full list may or may not be everything.
+  const listedCount = photos?.length ?? 0;
+  const capped = Boolean(summary && summary.photoCount > listedCount);
+  const complete = summary ? !capped : listedCount < PHOTO_LIMIT;
+  const wholeCounts: Partial<Record<PhotoReviewFilterKey, number>> = summary
+    ? {
+        all: summary.photoCount,
+        unassigned: summary.unassignedCount,
+        review: summary.needsReviewCount,
+        sensitive: summary.sensitiveCount,
+      }
+    : {};
+  /** Every photo in a filter, or undefined when only the listed ones are known. */
+  const trueCount = (key: PhotoReviewFilterKey) =>
+    complete
+      ? filterCounts[key]
+      : wholeCounts[key] === undefined
+        ? undefined
+        : Math.max(wholeCounts[key], filterCounts[key]);
+  const filterTotal = trueCount(filter);
+  // Only a total the list really reaches may become page numbers.
+  const pagerTotal =
+    filterTotal === filteredPhotos.length ? filterTotal : undefined;
   const selectedPhoto =
     visiblePhotos.find((photo) => photo._id === selectedPhotoId) ??
     visiblePhotos[0] ??
@@ -175,6 +209,19 @@ export function PhotoReviewWorkspace({
       cancelled = true;
     };
   }, [getDisplayUrl, householdId, moveId, photoKey, visiblePhotos]);
+
+  /** What the list leaves out, said in real totals. */
+  function cappedPhotoNote() {
+    const listed = listedCount.toLocaleString("en-US");
+    const all = (summary?.photoCount ?? 0).toLocaleString("en-US");
+    if (filter === "all") return `Showing the newest ${listed} of ${all} photos.`;
+    const found = filteredPhotos.length.toLocaleString("en-US");
+    const ofTotal =
+      filterTotal === undefined
+        ? ""
+        : ` of ${filterTotal.toLocaleString("en-US")}`;
+    return `Showing ${found}${ofTotal}, found in the newest ${listed} of ${all} photos.`;
+  }
 
   async function updatePhotoPrivacy(
     photo: ReviewPhoto,
@@ -240,7 +287,7 @@ export function PhotoReviewWorkspace({
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
             <EvidenceMetric label="Photos" value={summary?.photoCount} />
             <EvidenceMetric
               label="Unassigned"
@@ -260,7 +307,9 @@ export function PhotoReviewWorkspace({
             <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
               {photoReviewFilters.map(({ key, label }) => {
                 const active = filter === key;
-                const count = filterCounts[key];
+                const total = trueCount(key);
+                const count =
+                  total === undefined ? `${filterCounts[key]}+` : `${total}`;
 
                 return (
                   <Button
@@ -298,10 +347,27 @@ export function PhotoReviewWorkspace({
                 <Skeleton key={index} className="aspect-square rounded-md" />
               ))}
             </div>
+          ) : pastEnd ? (
+            <PastEndNotice
+              page={page}
+              last={last}
+              total={filteredPhotos.length}
+              listId="photo-review-list"
+            >
+              {capped ? (
+                <>
+                  Page {page.toLocaleString("en-US")} is past the photos listed
+                  here. {cappedPhotoNote()}
+                </>
+              ) : null}
+            </PastEndNotice>
           ) : filteredPhotos.length ? (
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
               <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-4">
+                <div
+                  id="photo-review-list"
+                  className="grid scroll-mt-20 grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-4"
+                >
                   {visiblePhotos.map((photo) => {
                     const url = displayUrls[photo._id];
                     const photoLabel = getPhotoLabel(photo);
@@ -360,9 +426,20 @@ export function PhotoReviewWorkspace({
                     );
                   })}
                 </div>
-                {filteredPhotos.length > visiblePhotos.length ? (
-                  <p className="text-xs text-muted-foreground">
-                    Showing 24 of {filteredPhotos.length} matching photos.
+                {filteredPhotos.length > PHOTO_PAGE_SIZE ? (
+                  <UrlPager
+                    page={page}
+                    pageSize={PHOTO_PAGE_SIZE}
+                    total={pagerTotal}
+                    shown={visiblePhotos.length}
+                    hasNext={page < last}
+                    label="Photo pages"
+                    listId="photo-review-list"
+                  />
+                ) : null}
+                {capped ? (
+                  <p className="text-sm text-muted-foreground">
+                    {cappedPhotoNote()}
                   </p>
                 ) : null}
               </div>
@@ -377,9 +454,9 @@ export function PhotoReviewWorkspace({
               />
             </div>
           ) : (
-            <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
+            <div className="py-3 text-sm text-muted-foreground">
               No {activeFilter?.emptyLabel ?? "photos"} match this review
-              filter.
+              filter. {capped ? cappedPhotoNote() : null}
             </div>
           )}
         </CardContent>
@@ -406,7 +483,7 @@ function PhotoReviewInspector({
 }) {
   if (!photo) {
     return (
-      <aside className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+      <aside className="py-3 text-sm text-muted-foreground">
         Select a photo to review privacy, visibility, and original download
         access.
       </aside>
@@ -545,8 +622,8 @@ function getPhotoLabel(
   return photo.caption ?? photo.room ?? `${photo.photoType} photo`;
 }
 
-function formatPhotoCount(count: number) {
-  return `${count} ${count === 1 ? "photo" : "photos"}`;
+function formatPhotoCount(count: string) {
+  return `${count} ${count === "1" ? "photo" : "photos"}`;
 }
 
 function formatBytes(value?: number) {
@@ -574,7 +651,7 @@ export function PhotoRoomSweepPanel({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2">
           <Camera className="size-4 text-primary" aria-hidden="true" />
           Room sweep
         </CardTitle>
@@ -614,7 +691,7 @@ export function PhotoEvidenceGapsPanel({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2">
           <AlertTriangle className="size-4 text-primary" aria-hidden="true" />
           Evidence gaps
         </CardTitle>
@@ -652,7 +729,7 @@ export function PhotoEvidenceGapsPanel({
             ))}
           </div>
         ) : (
-          <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+          <div className="py-3 text-sm text-muted-foreground">
             No high-priority photo gaps found.
           </div>
         )}
