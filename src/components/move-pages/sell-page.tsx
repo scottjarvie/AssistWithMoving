@@ -259,10 +259,7 @@ export function SellWorkspacePage() {
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
-      <MoveWorkspaceHeader
-        title="Sell"
-        description="Marketplace prep for inventory marked sell: photos, price research, listing draft, status, and buyer follow-up."
-      />
+      <MoveWorkspaceHeader title="Sell" />
 
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-5">
         <Metric

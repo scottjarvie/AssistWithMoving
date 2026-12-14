@@ -147,7 +147,6 @@ export function MoveConfigurePage() {
               moveId={moveId}
               kind="originRoom"
               title="Start areas"
-              description="Rooms and areas being packed at the start location."
             />
           </div>
         </TabsContent>
@@ -166,7 +165,6 @@ export function MoveConfigurePage() {
               moveId={moveId}
               kind="destinationRoom"
               title="End areas"
-              description="Rooms, yards, and areas being unloaded at the end location."
             />
           </div>
         </TabsContent>

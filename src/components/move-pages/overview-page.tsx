@@ -60,10 +60,7 @@ export function MoveOverviewPage() {
   }, [moveId, router]);
   return (
     <div className="space-y-6 p-4 sm:p-6">
-      <MoveWorkspaceHeader
-        title="Questions"
-        description="Review open questions, saved work and packing readiness."
-      />
+      <MoveWorkspaceHeader title="Questions" />
       <MoveOperationsNav />
       <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4">
         <MoveWorkspaceTabList tabs={overviewTabs} activeValue={activeTab} />

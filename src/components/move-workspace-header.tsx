@@ -17,7 +17,7 @@ export function MoveWorkspaceHeader({
   description,
 }: {
   title: string;
-  description: string;
+  description?: string;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -51,9 +51,11 @@ export function MoveWorkspaceHeader({
               </Badge>
             ) : null}
           </div>
-          <p className="mt-1 hidden max-w-4xl text-sm leading-6 text-muted-foreground md:block">
-            {description}
-          </p>
+          {description ? (
+            <p className="mt-1 hidden max-w-4xl text-sm leading-6 text-muted-foreground md:block">
+              {description}
+            </p>
+          ) : null}
           {selectedMove ? (
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground wrap-anywhere">
               {/* The move name is said once: skip it when it is the title. */}
