@@ -32,12 +32,8 @@ export default function FaqPage() {
             Still have a question?
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-            The feature, AI, and privacy pages go deeper than this list. If you
-            want to see how your assistant connects or how packets stay scoped
-            to each recipient, those are the best next reads. If the answer is
-            not written down anywhere, check the {supportDesk.name} for its
-            current intake status before preparing a request. The Support page
-            on this site sends a message to the same desk.
+            Check the current intake status at the {supportDesk.name}. When
+            intake is closed, the desk cannot accept or save requests.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <a

@@ -124,6 +124,18 @@ describe("SpacesTransportPageContent (mobile-first)", () => {
     expect(screen.getByText("Broken chair")).toBeInTheDocument();
   });
 
+  it("keeps the kind and size filters available in the compact toolbar", async () => {
+    const user = userEvent.setup();
+    render(<SpacesTransportPageContent />);
+    expect(screen.queryByRole("button", {name: /Boxes \/ totes/})).toBeNull();
+    await user.click(screen.getByRole("button", {name: "Filter contents"}));
+    await user.click(screen.getByRole("button", {name: /Boxes \/ totes/}));
+    expect(screen.queryByText("Broken chair")).toBeNull();
+    expect(screen.getByRole("button", {name: /need a size/})).toBeVisible();
+    await user.click(screen.getByRole("button", {name: /Boxes \/ totes/}));
+    expect(screen.getByText("Broken chair")).toBeVisible();
+  });
+
   it("switches contents when another container tile is tapped", async () => {
     const user = userEvent.setup();
     render(<SpacesTransportPageContent />);

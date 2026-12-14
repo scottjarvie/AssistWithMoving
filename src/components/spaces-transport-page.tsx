@@ -34,7 +34,7 @@ import {
   Trash2,
   Truck,
   Warehouse,
-  X,
+  SlidersHorizontal,
 } from "lucide-react";
 
 import { describeMutationError } from "@/lib/mutation-error";
@@ -191,7 +191,7 @@ export function SpacesTransportPageContent() {
             <p className="text-sm text-muted-foreground">
               Select or create a move to organize its spaces and transport.
             </p>
-            <Button asChild size="sm">
+            <Button asChild size="touch">
               <Link href="/app/moves">Go to moves</Link>
             </Button>
           </CardContent>
@@ -240,7 +240,10 @@ function SpacesTransportWorkspace({
   const updateItem = useMutation(api.items.update);
 
   // Which container, its filters, its order and its page live in the address.
-  const [containerParam, setSelectedContainerId] = useUrlState<string>("in", "");
+  const [containerParam, setSelectedContainerId] = useUrlState<string>(
+    "in",
+    "",
+  );
   const selectedContainerId = containerParam || null;
   const [selectedEntryIds, setSelectedEntryIds] = useState<Set<string>>(
     () => new Set(),
@@ -288,7 +291,8 @@ function SpacesTransportWorkspace({
   useScrollRestoration(!loading, moveId ?? undefined);
 
   const entries = useMemo(
-    () => buildOrganizerEntries({ boxes: boxesData ?? [], items: itemsData ?? [] }),
+    () =>
+      buildOrganizerEntries({ boxes: boxesData ?? [], items: itemsData ?? [] }),
     [boxesData, itemsData],
   );
 
@@ -350,7 +354,8 @@ function SpacesTransportWorkspace({
 
   const reportByResource = useMemo(() => {
     const map = new Map<string, ResourceReport>();
-    for (const report of (reportData?.resourceReports ?? []) as ResourceReport[]) {
+    for (const report of (reportData?.resourceReports ??
+      []) as ResourceReport[]) {
       map.set(String(report.resourceId), report);
     }
     return map;
@@ -446,7 +451,6 @@ function SpacesTransportWorkspace({
     setPickerOpen(false); // collapse the mobile picker on choose
   }
 
-  const globalSummary = useMemo(() => summarizeEntries(entries), [entries]);
   const physicalSpaces = useMemo(
     () => (spacesData ?? []).filter((s) => PHYSICAL_SPACE_KINDS.has(s.kind)),
     [spacesData],
@@ -459,7 +463,8 @@ function SpacesTransportWorkspace({
       ? selectedContainer.entries.filter((e) => e.searchText.includes(q))
       : selectedContainer.entries;
     if (kindFilter === "boxes") list = list.filter((e) => e.kind === "box");
-    else if (kindFilter === "loose") list = list.filter((e) => e.kind === "item");
+    else if (kindFilter === "loose")
+      list = list.filter((e) => e.kind === "item");
     if (needsFilter === "weight") {
       list = list.filter((e) => e.estimatedWeightLb == null);
     } else if (needsFilter === "size") {
@@ -558,7 +563,9 @@ function SpacesTransportWorkspace({
     }
   }
 
-  async function runAssignTransport(resourceId: Id<"transportResources"> | null) {
+  async function runAssignTransport(
+    resourceId: Id<"transportResources"> | null,
+  ) {
     if (unitsPayload.length === 0) return;
     setBusy(true);
     setMessage(null);
@@ -630,21 +637,10 @@ function SpacesTransportWorkspace({
 
   return (
     <div className="space-y-4">
-      <header className="space-y-2">
+      <header className="sr-only lg:not-sr-only">
         <div className="flex items-center gap-2">
           <Warehouse className="size-5 text-muted-foreground" aria-hidden />
           <h1 className="text-lg font-semibold">Spaces &amp; Transport</h1>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant="secondary">{globalSummary.total} things</Badge>
-          <Badge variant="outline">{globalSummary.boxes} boxes</Badge>
-          <Badge variant="outline">{globalSummary.looseItems} loose</Badge>
-          <Badge variant={globalSummary.orphans > 0 ? "destructive" : "outline"}>
-            {globalSummary.orphans} need a home
-          </Badge>
-          {globalSummary.sell > 0 ? (
-            <Badge variant="outline">{globalSummary.sell} sell</Badge>
-          ) : null}
         </div>
       </header>
 
@@ -664,7 +660,7 @@ function SpacesTransportWorkspace({
           <button
             type="button"
             onClick={() => setPickerOpen((open) => !open)}
-            className="flex w-full items-center gap-2 rounded-md border border-border bg-background p-2.5 text-left lg:hidden"
+            className="flex min-h-11 w-full items-center gap-2 rounded-md border border-border bg-background p-2.5 text-left lg:hidden"
             aria-expanded={pickerOpen}
           >
             {selectedContainer ? (
@@ -677,15 +673,8 @@ function SpacesTransportWorkspace({
               <span className="block truncate text-sm font-medium">
                 {selectedContainer?.name ?? "Choose a space or transport"}
               </span>
-              <span className="block text-[0.68rem] text-muted-foreground">
-                Tap to switch container
-              </span>
+              <span className="sr-only">Change space or transport</span>
             </span>
-            {selectedContainer ? (
-              <Badge variant="secondary" className="shrink-0">
-                {selectedContainer.entries.length}
-              </Badge>
-            ) : null}
             <ChevronDown
               className={cn(
                 "size-4 shrink-0 text-muted-foreground transition-transform",
@@ -766,7 +755,12 @@ function SpacesTransportWorkspace({
         onOpenChange={setDetailOpen}
         onSave={async (patch) => {
           if (!detailItem) return;
-          await updateItem({ householdId, moveId, itemId: detailItem._id, ...patch });
+          await updateItem({
+            householdId,
+            moveId,
+            itemId: detailItem._id,
+            ...patch,
+          });
           setMessage("Item details saved.");
         }}
       />
@@ -812,7 +806,12 @@ function ContainerRail({
         if (shown.length === 0) return null;
         return (
           <section key={kind} aria-labelledby={`containers-${kind}`}>
-            <SectionHeader id={`containers-${kind}`} title={title} count={all.length} countLabel={`${all.length} in ${title}`} />
+            <SectionHeader
+              id={`containers-${kind}`}
+              title={title}
+              count={all.length}
+              countLabel={`${all.length} in ${title}`}
+            />
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
               {shown.map((container) => (
                 <ContainerTile
@@ -943,6 +942,7 @@ function ContainerDetail({
     () => container.entries.filter((e) => e.estimatedVolumeCuFt == null).length,
     [container.entries],
   );
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const Icon = container.icon;
   const {
     page,
@@ -954,29 +954,38 @@ function ContainerDetail({
 
   return (
     <div className="space-y-3">
-      {/* Header */}
-      <div className="flex items-center gap-2">
+      {/* The phone picker already names this space. */}
+      <div className="hidden items-center gap-2 lg:flex">
         <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0">
-          <h2 className="manifest-title text-2xl! wrap-anywhere">{container.name}</h2>
+          <h2 className="manifest-title text-2xl! wrap-anywhere">
+            {container.name}
+          </h2>
           <p className="text-xs text-muted-foreground">{container.subtitle}</p>
         </div>
       </div>
 
-      {/* Stats: totals on top, then a clickable boxes/loose split — each chip
-          filters the list to its kind and carries its own weight + ft³. */}
-      <div className="space-y-2">
-        <div className="grid grid-cols-3 gap-2">
-          <StatPill label="Things" value={String(summary.total)} />
-          <StatPill
-            label="Weight"
-            value={`${formatNumber(summary.knownWeightLb)} lb`}
-          />
-          <StatPill
-            label="Volume"
-            value={`${formatNumber(summary.knownVolumeCuFt)} ft³`}
-          />
-        </div>
+      <div className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground tabular-nums">
+        <span>
+          {summary.total} things · {formatNumber(summary.knownWeightLb)} lb
+        </span>
+        {(needsWeight > 0 || needsFilter === "weight") && (
+          <button
+            type="button"
+            className="min-h-11 min-w-11 rounded-md px-1 text-primary underline underline-offset-4 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            aria-pressed={needsFilter === "weight"}
+            onClick={() =>
+              onNeedsFilterChange(needsFilter === "weight" ? null : "weight")
+            }
+          >
+            {needsWeight} need a weight
+          </button>
+        )}
+      </div>
+      <div id="space-filters" hidden={!filtersOpen} className="space-y-2">
+        <p className="text-sm">
+          {formatNumber(summary.knownVolumeCuFt)} ft³ · {container.subtitle}
+        </p>
         <div className="grid grid-cols-2 gap-2">
           <KindStat
             label="Boxes / totes"
@@ -999,23 +1008,40 @@ function ContainerDetail({
             }
           />
         </div>
+
+        {(summary.trash > 0 || summary.sell > 0 || summary.giveaway > 0) &&
+        container.kind !== "disposition" ? (
+          <div className="flex flex-wrap gap-1.5">
+            {summary.trash > 0 ? (
+              <Badge variant="outline">{summary.trash} trash</Badge>
+            ) : null}
+            {summary.sell > 0 ? (
+              <Badge variant="outline">{summary.sell} sell</Badge>
+            ) : null}
+            {summary.giveaway > 0 ? (
+              <Badge variant="outline">{summary.giveaway} give away</Badge>
+            ) : null}
+          </div>
+        ) : null}
+
+        {needsSize > 0 || needsFilter === "size" ? (
+          <button
+            type="button"
+            onClick={() =>
+              onNeedsFilterChange(needsFilter === "size" ? null : "size")
+            }
+            aria-pressed={needsFilter === "size"}
+            className={cn(
+              "min-h-11 rounded-full border px-3 text-sm transition-colors",
+              needsFilter === "size"
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border text-muted-foreground hover:bg-muted",
+            )}
+          >
+            {needsSize} need a size
+          </button>
+        ) : null}
       </div>
-
-      {(summary.trash > 0 || summary.sell > 0 || summary.giveaway > 0) &&
-      container.kind !== "disposition" ? (
-        <div className="flex flex-wrap gap-1.5">
-          {summary.trash > 0 ? (
-            <Badge variant="outline">{summary.trash} trash</Badge>
-          ) : null}
-          {summary.sell > 0 ? (
-            <Badge variant="outline">{summary.sell} sell</Badge>
-          ) : null}
-          {summary.giveaway > 0 ? (
-            <Badge variant="outline">{summary.giveaway} give away</Badge>
-          ) : null}
-        </div>
-      ) : null}
-
       {container.kind === "transport" || container.kind === "space" ? (
         <CapacityPanel
           householdId={householdId}
@@ -1025,48 +1051,19 @@ function ContainerDetail({
         />
       ) : null}
 
-      {needsWeight > 0 || needsSize > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {needsWeight > 0 ? (
-            <button
-              type="button"
-              onClick={() =>
-                onNeedsFilterChange(needsFilter === "weight" ? null : "weight")
-              }
-              aria-pressed={needsFilter === "weight"}
-              className={cn(
-                "min-h-11 rounded-full border px-3 text-sm transition-colors",
-                needsFilter === "weight"
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border text-muted-foreground hover:bg-muted",
-              )}
-            >
-              {needsWeight} need a weight
-            </button>
-          ) : null}
-          {needsSize > 0 ? (
-            <button
-              type="button"
-              onClick={() =>
-                onNeedsFilterChange(needsFilter === "size" ? null : "size")
-              }
-              aria-pressed={needsFilter === "size"}
-              className={cn(
-                "min-h-11 rounded-full border px-3 text-sm transition-colors",
-                needsFilter === "size"
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border text-muted-foreground hover:bg-muted",
-              )}
-            >
-              {needsSize} need a size
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[8rem] flex-1">
+      <div className="flex flex-wrap items-center gap-1">
+        <Button
+          type="button"
+          size="icon-touch"
+          variant={kindFilter || needsFilter ? "secondary" : "outline"}
+          aria-label="Filter contents"
+          aria-controls="space-filters"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen(!filtersOpen)}
+        >
+          <SlidersHorizontal />
+        </Button>
+        <div className="relative min-w-[6rem] flex-1">
           <Search className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
@@ -1088,7 +1085,12 @@ function ContainerDetail({
             >
               All ({visibleEntries.length})
             </Button>
-            <Button type="button" variant="ghost" size="touch" onClick={onExitSelect}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="touch"
+              onClick={onExitSelect}
+            >
               Done
             </Button>
           </>
@@ -1127,30 +1129,34 @@ function ContainerDetail({
         </p>
       ) : (
         <>
-        <ul id="organizer-entries" className="scroll-mt-20 divide-y divide-border">
-          {pageEntries.map((entry) => (
-            <EntryRow
-              key={entry.id}
-              householdId={householdId}
-              moveId={moveId}
-              entry={entry}
-              photoId={coverPhotoFor(entry)}
-              selectMode={selectMode}
-              selected={selectedEntryIds.has(entry.id)}
-              onTap={() => onRowTap(entry)}
+          <ul
+            id="organizer-entries"
+            className="scroll-mt-20 divide-y divide-border"
+          >
+            {pageEntries.map((entry) => (
+              <EntryRow
+                key={entry.id}
+                householdId={householdId}
+                moveId={moveId}
+                entry={entry}
+                inOrphanList={container.kind === "orphan"}
+                photoId={coverPhotoFor(entry)}
+                selectMode={selectMode}
+                selected={selectedEntryIds.has(entry.id)}
+                onTap={() => onRowTap(entry)}
+              />
+            ))}
+          </ul>
+          {total > ENTRY_PAGE_SIZE ? (
+            <UrlPager
+              page={page}
+              pageSize={ENTRY_PAGE_SIZE}
+              total={total}
+              label="Pages in this container"
+              listId="organizer-entries"
+              className="mt-3"
             />
-          ))}
-        </ul>
-        {total > ENTRY_PAGE_SIZE ? (
-          <UrlPager
-            page={page}
-            pageSize={ENTRY_PAGE_SIZE}
-            total={total}
-            label="Pages in this container"
-            listId="organizer-entries"
-            className="mt-3"
-          />
-        ) : null}
+          ) : null}
         </>
       )}
     </div>
@@ -1158,6 +1164,7 @@ function ContainerDetail({
 }
 
 function EntryRow({
+  inOrphanList,
   householdId,
   moveId,
   entry,
@@ -1169,6 +1176,7 @@ function EntryRow({
   householdId: Id<"households">;
   moveId: Id<"moves">;
   entry: OrganizerEntry;
+  inOrphanList: boolean;
   photoId?: Id<"itemPhotos">;
   selectMode: boolean;
   selected: boolean;
@@ -1188,20 +1196,29 @@ function EntryRow({
         aria-pressed={selectMode ? selected : undefined}
         className={cn(
           "flex min-h-16 w-full items-center gap-2.5 py-2 text-left transition-colors sm:px-2",
-          selected
-            ? "bg-primary/8"
-            : "hover:bg-muted/40",
+          selected ? "bg-primary/8" : "hover:bg-muted/40",
         )}
       >
         {selectMode ? (
           selected ? (
-            <CheckCircle2 className="size-5 shrink-0 text-primary" aria-hidden />
+            <CheckCircle2
+              className="size-5 shrink-0 text-primary"
+              aria-hidden
+            />
           ) : (
-            <Circle className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+            <Circle
+              className="size-5 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
           )
         ) : null}
 
-        <EntryThumbnail householdId={householdId} moveId={moveId} entry={entry} photoId={photoId} />
+        <EntryThumbnail
+          householdId={householdId}
+          moveId={moveId}
+          entry={entry}
+          photoId={photoId}
+        />
 
         {/* Name + meta get the lion's share of the width. */}
         <div className="min-w-0 flex-1">
@@ -1213,21 +1230,19 @@ function EntryRow({
             {entry.estimatedWeightLb != null
               ? ` · ${formatNumber(entry.estimatedWeightLb)} lb`
               : ""}
-            {density !== undefined
-              ? ` (${formatNumber(density)} lb/ft³)`
-              : ""}
+            {density !== undefined ? ` (${formatNumber(density)} lb/ft³)` : ""}
           </p>
         </div>
 
         {/* Badges stack vertically in a narrow column to save horizontal room. */}
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <StatusBadge status={entry.status} />
+          {entry.status !== "open" && <StatusBadge status={entry.status} />}
           {entry.kind === "item" &&
           entry.disposition &&
           dispositionBucketFor(entry.disposition) ? (
             <DispositionBadge disposition={entry.disposition} />
           ) : null}
-          {isOrphanEntry(entry) ? (
+          {!inOrphanList && isOrphanEntry(entry) ? (
             <Badge variant="outline" className="text-muted-foreground">
               no home
             </Badge>
@@ -1312,11 +1327,19 @@ function BulkActionBar({
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" size="sm" variant="outline" disabled={busy}>
+            <Button
+              type="button"
+              size="touch"
+              variant="outline"
+              disabled={busy}
+            >
               <Home className="size-4" aria-hidden /> Space
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-72 overflow-y-auto">
+          <DropdownMenuContent
+            align="start"
+            className="max-h-72 overflow-y-auto"
+          >
             <DropdownMenuLabel>Move into…</DropdownMenuLabel>
             {spaces.length === 0 ? (
               <DropdownMenuItem disabled>No spaces yet</DropdownMenuItem>
@@ -1339,11 +1362,19 @@ function BulkActionBar({
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" size="sm" variant="outline" disabled={busy}>
+            <Button
+              type="button"
+              size="touch"
+              variant="outline"
+              disabled={busy}
+            >
               <Truck className="size-4" aria-hidden /> Transport
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-72 overflow-y-auto">
+          <DropdownMenuContent
+            align="start"
+            className="max-h-72 overflow-y-auto"
+          >
             <DropdownMenuLabel>Load onto…</DropdownMenuLabel>
             {resources.length === 0 ? (
               <DropdownMenuItem disabled>No transport yet</DropdownMenuItem>
@@ -1366,7 +1397,12 @@ function BulkActionBar({
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" size="sm" variant="outline" disabled={busy}>
+            <Button
+              type="button"
+              size="touch"
+              variant="outline"
+              disabled={busy}
+            >
               <Tag className="size-4" aria-hidden /> Disposition
             </Button>
           </DropdownMenuTrigger>
@@ -1386,20 +1422,22 @@ function BulkActionBar({
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Checkbox
             checked={overrideWarnings}
-            onCheckedChange={(value) => onOverrideWarningsChange(value === true)}
+            onCheckedChange={(value) =>
+              onOverrideWarningsChange(value === true)
+            }
           />
           Override
         </label>
 
         <Button
           type="button"
-          size="sm"
+          size="touch"
           variant="ghost"
           className="ml-auto"
           onClick={onDone}
           disabled={busy}
         >
-          <X className="size-4" aria-hidden /> Done
+          <CheckCircle2 className="size-4" aria-hidden /> Done
         </Button>
       </div>
     </div>
@@ -1407,17 +1445,6 @@ function BulkActionBar({
 }
 
 // --- small presentational helpers ---------------------------------------
-
-function StatPill({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-md bg-muted/40 px-3 py-2">
-      <p className="text-xs text-muted-foreground">
-        {label}
-      </p>
-      <p className="truncate text-sm font-semibold">{value}</p>
-    </div>
-  );
-}
 
 // A compact, clickable stat that doubles as a kind filter: shows count + its own
 // weight + cubic-feet, and toggles the list to boxes-only / loose-only. Disabled
@@ -1443,7 +1470,7 @@ function KindStat({
     <button
       type="button"
       onClick={onToggle}
-      disabled={empty}
+      disabled={empty && !active}
       aria-pressed={active}
       className={cn(
         "rounded-md border px-3 py-2 text-left transition-colors",
@@ -1454,9 +1481,7 @@ function KindStat({
       )}
     >
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs text-muted-foreground">
-          {label}
-        </span>
+        <span className="text-xs text-muted-foreground">{label}</span>
         <span className="text-sm font-semibold tabular-nums">{count}</span>
       </div>
       <p className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">
@@ -1501,21 +1526,25 @@ function CapacityPanel({
       : null;
 
   return (
-    <div className="space-y-2 rounded-md bg-muted/30 p-2.5">
-      <CapacityBar
-        label="Weight"
-        value={weightValue}
-        max={maxWeight}
-        percent={weightPercent}
-        unit="lb"
-      />
-      <CapacityBar
-        label="Volume"
-        value={volumeValue}
-        max={maxVolume}
-        percent={volumePercent}
-        unit="cu ft"
-      />
+    <div className="space-y-2 rounded-md bg-muted/30 px-2.5">
+      {maxWeight ? (
+        <CapacityBar
+          label="Weight"
+          value={weightValue}
+          max={maxWeight}
+          percent={weightPercent}
+          unit="lb"
+        />
+      ) : null}
+      {maxVolume ? (
+        <CapacityBar
+          label="Volume"
+          value={volumeValue}
+          max={maxVolume}
+          percent={volumePercent}
+          unit="cu ft"
+        />
+      ) : null}
       {target ? (
         <CapacityEditor
           householdId={householdId}
@@ -1647,7 +1676,7 @@ function CapacityEditor({
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between text-xs font-medium text-muted-foreground"
+        className="flex min-h-11 w-full items-center justify-between text-xs font-medium text-muted-foreground"
       >
         Set max capacity
         <ChevronDown
@@ -1666,7 +1695,7 @@ function CapacityEditor({
                 inputMode="decimal"
                 value={maxWeight}
                 onChange={(event) => setMaxWeight(event.target.value)}
-                className="h-9"
+                className="h-11"
                 aria-label="Max weight in pounds"
               />
             </label>
@@ -1678,7 +1707,7 @@ function CapacityEditor({
                 inputMode="decimal"
                 value={maxVolume}
                 onChange={(event) => setMaxVolume(event.target.value)}
-                className="h-9"
+                className="h-11"
                 placeholder={derivedVolume != null ? String(derivedVolume) : ""}
                 aria-label="Max volume in cubic feet"
               />
@@ -1693,7 +1722,7 @@ function CapacityEditor({
                 inputMode="decimal"
                 value={dimL}
                 onChange={(event) => setDimL(event.target.value)}
-                className="h-9"
+                className="h-11"
                 placeholder="Length in"
                 aria-label="Cargo length in inches"
               />
@@ -1701,7 +1730,7 @@ function CapacityEditor({
                 inputMode="decimal"
                 value={dimW}
                 onChange={(event) => setDimW(event.target.value)}
-                className="h-9"
+                className="h-11"
                 placeholder="Width in"
                 aria-label="Cargo width in inches"
               />
@@ -1709,14 +1738,17 @@ function CapacityEditor({
                 inputMode="decimal"
                 value={dimH}
                 onChange={(event) => setDimH(event.target.value)}
-                className="h-9"
+                className="h-11"
                 placeholder="Height in"
                 aria-label="Cargo height in inches"
               />
             </div>
             {derivedVolume != null ? (
               <p className="text-[0.68rem] text-muted-foreground">
-                ≈ <span className="font-medium text-foreground">{derivedVolume} cu ft</span>{" "}
+                ≈{" "}
+                <span className="font-medium text-foreground">
+                  {derivedVolume} cu ft
+                </span>{" "}
                 available
                 {maxVolume.trim() === "" ? " — saved as the max volume" : ""}
               </p>
@@ -1725,7 +1757,7 @@ function CapacityEditor({
           <div className="flex items-center gap-2">
             <Button
               type="button"
-              size="sm"
+              size="touch"
               onClick={() => void save()}
               disabled={saving}
             >
@@ -1769,7 +1801,10 @@ function CapacityBar({
       {pct !== undefined ? (
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
           <div
-            className={cn("h-full rounded-full", over ? "bg-destructive" : "bg-primary")}
+            className={cn(
+              "h-full rounded-full",
+              over ? "bg-destructive" : "bg-primary",
+            )}
             style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
           />
         </div>
@@ -1799,7 +1834,10 @@ function summarize(result: BatchResult, verb: string): string {
 }
 
 function errorText(error: unknown): string {
-  return describeMutationError(error, "Something went wrong. Please try again.");
+  return describeMutationError(
+    error,
+    "Something went wrong. Please try again.",
+  );
 }
 
 function formatNumber(value: number): string {

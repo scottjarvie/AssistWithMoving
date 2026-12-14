@@ -78,7 +78,12 @@ export default function ApiPage() {
       visual={<ApiVisual />}
     >
       <PublicBand>
-        <FeatureGrid cards={apiCards} />
+        <details>
+          <summary className="min-h-11 cursor-pointer py-2 text-lg font-semibold">
+            What the API can do
+          </summary>
+          <FeatureGrid cards={apiCards} />
+        </details>
       </PublicBand>
 
       <PublicBand>
@@ -98,17 +103,19 @@ export default function ApiPage() {
             {[
               ["Base URL", "https://movingmanifest.com/api/v1"],
               ["Auth", "Authorization: Bearer mmk_..."],
-              ["Discovery", "GET /me, GET /moves, GET /moves/{moveId}/agent-context"],
+              [
+                "Discovery",
+                "GET /me, GET /moves, GET /moves/{moveId}/agent-context",
+              ],
               ["Batch intake", "POST /moves/{moveId}/items/batch-upsert"],
               ["Image upload", "POST /images/upload or POST /photos/upload"],
               ["Machine contract", "GET /openapi.json"],
             ].map(([label, value]) => (
-              <div
-                key={label}
-                className="py-2.5"
-              >
+              <div key={label} className="py-2.5">
                 <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className="mt-0.5 break-words font-mono text-sm">{value}</dd>
+                <dd className="mt-0.5 break-words font-mono text-sm">
+                  {value}
+                </dd>
               </div>
             ))}
           </dl>
@@ -116,28 +123,31 @@ export default function ApiPage() {
       </PublicBand>
 
       <PublicBand>
-        <div className="grid gap-6 lg:grid-cols-[0.7fr_1.3fr]">
-          <div>
-            <h2 className="manifest-title">
-              Available AI helper scopes.
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              The Settings screen defaults to a useful assistant key. Users can
-              still remove scopes, restrict a key to one move, rotate it, or
-              revoke it after the helper session. Member management is an
-              explicit extra scope because it grants real account access. A
-              spouse or collaborator can be invited by email before they create
-              an account; access activates when they sign in with that email.
-            </p>
+        <details>
+          <summary className="min-h-11 cursor-pointer py-2 text-lg font-semibold">
+            Available AI helper scopes
+          </summary>
+          <div className="grid gap-6 lg:grid-cols-[0.7fr_1.3fr]">
+            <div>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                The Settings screen defaults to a useful assistant key. Users
+                can still remove scopes, restrict a key to one move, rotate it,
+                or revoke it after the helper session. Member management is an
+                explicit extra scope because it grants real account access. A
+                spouse or collaborator can be invited by email before they
+                create an account; access activates when they sign in with that
+                email.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {scopes.map((scope) => (
+                <Badge key={scope} variant="outline">
+                  {scope}
+                </Badge>
+              ))}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {scopes.map((scope) => (
-              <Badge key={scope} variant="outline">
-                {scope}
-              </Badge>
-            ))}
-          </div>
-        </div>
+        </details>
       </PublicBand>
     </PublicPageChrome>
   );
@@ -157,10 +167,7 @@ function ApiVisual() {
           "Dry-run batch changes.",
           "Write, verify, then summarize what changed.",
         ].map((step, index) => (
-          <li
-            key={step}
-            className="flex gap-3"
-          >
+          <li key={step} className="flex gap-3">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">
               {index + 1}
             </span>

@@ -241,13 +241,6 @@
 .moving-connect p {
   color: oklch(0.91 0.015 156);
 }
-.moving-connect a[href="/ai.txt"] {
-  display: inline-flex;
-  align-items: center;
-  min-width: 44px;
-  min-height: 44px;
-  text-decoration: underline;
-}
 .moving-home :is(button, a, summary):not(.family-entry):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 4px;
@@ -275,7 +268,8 @@
   .moving-fold {
     border-bottom: 1px solid var(--border);
   }
-  .moving-fold h3 > button {
+  .moving-fold h2 > button {
+    font-size: 1.3rem;
     display: flex;
     width: 100%;
     min-height: 56px;
@@ -293,9 +287,6 @@
   }
   .moving-part-panel svg {
     max-width: 170px;
-  }
-  .moving-part-panel h3 {
-    font-size: 1.15rem;
   }
   .moving-part-panel dl > div {
     grid-template-columns: 72px 1fr;
@@ -323,10 +314,25 @@
 
 /* The compact home diagram replaces the workflow stepper. */
 @media (max-width: 599px) {
+  .moving-width { padding-bottom: 12px; }
   .moving-hero { position: relative; padding-block: 16px 24px; }
   .moving-section { margin-top: 0; padding-top: 24px; }
   .moving-hero > div:first-child > h1 { padding-right: 78px; font-size: 2.65rem; }
   .moving-hero > div:last-child { position: absolute; right: -4px; top: 34px; width: 86px; }
+}
+
+@media (max-width: 374px) {
+  .moving-width { padding-inline: 14px; }
+  .moving-hero > div:first-child > h1 { font-size: 2.1rem; padding-right: 68px; }
+  .moving-hero > div:last-child { top: 25px; width: 74px; }
+  .moving-home p:not(:where(footer *)) { margin-top: 8px; line-height: 1.5; }
+  .moving-home p.moving-lede { font-size: 1rem; }
+  .moving-home p.moving-promise { line-height: 1.3; }
+  .moving-section { padding-top: 16px; }
+  .moving-home h2:not(:where(footer *)) { font-size: 1.45rem; }
+  .moving-actions { margin-top: 14px; gap: 6px; }
+  .moving-connect { padding: 14px; margin-top: 12px; }
+  .moving-connect .moving-actions a { padding-inline: 10px; }
 }
 
 /* Assist Icon Pack v2 glyphs (components/icons/MovingIcon). They sit beside

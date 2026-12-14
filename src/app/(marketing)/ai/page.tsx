@@ -30,7 +30,7 @@ import {
   Wrench,
 } from "lucide-react";
 
-import { PublicPageChrome } from "@/components/public-page-chrome";
+import { PublicHeader, PublicFooter } from "@/components/public-page-chrome";
 import type { PublicNavigationMode } from "@/components/public-page-chrome";
 import { Badge } from "@/components/ui/badge";
 import { IconDisclosure } from "@/components/ui/icon-disclosure";
@@ -58,7 +58,7 @@ export const metadata: Metadata = {
 const canonicalEndpoint = "https://movingmanifest.com/mcp";
 
 const starterPrompt =
-  "Open https://movingmanifest.com/ai and help me use Assist With Moving. If you speak remote Streamable HTTP MCP with compatible OAuth, connect to https://movingmanifest.com/mcp. Connecting creates a full-access grant with no end date by default. I can narrow or revoke it in Settings → AI connections. Call describe_connection if no tools appear, get_move_brief first, search before creating duplicates, and save finished work with save_complete_result.";
+  "Read my move brief and tell me which rooms still need packing. Ask me about anything you can’t tell from my records.";
 
 // canonical-tool-catalog:start
 // Every tool the canonical door can ever list, with the power each one
@@ -74,13 +74,22 @@ const canonicalToolCatalog = [
     scope: "moving.context.read",
     label: "Read the move context you choose",
     copy: "Route, dates, rooms and places, belongings and boxes, decisions, estimates, saved results, source checks, and Queue summaries — for the moves you select.",
-    tools: ["get_move_brief", "search_move_records", "get_move_records", "check_cpsc_recalls"],
+    tools: [
+      "get_move_brief",
+      "search_move_records",
+      "get_move_records",
+      "check_cpsc_recalls",
+    ],
   },
   {
     scope: "moving.evidence.read",
     label: "Open the private photos and files for that work",
     copy: "Returned through Assist With Moving as protected content, never as a storage link, including the frames from a walkthrough you recorded. Reading context does not include this.",
-    tools: ["get_evidence_media", "walkthrough_get_triage", "walkthrough_get_frames"],
+    tools: [
+      "get_evidence_media",
+      "walkthrough_get_triage",
+      "walkthrough_get_frames",
+    ],
   },
   {
     scope: "moving.work.write",
@@ -152,23 +161,22 @@ const quickCapabilities = [
 const setupSteps = [
   {
     headline: "Create your private move",
-    detail: "Create your private move and keep only the context that is useful now.",
-  },
-  {
-    headline: "Leave a Queue handoff",
-    detail: "Leave a Queue handoff in your own words when work should survive the chat.",
+    detail:
+      "Create your private move and keep only the context that is useful now.",
   },
   {
     headline: "Add the address and sign in",
-    detail: "Paste the address above into an AI that speaks remote MCP with sign-in (OAuth), and sign in.",
+    detail:
+      "In your AI’s connector settings, paste the address above. Sign in when your browser opens Assist With Moving.",
   },
   {
     headline: "Review its access",
-    detail: "Review your connection: optionally limit its moves, operations, or end date.",
+    detail:
+      "Choose which moves your AI can see, what it can do and when access ends.",
   },
   {
-    headline: "Review the saved work",
-    detail: "Ask it to save finished work, then review the result inside the move.",
+    headline: "Ask about your move",
+    detail: "Try the prompt below or save a request in your Queue for later.",
   },
 ];
 
@@ -238,78 +246,114 @@ const connectionTruth = [
 
 export default function AiAssistantPage() {
   return (
-    <PublicPageChrome
-      title={<>Bring your own AI — <em>you stay in charge</em></>}
-      description={
-        <>
-          Use the AI you already have: <AssistantNames />. It keeps your room
-          measurements, packing photos and decisions together, and you can
-          limit or revoke it any time.
-        </>
-      }
-      primaryAction={{ href: "/ai/start", label: "Start AI setup" }}
-      secondaryAction={{
-        href: "/llms.txt",
-        label: "AI-readable guide",
-        navigation: "document",
-      }}
-      visual={<AiHeroVisual />}
-    >
-      <div className="mx-auto w-full max-w-4xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+    <main>
+      <PublicHeader />
+      <div className="mx-auto w-full max-w-4xl space-y-4 px-4 pb-6 sm:px-6">
+        <h1 className="manifest-title">
+          Connect <em>your AI</em>
+        </h1>
         <AiFamilyTabs current="connect" />
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <ConnectCard
+            address={canonicalEndpoint}
+            note={
+              <>
+                Connecting grants full access, including future scopes, with no
+                end date by default. Earlier limits still apply. Review or
+                revoke access in{" "}
+                <Link
+                  prefetch={false}
+                  href="/settings/ai"
+                  className={INLINE_LINK}
+                >
+                  AI connections
+                </Link>
+                .
+              </>
+            }
+            technical={
+              <>
+                <p>
+                  The address speaks MCP (Model Context Protocol) over remote
+                  Streamable HTTP, with compatible OAuth for sign-in. Any AI
+                  that speaks both can connect; that is a requirement, not a
+                  promise about a particular product.
+                </p>
+                <p>
+                  Your AI reads its own briefing at{" "}
+                  <a href="/ai.txt" className={INLINE_LINK}>
+                    /ai.txt
+                  </a>
+                  .
+                </p>
+              </>
+            }
+          />
 
-        <ConnectCard
-          address={canonicalEndpoint}
-          note={
-            <>
-              Your assistant then opens Assist With Moving so you can sign in.
-              Connecting grants full access, including future scopes, with no
-              end date by default; narrow or revoke it any time in{" "}
-              <Link prefetch={false} href="/settings/ai" className={INLINE_LINK}>
-                AI connections
-              </Link>
-              .
-            </>
-          }
-          technical={
-            <>
-              <p>
-                The address speaks MCP (Model Context Protocol) over remote
-                Streamable HTTP, with compatible OAuth for sign-in. Any AI that
-                speaks both can connect; that is a requirement, not a promise
-                about a particular product.
-              </p>
-              <p>
-                Your AI reads its own briefing at{" "}
-                <a href="/ai.txt" className={INLINE_LINK}>/ai.txt</a>.
-              </p>
-            </>
-          }
-        />
-
-        <section id="steps" aria-labelledby="steps-title" className="scroll-mt-24">
-          <h2 id="steps-title" className="mb-2 text-xl font-semibold tracking-normal">
+          <AiHeroVisual />
+        </div>
+        <section
+          id="steps"
+          aria-labelledby="steps-title"
+          className="scroll-mt-24"
+        >
+          <h2
+            id="steps-title"
+            className="mb-2 text-xl font-semibold tracking-normal"
+          >
             Set it up
           </h2>
           <StepList steps={setupSteps} />
+          <Link
+            href="/ai/start"
+            prefetch={false}
+            className="inline-flex min-h-11 items-center font-medium text-primary focus-visible:outline-2"
+          >
+            Start AI setup <ArrowRight aria-hidden className="ml-2 size-4" />
+          </Link>
         </section>
 
         <PromptSuggestionCard prompt={starterPrompt} />
 
-        <section id="faq" aria-labelledby="ai-faq-title" className="scroll-mt-24">
+        <section
+          id="faq"
+          aria-labelledby="ai-faq-title"
+          className="scroll-mt-24"
+        >
           <h2 id="ai-faq-title" className="manifest-title mb-4">
-            Frequently Asked <em>Questions</em>
+            Common <em>questions</em>
           </h2>
           <FaqList>
             <FaqItem id="which-ai" question="Which AI can I use?">
               <p>
-                Any assistant that can add a connector — some apps call it a
-                custom connector, an integration or an MCP server — and that
-                speaks remote Streamable HTTP MCP with compatible OAuth. Paste
-                the address above and follow your app’s steps. No product has
-                finished our full end-to-end check yet; see “What works today?”
-                below.
+                Look for a connector option in <AssistantNames /> or your usual
+                AI. No app has passed our full check yet.
               </p>
+              <FaqItem
+                id="checked"
+                question="What works today, and what is unfinished?"
+              >
+                <p>Here’s what we’ve tested so far.</p>
+                <ul className="space-y-3">
+                  {connectionTruth.map((item) => (
+                    <li key={item.title}>
+                      <span className="flex flex-wrap items-center gap-2">
+                        <Badge
+                          variant={
+                            item.status === "Current" ? "default" : "outline"
+                          }
+                        >
+                          {item.status}
+                        </Badge>
+                        <span className="font-medium text-foreground">
+                          {item.title}
+                        </span>
+                      </span>
+                      <span className="mt-1 block">{item.copy}</span>
+                    </li>
+                  ))}
+                </ul>
+              </FaqItem>
             </FaqItem>
 
             <FaqItem id="permissions" question={connectionPolicy.question}>
@@ -330,28 +374,27 @@ export default function AiAssistantPage() {
                   </li>
                 ))}
               </ul>
-            </FaqItem>
+              <FaqItem id="boundaries" question="What can’t my AI do?">
+                <p>This connection can never:</p>
+                <ul className="list-disc space-y-1 pl-5">
+                  {neverPermitted.map((rule) => (
+                    <li key={rule}>{rule}</li>
+                  ))}
+                </ul>
+              </FaqItem>
 
-            <FaqItem id="boundaries" question="What can’t my AI do?">
-              <p>This connection can never:</p>
-              <ul className="list-disc space-y-1 pl-5">
-                {neverPermitted.map((rule) => (
-                  <li key={rule}>{rule}</li>
-                ))}
-              </ul>
-            </FaqItem>
-
-            <FaqItem id="safety" question="How is my move kept safe?">
-              <ul className="list-disc space-y-1 pl-5">
-                {safetyRules.map((rule) => (
-                  <li key={rule}>{rule}</li>
-                ))}
-              </ul>
+              <FaqItem id="safety" question="How is my move kept safe?">
+                <ul className="list-disc space-y-1 pl-5">
+                  {safetyRules.map((rule) => (
+                    <li key={rule}>{rule}</li>
+                  ))}
+                </ul>
+              </FaqItem>
             </FaqItem>
 
             <FaqItem
               id="troubleshooting"
-              question="My AI lost a tool or got refused. What now?"
+              question="Why can’t my AI connect or use a tool?"
             >
               <p>
                 A client can hold on to an old tool list. If a tool that used to
@@ -360,125 +403,129 @@ export default function AiAssistantPage() {
                 and your grant stays as you approved it.
               </p>
               <p>
-                If something is refused, your AI can check what it is allowed
-                to do (describe_connection) and tell you what is missing instead
-                of failing silently. Only you can give access back, in Settings.
+                If something is refused, your AI can check what it is allowed to
+                do (describe_connection) and tell you what is missing instead of
+                failing silently. Only you can give access back, in Settings.
               </p>
-            </FaqItem>
+              <FaqItem
+                id="other-ways"
+                question="Are there other ways to connect?"
+              >
+                <p>
+                  Yes, but only one is the main address. The others exist, and
+                  they are not equivalent: their tool lists differ, so a tool
+                  working in one place says nothing about another.
+                </p>
+                <ul className="space-y-3">
+                  {connectionDoors.map((door) => (
+                    <li key={door.name}>
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="break-all font-mono text-xs text-foreground">
+                          {door.name}
+                        </span>
+                        <Badge variant="outline">{door.role}</Badge>
+                      </span>
+                      <span className="mt-1 block">{door.copy}</span>
+                    </li>
+                  ))}
+                </ul>
+              </FaqItem>
 
+              <FaqItem id="tools" question="What are the AI Tools (MCP)?">
+                <p>
+                  The actions your AI can take here, in five approvals plus the
+                  connection controls. Your AI is shown only the tools your
+                  grant covers; everything else is not merely refused, it is not
+                  listed at all. One tool, describe_connection, is always there
+                  so your AI can tell you what it is missing.
+                </p>
+                <ul className="flex flex-col">
+                  {canonicalToolCatalog.map((entry) => (
+                    <li
+                      key={entry.scope}
+                      className="border-t border-border first:border-t-0"
+                    >
+                      <IconDisclosure
+                        icon={<Wrench />}
+                        text={
+                          <span className="text-sm text-foreground">
+                            {entry.label}
+                          </span>
+                        }
+                        label={entry.label}
+                        panelClassName="space-y-1 pb-3 pl-10"
+                      >
+                        <p>{entry.copy}</p>
+                        <p className="font-mono text-xs leading-5">
+                          {entry.scope} · {entry.tools.join(", ")}
+                        </p>
+                      </IconDisclosure>
+                    </li>
+                  ))}
+                </ul>
+              </FaqItem>
+
+              <FaqItem
+                id="for-your-ai"
+                question="Is there a version of this page for my AI?"
+              >
+                <p>
+                  Yes. Your AI reads the same rules, permissions and refusals in
+                  plain text, so this page does not have to.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <DocLink
+                    href="/ai.txt"
+                    title="Short agent guide"
+                    navigation="document"
+                  />
+                  <DocLink
+                    href="/llms-full.txt"
+                    title="Full AI guide"
+                    navigation="document"
+                  />
+                  <DocLink
+                    href="/openapi.json"
+                    title="OpenAPI contract"
+                    navigation="document"
+                  />
+                  <DocLink href="/api" title="REST API overview" />
+                  <DocLink
+                    href="/llms.txt"
+                    title="AI-readable guide"
+                    navigation="document"
+                  />
+                </div>
+                <IconDisclosure
+                  icon={<MessageSquareText />}
+                  text="What your AI is told first"
+                  label="What your AI is told first"
+                  panelClassName="space-y-3 pb-1 pt-1"
+                >
+                  <p>{siteBrief}</p>
+                  <p>{connectionPolicy.instructions}</p>
+                </IconDisclosure>
+              </FaqItem>
+            </FaqItem>
             <FaqItem
               id="no-connection"
-              question="No connection? Hand the work over by copy and paste"
+              question="Can I use my AI without connecting?"
             >
               <p>
                 Open the Queue item in your move and copy its bounded brief into
-                any AI, however you normally work. Paste the result back into the
-                same Queue item and mark it Done. Nothing about this path needs
-                MCP, OAuth, or a key, and the handoff still keeps its scope,
-                instructions, evidence references, and result.
+                any AI, however you normally work. Paste the result back into
+                the same Queue item and mark it Done. Nothing about this path
+                needs MCP, OAuth, or a key, and the handoff still keeps its
+                scope, instructions, evidence references, and result.
               </p>
-            </FaqItem>
-
-            <FaqItem id="checked" question="What works today, and what is unfinished?">
-              <p>
-                We would rather tell you what is unfinished than let a page imply
-                a connection that nobody has completed end to end yet.
-              </p>
-              <ul className="space-y-3">
-                {connectionTruth.map((item) => (
-                  <li key={item.title}>
-                    <span className="flex flex-wrap items-center gap-2">
-                      <Badge variant={item.status === "Current" ? "default" : "outline"}>
-                        {item.status}
-                      </Badge>
-                      <span className="font-medium text-foreground">{item.title}</span>
-                    </span>
-                    <span className="mt-1 block">{item.copy}</span>
-                  </li>
-                ))}
-              </ul>
-            </FaqItem>
-
-            <FaqItem id="other-ways" question="Are there other ways to connect?">
-              <p>
-                Yes, but only one is the main address. The others exist, and
-                they are not equivalent: their tool lists differ, so a tool
-                working in one place says nothing about another.
-              </p>
-              <ul className="space-y-3">
-                {connectionDoors.map((door) => (
-                  <li key={door.name}>
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="break-all font-mono text-xs text-foreground">
-                        {door.name}
-                      </span>
-                      <Badge variant="outline">{door.role}</Badge>
-                    </span>
-                    <span className="mt-1 block">{door.copy}</span>
-                  </li>
-                ))}
-              </ul>
-            </FaqItem>
-
-            <FaqItem id="tools" question="What are the AI Tools (MCP)?">
-              <p>
-                The actions your AI can take here, in five approvals plus the
-                connection controls. Your AI is shown only the tools your grant
-                covers; everything else is not merely refused, it is not listed
-                at all. One tool, describe_connection, is always there so your AI
-                can tell you what it is missing.
-              </p>
-              <ul className="flex flex-col">
-                {canonicalToolCatalog.map((entry) => (
-                  <li
-                    key={entry.scope}
-                    className="border-t border-border first:border-t-0"
-                  >
-                    <IconDisclosure
-                      icon={<Wrench />}
-                      text={
-                        <span className="text-sm text-foreground">{entry.label}</span>
-                      }
-                      label={entry.label}
-                      panelClassName="space-y-1 pb-3 pl-10"
-                    >
-                      <p>{entry.copy}</p>
-                      <p className="font-mono text-xs leading-5">
-                        {entry.scope} · {entry.tools.join(", ")}
-                      </p>
-                    </IconDisclosure>
-                  </li>
-                ))}
-              </ul>
-            </FaqItem>
-
-            <FaqItem id="for-your-ai" question="Is there a version of this page for my AI?">
-              <p>
-                Yes. Your AI reads the same rules, permissions and refusals in
-                plain text, so this page does not have to.
-              </p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <DocLink href="/ai.txt" title="Short agent guide" navigation="document" />
-                <DocLink href="/llms-full.txt" title="Full AI guide" navigation="document" />
-                <DocLink href="/openapi.json" title="OpenAPI contract" navigation="document" />
-                <DocLink href="/api" title="REST API overview" />
-                <DocLink href="/mcp/guide" title="MCP overview" />
-              </div>
-              <IconDisclosure
-                icon={<MessageSquareText />}
-                text="What your AI is told first"
-                label="What your AI is told first"
-                panelClassName="space-y-3 pb-1 pt-1"
-              >
-                <p>{siteBrief}</p>
-                <p>{connectionPolicy.instructions}</p>
-              </IconDisclosure>
             </FaqItem>
           </FaqList>
         </section>
+        <DocLink href="/mcp/guide" title="MCP overview" />
         <FaqHashOpener />
       </div>
-    </PublicPageChrome>
+      <PublicFooter />
+    </main>
   );
 }
 
@@ -492,7 +539,7 @@ function DocLink({
   navigation?: PublicNavigationMode;
 }) {
   const className =
-    "inline-flex min-h-11 items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2 text-foreground hover:bg-muted/40";
+    "inline-flex min-h-11 items-center justify-between gap-3 rounded-md focus-visible:outline-2 border border-border bg-background px-3 py-2 text-foreground hover:bg-muted/40";
   const content = (
     <>
       {title}

@@ -110,7 +110,7 @@ export function PublicPageChrome({
     <main className="min-h-screen bg-background text-foreground">
       <PublicHeader />
       <section className="border-b border-border">
-        <div className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-7 sm:px-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(320px,0.7fr)] lg:px-8 lg:py-16">
+        <div className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-4 sm:px-6 sm:py-7 lg:grid-cols-[minmax(0,0.9fr)_minmax(320px,0.7fr)] lg:px-8 lg:py-16">
           <div>
             <h1 className="manifest-title">
               {typeof title === "string" ? (
@@ -247,18 +247,24 @@ export function PublicFooter({
   );
 }
 
-export function FeatureGrid({ cards }: { cards: PublicFeatureCard[] }) {
+export function FeatureGrid({
+  cards,
+  heading: Heading = "h2",
+}: {
+  cards: PublicFeatureCard[];
+  heading?: "h2" | "h3";
+}) {
   return (
     <div className="grid gap-x-10 divide-y divide-border md:grid-cols-2 md:gap-y-8 md:divide-y-0 xl:grid-cols-3">
       {cards.map((card) => (
         <div key={card.title} className="py-4 first:pt-0 last:pb-0 md:py-0">
-          <h3 className="flex items-center gap-2 text-lg font-semibold tracking-normal">
+          <Heading className="flex items-center gap-2 text-lg font-semibold tracking-normal">
             <card.icon
               className="size-5 shrink-0 text-primary"
               aria-hidden="true"
             />
             {card.title}
-          </h3>
+          </Heading>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">
             {card.copy}
           </p>
@@ -271,7 +277,7 @@ export function FeatureGrid({ cards }: { cards: PublicFeatureCard[] }) {
 export function PublicBand({ children }: { children: React.ReactNode }) {
   return (
     <section className="border-b border-border">
-      <div className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6 lg:px-8 lg:py-10">
+      <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 sm:py-7 lg:px-8 lg:py-10">
         {children}
       </div>
     </section>

@@ -53,7 +53,7 @@ export function MovingPromptLadder({
                 <div className="moving-ladder-prompt">{prompt}</div>
               )}
             </div>
-            <CopyPromptButton prompt={prompt} />
+            <CopyPromptButton prompt={prompt} title={title} />
           </li>
         ))}
       </ol>

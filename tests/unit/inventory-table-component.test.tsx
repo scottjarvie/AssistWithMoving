@@ -169,7 +169,7 @@ describe("InventoryTable", () => {
     expect(pageTargets()).toEqual(["item_10", "item_11"]);
   });
 
-  it("shows the disposition facet, action controls, and one record interaction tree", () => {
+  it("shows the disposition facet, action controls, and one record interaction tree", async () => {
     render(
       <InventoryTable
         householdId={"household_123" as Id<"households">}
@@ -177,7 +177,8 @@ describe("InventoryTable", () => {
       />,
     );
 
-    // Headline disposition facet chips with live counts from the server facets.
+    expect(screen.queryByRole("group", {name: "Disposition filter"})).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
     const facetGroup = screen.getByRole("group", {
       name: "Disposition filter",
     });
@@ -195,6 +196,7 @@ describe("InventoryTable", () => {
     expect(
       screen.getByRole("button", { name: "Add item" }),
     ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More item actions" }));
     expect(
       screen.getByRole("button", { name: "Bulk paste" }),
     ).toBeInTheDocument();
@@ -203,12 +205,12 @@ describe("InventoryTable", () => {
     expect(screen.getByText("Find and filter")).toBeInTheDocument();
     expect(screen.getByText("1 result")).toBeInTheDocument();
     expect(screen.getByLabelText("Search inventory")).toBeInTheDocument();
-    expect(screen.getByText("Columns")).toBeInTheDocument();
+    expect(screen.getByLabelText("Saved views")).toBeVisible();
 
     // Inventory deliberately uses the compact record cards at every width. The
     // Sort menu above the records is the only sorting affordance, so a hidden
     // duplicate desktop table must not remain mounted.
-    expect(screen.getByText("Inventory records")).toBeInTheDocument();
+    expect(screen.getByRole("region", {name: "Inventory records"})).toBeInTheDocument();
     expect(screen.getByRole("list")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(
@@ -224,6 +226,19 @@ describe("InventoryTable", () => {
     expect(
       screen.getAllByText("Walnut media console").length,
     ).toBeGreaterThanOrEqual(1);
+  });
+
+  it("shows column controls only for a table and applies them", async () => {
+    const user = userEvent.setup();
+    render(<InventoryTable householdId={"household_123" as Id<"households">} moveId={"move_123" as Id<"moves">} />);
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    expect(screen.queryByText("Columns")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "List view" }));
+    expect(screen.getByRole("table")).toBeVisible();
+    await user.click(screen.getByText("Columns"));
+    expect(screen.getByRole("columnheader", {name: /Room/})).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", {name: /Toggle Room column/}));
+    expect(screen.queryByRole("columnheader", {name: /Room/})).toBeNull();
   });
 
   it("uses browse action shortcuts to switch into intake workflows", async () => {
@@ -245,6 +260,7 @@ describe("InventoryTable", () => {
     expect(screen.getByLabelText("New item name")).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Browse: 1 result" }));
+    await user.click(screen.getByRole("button", { name: "More item actions" }));
     await user.click(screen.getByRole("button", { name: "Bulk paste" }));
 
     expect(screen.getByRole("tab", { name: "Bulk paste" })).toHaveAttribute(
@@ -268,14 +284,7 @@ describe("InventoryTable", () => {
       />,
     );
 
-    expect(
-      screen.getByRole("tab", { name: "Browse: 1 result" }),
-    ).toHaveAttribute("data-state", "active");
-    expect(
-      screen.getByText(
-        "Find, filter, sort, edit, and bulk update existing inventory records.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.getAllByText("Walnut media console").length).toBeGreaterThan(
       0,
     );
@@ -286,7 +295,7 @@ describe("InventoryTable", () => {
       ),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Add item" }));
     expect(
       screen.getByText(
         "Create one item quickly when you already know the basic details.",
@@ -421,7 +430,8 @@ describe("InventoryTable", () => {
     const firstSelection = screen.getByRole("checkbox", {
       name: "Select [synthetic] Continuity item 1",
     });
-    const search = screen.getByLabelText("Search inventory");
+    await user.click(screen.getByRole("button", {name: "Search inventory"}));
+    const search = screen.getByRole("searchbox", {name: "Search inventory"});
 
     await user.click(firstSelection);
     search.focus();
@@ -532,7 +542,8 @@ describe("InventoryTable", () => {
     expect(screen.getByText("11–12 of 12")).toBeInTheDocument();
     expect(window.location.search).toBe("?page=2");
 
-    await user.type(screen.getByLabelText("Search inventory"), "Attic");
+    await user.click(screen.getByRole("button", {name: "Search inventory"}));
+    await user.type(screen.getByRole("searchbox", {name: "Search inventory"}), "Attic");
 
     expect(window.location.search).toBe("?q=Attic");
     expect(

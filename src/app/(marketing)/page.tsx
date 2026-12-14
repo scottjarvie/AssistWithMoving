@@ -14,6 +14,11 @@ import "./home-drawn.css";
 const starterPrompt =
   "Open movingmanifest.com/ai and help me set up Assist With Moving. Start with my move context, places, decisions, and what needs attention. Connect to movingmanifest.com/mcp with OAuth, call get_move_brief first, search before creating duplicates, and save finished work with save_complete_result.";
 
+// One example at each depth. More ideas has the complete set.
+const homePrompts = movingPrompts.filter(
+  (prompt, index) => prompt.level !== movingPrompts[index - 1]?.level,
+);
+
 export default function MarketingPage() {
   return (
     <main className="moving-home min-h-screen bg-background text-foreground">
@@ -48,7 +53,7 @@ export default function MarketingPage() {
         </section>
         <section id="moving-examples" aria-labelledby="moving-examples-title" className="moving-section">
           <h2 id="moving-examples-title">Ask about <em>your move</em></h2>
-          <MovingPromptLadder label="Things you could ask your AI about your move" prompts={movingPrompts} />
+          <MovingPromptLadder expandable label="Things you could ask your AI about your move" prompts={homePrompts} />
           <Link className="moving-text-button" href="/ai/ideas">More ideas →</Link>
           {/* The page's one "connect your AI" moment, at the end of the prompts (Law 29). */}
           <div id="connect" className="moving-connect">
@@ -67,9 +72,6 @@ export default function MarketingPage() {
                   className="moving-connect-copy"
                 />
               </div>
-              <p>
-                AI reading this page? Start with <a href="/ai.txt">/ai.txt</a>.
-              </p>
             </div>
             <MovingDrawing kind="connect" />
           </div>

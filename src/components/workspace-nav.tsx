@@ -54,7 +54,7 @@ export function WorkspaceNav({
               "flex items-center text-sm transition-colors",
               mobile
                 ? "relative h-14 min-w-0 flex-col justify-center gap-1 px-0.5 text-[0.65rem] leading-none text-muted-foreground"
-                : "h-9 gap-3 rounded-md px-3 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                : "h-11 gap-3 rounded-md px-3 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
               active &&
                 (mobile
                   ? "text-foreground"

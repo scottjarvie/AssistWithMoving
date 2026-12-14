@@ -74,3 +74,18 @@
   width: 16px;
   height: 16px;
 }
+
+@media (max-width: 639px) {
+  .moving-ladder-row {
+    grid-template-columns: 34px minmax(0, 1fr) 44px;
+    column-gap: 8px;
+    padding-block: 8px;
+  }
+  .moving-ladder-glyph {
+    width: 34px;
+    height: 34px;
+  }
+  .moving-ladder-prompt {
+    font-size: .9375rem;
+  }
+}

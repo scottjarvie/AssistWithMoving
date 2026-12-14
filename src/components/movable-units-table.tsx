@@ -17,12 +17,9 @@ import {
   RecordPhotoPage,
   useRecordCover,
 } from "@/components/photo-thumbnail-page";
-import {
-  type ColumnDef,
-  type RowSelectionState,
-} from "@tanstack/react-table";
+import { type ColumnDef, type RowSelectionState } from "@tanstack/react-table";
 import { MovingIcon } from "./icons/MovingIcon";
-import { PackageOpen, PackagePlus, Truck } from "lucide-react";
+import { ListChecks, PackageOpen, Truck } from "lucide-react";
 
 import { MoveProgress } from "./move-progress";
 import { ManifestTools, QuickLook, useManifest } from "./manifest-tools";
@@ -424,8 +421,8 @@ export function MovableUnitsTable({
   // returning from a box detail page (rows here navigate away to /app/boxes/...).
   useScrollRestoration(!loading, moveId ?? undefined);
 
-  const captureHref =
-    moveId !== null ? `/app/moves/${moveId}/capture` : "/app/moves";
+  const [selecting, setSelecting] = useState(false);
+  const showSelection = selecting || Object.values(rowSelection).some(Boolean);
 
   // Single server batch path. Maps the selected MovableUnit rows to the
   // {kind, recordId} shape batchAssign expects (looseItem -> item), filters
@@ -771,17 +768,22 @@ export function MovableUnitsTable({
             />
           }
           extra={
-            <Button
-              asChild
-              variant="ghost"
-              size="icon-touch"
-              className="sm:w-auto sm:px-3"
-            >
-              <Link href={captureHref} aria-label="Add to Queue">
-                <PackagePlus />
-                <span className="hidden sm:inline">Add to Queue</span>
-              </Link>
-            </Button>
+            !tools.list && (
+              <Button
+                type="button"
+                variant={showSelection ? "secondary" : "outline"}
+                size="icon-touch"
+                aria-label={showSelection ? "End selection" : "Select several"}
+                aria-pressed={showSelection}
+                title={showSelection ? "End selection" : "Select several"}
+                onClick={() => {
+                  if (showSelection) setRowSelection({});
+                  setSelecting(!showSelection);
+                }}
+              >
+                <ListChecks />
+              </Button>
+            )
           }
         />
         <div className="flex items-center gap-1.5 overflow-x-auto px-1 py-1 whitespace-nowrap [&>*]:shrink-0">
@@ -814,7 +816,7 @@ export function MovableUnitsTable({
               {statFilter && visibleUnits.length > 0 ? (
                 <Button
                   type="button"
-                  size="sm"
+                  size="touch"
                   variant="ghost"
                   onClick={() => setStatFilter(null)}
                 >
@@ -841,7 +843,7 @@ export function MovableUnitsTable({
 
       <DataTable
         cardOnly={!tools.list}
-        cardGridClassName="sm:grid-cols-2 xl:grid-cols-3"
+        cardGridClassName="gap-0! sm:grid-cols-2 sm:gap-x-4! xl:grid-cols-3"
         data={visibleUnits}
         columns={columns}
         getRowId={(unit) => unit.id}
@@ -875,6 +877,7 @@ export function MovableUnitsTable({
             : ({ row, selected, onSelectedChange, onOpen }) => (
                 <MovableUnitCard
                   unit={row}
+                  selecting={showSelection}
                   selected={selected}
                   onSelectedChange={onSelectedChange}
                   onOpen={onOpen}
@@ -1240,7 +1243,7 @@ function UnitThumbnail({
         ) : (
           <div className="flex size-full items-center justify-center text-muted-foreground">
             <MovingIcon
-              id={kind === "box" ? "moving-box" : "moving-inventory"}
+              id={kind === "box" ? "moving-room" : "moving-inventory"}
               size={24}
             />
           </div>
@@ -1271,6 +1274,7 @@ function UnitThumbnail({
 
 function MovableUnitCard({
   unit,
+  selecting,
   selected,
   onSelectedChange,
   onOpen,
@@ -1279,6 +1283,7 @@ function MovableUnitCard({
   moveId,
 }: {
   unit: MovableUnit;
+  selecting: boolean;
   selected: boolean;
   onSelectedChange: (checked: boolean) => void;
   onOpen?: () => void;
@@ -1298,7 +1303,7 @@ function MovableUnitCard({
     <div
       role="listitem"
       className={cn(
-        "relative min-w-0 rounded-xl border border-border bg-card p-3",
+        "relative min-w-0 py-2",
         onOpen && "transition-colors hover:bg-muted/40",
       )}
     >
@@ -1309,10 +1314,13 @@ function MovableUnitCard({
           type="button"
           aria-label={`Open ${unit.name}`}
           onClick={onOpen}
-          className="absolute inset-y-0 left-0 right-14 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
+          className={cn(
+            "absolute inset-y-0 left-0 cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-ring",
+            selecting ? "right-24" : "right-12",
+          )}
         />
       ) : null}
-      <div className="flex min-h-20 min-w-0 items-start gap-3">
+      <div className="flex min-h-14 min-w-0 items-center gap-2 pr-12">
         <UnitThumbnail
           householdId={householdId}
           moveId={moveId}
@@ -1320,33 +1328,31 @@ function MovableUnitCard({
           kind={unit.kind}
         />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant={unit.kind === "box" ? "outline" : "secondary"}>
-              {unit.label}
-            </Badge>
-            <Badge variant="outline">{unit.status}</Badge>
-          </div>
-          {/* The name is the row's identity — let it wrap instead of truncating. */}
-          <p className="mt-1 text-sm font-medium leading-snug wrap-anywhere">
+          <p className="text-sm font-medium leading-snug wrap-anywhere">
             {unit.name}
           </p>
-          <p className="mt-0.5 text-xs text-muted-foreground wrap-anywhere">
-            {unit.roomLabel} → {unit.destinationLabel}
+          <p className="text-xs text-muted-foreground wrap-anywhere">
+            {unit.label} · {unit.roomLabel}
+            {unit.status !== "open" && <> · {unit.status}</>}
           </p>
         </div>
-        {/* Big, comfortable selection target. */}
-        <label
-          className="-m-1 flex min-h-11 min-w-11 items-center justify-center p-1"
-          aria-label={`Select ${unit.name}`}
-        >
-          <Checkbox
-            checked={selected}
-            onCheckedChange={(checked) => onSelectedChange(checked === true)}
-          />
-        </label>
+        {selecting && (
+          <label
+            className="relative flex size-11 shrink-0 items-center justify-center"
+            aria-label={`Select ${unit.name}`}
+          >
+            <Checkbox
+              checked={selected}
+              onCheckedChange={(checked) => onSelectedChange(checked === true)}
+            />
+          </label>
+        )}
       </div>
 
-      <QuickLook className="top-13 right-2">
+      <QuickLook className="top-3.5 right-0">
+        <p>
+          {unit.roomLabel} → {unit.destinationLabel}
+        </p>
         <p>
           {unit.itemCountLabel} · {unit.weightSourceLabel}
         </p>
@@ -1487,7 +1493,7 @@ function StatChip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-6 items-center rounded-[5px] border px-2 text-xs font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+        "inline-flex min-h-11 min-w-11 items-center rounded-[5px] border px-2 text-xs font-medium transition-colors",
         active
           ? "border-primary bg-primary text-primary-foreground"
           : tone === "destructive"

@@ -51,7 +51,7 @@ export default function AboutPage() {
         <h2 className="manifest-title mb-4">
           What we believe
         </h2>
-        <FeatureGrid cards={principleCards} />
+        <FeatureGrid heading="h3" cards={principleCards} />
       </PublicBand>
 
       <PublicBand>

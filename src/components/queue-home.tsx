@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 
-import { AddToQueueButton } from "@/components/add-to-queue-button";
 import { useMoveWorkspace } from "@/components/move-workspace-context";
 import { QueueExperience } from "@/components/queue-experience-data";
 import { Button } from "@/components/ui/button";
@@ -51,23 +50,17 @@ export function QueueHome() {
   }
 
   return (
-    <div className="space-y-5 p-3 sm:p-6">
+    <div className="space-y-2 p-3 sm:p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
             Queue for <em>this move</em>
             {selectedMove ? (
-              <span className="ml-2 text-sm font-normal text-muted-foreground">
+              <span className="ml-2 text-sm wrap-anywhere font-normal text-muted-foreground">
                 {selectedMove.title}
               </span>
             ) : null}
           </h1>
-        </div>
-        {/* On mobile the bottom-bar "+ Add" (MobileCaptureAction) is the single
-            Add-to-Queue entry point, so hide this in-page button there to avoid
-            two queue buttons. Desktop has no bottom bar, so keep it on xl+. */}
-        <div className="hidden xl:block">
-          <AddToQueueButton variant="inline" />
         </div>
       </header>
 

@@ -7,7 +7,6 @@ import {
   useManifest,
   type ManifestState,
 } from "./manifest-tools";
-import { SectionHeader } from "./ledger/section-header";
 import { StepPager } from "./step-pager";
 import { KeepLookingNotice } from "./read-ahead";
 import { PastEndNotice, UrlPager } from "./url-pager";
@@ -20,6 +19,7 @@ import {
   Check,
   ChevronDown,
   CircleDot,
+  ArrowUp,
   ClipboardList,
   Clock3,
   History,
@@ -32,7 +32,12 @@ import {
   Ellipsis,
 } from "lucide-react";
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -170,7 +175,7 @@ function waitingReasonLabel(reason: string | null) {
     case "aiConnectionRequired":
       return "An AI connection must be set up before this can be claimed.";
     case "retryScheduled":
-      return "A bounded retry is scheduled.";
+      return "Your AI can try again later.";
     case "released":
       return "The previous claim was released and the handoff is ready again.";
     default:
@@ -235,7 +240,10 @@ function QueueConnectionNote({
           </p>
           {loading ? null : (
             <details className="group mt-1 text-sm">
-              <summary data-marker="own" className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-foreground [&::-webkit-details-marker]:hidden">
+              <summary
+                data-marker="own"
+                className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-foreground [&::-webkit-details-marker]:hidden"
+              >
                 How Queue access works
                 <ChevronDown
                   className="size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
@@ -328,9 +336,7 @@ function QueueItemCard({
           {item.failure ? (
             <p className="mt-0.5 text-xs font-medium text-destructive wrap-anywhere">
               {item.failure.message}
-              {item.failure.retryable
-                ? " A bounded retry may be attempted."
-                : ""}
+              {item.failure.retryable ? " Your AI may try again." : ""}
             </p>
           ) : null}
           <div className="mt-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -423,15 +429,11 @@ function QueueDetailSheet({
     activityStart,
     activityStart + ACTIVITY_PAGE_SIZE,
   );
-  const olderLoaded =
-    activities.length > activityStart + ACTIVITY_PAGE_SIZE;
+  const olderLoaded = activities.length > activityStart + ACTIVITY_PAGE_SIZE;
   function turnActivityPage(page: number) {
     setActivityView({ itemId: item?.id ?? "", page });
     // Fetch the next batch before it is needed, so "Older" never lands on nothing.
-    if (
-      hasMoreActivities &&
-      activities.length <= page * ACTIVITY_PAGE_SIZE
-    ) {
+    if (hasMoreActivities && activities.length <= page * ACTIVITY_PAGE_SIZE) {
       onLoadMoreActivities();
     }
   }
@@ -452,12 +454,21 @@ function QueueDetailSheet({
           {item.source === "handoff" && item.state !== "done" && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="absolute right-12 top-1.5" variant="ghost" size="icon-touch" aria-label="Handoff actions" disabled={busy}>
+                <Button
+                  className="absolute right-12 top-1.5"
+                  variant="ghost"
+                  size="icon-touch"
+                  aria-label="Handoff actions"
+                  disabled={busy}
+                >
                   <Ellipsis aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
-                <DropdownMenuItem className="min-h-11 text-foreground" onSelect={onCancel}>
+                <DropdownMenuItem
+                  className="min-h-11 text-foreground"
+                  onSelect={onCancel}
+                >
                   <Archive className="text-foreground" aria-hidden="true" />
                   Archive
                 </DropdownMenuItem>
@@ -562,7 +573,7 @@ function QueueDetailSheet({
                       : "Ready for your AI to resume; no active claim."}
                 </span>
                 {item.claimExpiresAt ? (
-                  <span>Lease until {formatWhen(item.claimExpiresAt)}</span>
+                  <span>Reserved until {formatWhen(item.claimExpiresAt)}</span>
                 ) : null}
               </div>
             </section>
@@ -664,7 +675,7 @@ function QueueDetailSheet({
                 Attempt {item.failure.attemptCount} of{" "}
                 {item.failure.maxAttempts}
                 {item.failure.nextAttemptAt
-                  ? ` · next retry ${formatWhen(item.failure.nextAttemptAt)}`
+                  ? ` · next try ${formatWhen(item.failure.nextAttemptAt)}`
                   : ""}
               </p>
             </section>
@@ -746,7 +757,6 @@ function QueueDetailSheet({
               </p>
             )}
           </section>
-
         </div>
       </SheetContent>
     </Sheet>
@@ -782,11 +792,13 @@ export function QueueDesk({
   counts,
   suggestionPanel,
   suggestionsVisible = false,
+  initialDirective = "",
 }: {
   items: QueueDeskItem[];
-  counts?: Partial<Record<QueueView, number>>;
+  counts?: Partial<Record<QueueView | "suggestions", number>>;
   suggestionPanel?: React.ReactNode;
   suggestionsVisible?: boolean;
+  initialDirective?: string;
   selectedState?: QueueView;
   onStateChange?: (state: QueueView) => void;
   canCreateDirective?: boolean;
@@ -820,7 +832,7 @@ export function QueueDesk({
   const [internalActiveState, setInternalActiveState] =
     useState<QueueView>("waitingForAi");
   const activeState = selectedState ?? internalActiveState;
-  const [directive, setDirective] = useState("");
+  const [directive, setDirective] = useState(initialDirective);
   const [selectedItemKey, setSelectedItemKey] = useState<{
     source: QueueDeskItem["source"];
     id: string;
@@ -926,66 +938,62 @@ export function QueueDesk({
   }
 
   return (
-    <div className="space-y-5">
-      <section
-        className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:gap-x-3"
-      >
-        <div>
-          <label
-            htmlFor="queue-directive"
-            className="block text-lg font-semibold leading-7"
-          >
-            What should your AI pick up next?
-          </label>
-          <Textarea
-            id="queue-directive"
-            value={directive}
-            onChange={(event) => setDirective(event.target.value)}
-            placeholder="Compare the two mover estimates…"
-            maxLength={4000}
-            className="mt-1 min-h-12 bg-background"
-            disabled={!canCreateDirective}
-          />
-        </div>
+    <div className="space-y-2">
+      <div className="relative">
+        <label htmlFor="queue-directive" className="sr-only">
+          What should your AI pick up next?
+        </label>
+        <Textarea
+          id="queue-directive"
+          rows={2}
+          value={directive}
+          onChange={(event) => setDirective(event.target.value)}
+          placeholder="Ask your AI to compare quotes…"
+          maxLength={4000}
+          className="max-h-44 resize-none bg-background pr-14"
+          disabled={!canCreateDirective}
+          aria-describedby="queue-target"
+        />
         <Button
           onClick={createDirective}
           disabled={!canCreateDirective || busy || !directive.trim()}
-          size="touch"
-          className="w-full disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 sm:w-auto"
+          size="icon-touch"
+          aria-label="Save handoff"
+          title="Save to Queue"
+          className="absolute right-2 bottom-2 rounded-full disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
         >
           {busy ? (
             <LoaderCircle className="animate-spin" aria-hidden="true" />
           ) : (
-            <ClipboardList aria-hidden="true" />
+            <ArrowUp aria-hidden="true" />
           )}
-          Save handoff
         </Button>
-        <p className="text-xs leading-5 text-muted-foreground sm:col-span-2">
-          {canCreateDirective ? (
-            <>
-              Saves to{" "}
-              <strong className="font-medium text-foreground">
-                {directiveTargetLabel}
-              </strong>
-              . Nothing runs until an AI claims it.
-            </>
-          ) : (
-            <>Choose one person&apos;s Queue before saving a handoff.</>
-          )}
-        </p>
-      </section>
+      </div>
+      <p
+        id="queue-target"
+        className="text-xs leading-5 text-muted-foreground wrap-anywhere"
+      >
+        {canCreateDirective ? (
+          <>
+            Saves to <strong>{directiveTargetLabel}</strong> for your AI to pick
+            up later.
+          </>
+        ) : (
+          <>Choose one person&apos;s Queue in Filter first.</>
+        )}
+      </p>
 
-      {suggestionPanel}
+      {suggestionsVisible && suggestionPanel}
       <div
         hidden={suggestionsVisible}
         className={cn(
           !suggestionsVisible &&
-            "grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start",
+            "grid gap-2 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start",
         )}
       >
         <nav
           aria-label="Queue states"
-          className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 sm:-mx-6 sm:px-6 lg:sticky lg:top-4 lg:mx-0 lg:grid lg:gap-0.5 lg:overflow-visible lg:p-0"
+          className="flex min-w-0 gap-1 lg:sticky lg:top-20 lg:grid lg:gap-0.5"
         >
           {stateOrder.map((state) => {
             const stateMeta = statePresentation[state];
@@ -996,13 +1004,13 @@ export function QueueDesk({
                 key={state}
                 type="button"
                 aria-current={active ? "page" : undefined}
-                title={stateMeta.shortDescription}
+                title={stateMeta.label}
                 onClick={() => selectState(state)}
                 className={cn(
-                  "flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50",
+                  "flex min-h-11 min-w-11 items-center justify-center gap-0.5 rounded-lg px-1 text-center text-xs font-semibold lg:flex-row lg:gap-2 lg:px-3 lg:text-left lg:text-sm transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50",
                   active
-                    ? "bg-primary/10 text-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    ? "flex-1 bg-primary/10 text-foreground"
+                    : "flex-col text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
                 <Icon
@@ -1014,9 +1022,17 @@ export function QueueDesk({
                   )}
                   aria-hidden="true"
                 />
-                <span className="lg:flex-1">{stateMeta.label}</span>
+                <span
+                  className={
+                    active
+                      ? "min-w-0 lg:flex-1"
+                      : "sr-only lg:not-sr-only lg:flex-1"
+                  }
+                >
+                  {stateMeta.label}
+                </span>
                 {counts?.[state] !== undefined ? (
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
+                  <span className="max-w-full truncate rounded-full px-0.5 text-xs tabular-nums text-muted-foreground lg:bg-muted lg:px-2">
                     {counts[state]?.toLocaleString("en-US")}
                   </span>
                 ) : null}
@@ -1026,36 +1042,40 @@ export function QueueDesk({
         </nav>
 
         <section aria-labelledby="queue-state-heading" className="min-w-0">
-          <SectionHeader
-            id="queue-state-heading"
-            title={statePresentation[activeState].label}
-          />
+          <h2 id="queue-state-heading" className="sr-only">
+            {statePresentation[activeState].label}
+          </h2>
           <ManifestTools
             state={tools}
             label="handoffs"
             facets={["Handoff", "Capture"]}
             facetLabel="Sources"
-            add={
-              canCreateDirective
-                ? () => document.getElementById("queue-directive")?.focus()
-                : undefined
-            }
-            addLabel="New handoff"
             extra={
-              ownerOptions.length > 1 ? (
-                <select
-                  aria-label="Queue owner"
-                  value={ownerScope}
-                  onChange={(event) => onOwnerScopeChange(event.target.value)}
-                  className="h-11 max-w-full min-w-0 rounded-lg border border-input bg-background px-2 text-base font-medium text-foreground md:text-sm"
-                >
-                  {ownerOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+              counts?.suggestions ? (
+                <span className="text-xs text-muted-foreground">
+                  {counts.suggestions} AI{" "}
+                  {counts.suggestions === 1 ? "suggestion" : "suggestions"}
+                </span>
               ) : null
+            }
+            filters={
+              <>
+                {!suggestionsVisible && suggestionPanel}
+                {ownerOptions.length > 1 ? (
+                  <select
+                    aria-label="Queue owner"
+                    value={ownerScope}
+                    onChange={(event) => onOwnerScopeChange(event.target.value)}
+                    className="h-11 max-w-full min-w-0 rounded-lg border border-input bg-background px-2 text-base font-medium text-foreground md:text-sm"
+                  >
+                    {ownerOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+              </>
             }
           />
           <div id="queue-list" className="mt-2 scroll-mt-20">

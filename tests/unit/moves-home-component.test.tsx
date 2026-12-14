@@ -214,6 +214,8 @@ describe("MovesHome", () => {
     render(<MovesHome />);
 
     expect(screen.getAllByRole("link", { name: /^Open / })).toHaveLength(36);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Search, filter and sort moves" }));
     expect(screen.getByRole("status")).toHaveTextContent("36 moves");
 
     await user.type(screen.getByRole("searchbox", { name: "Search moves" }), "phoenix");
