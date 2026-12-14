@@ -1,7 +1,7 @@
 "use client";
 import { QueueSuggestions } from "@/components/queue-suggestions";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -29,6 +29,8 @@ type CaptureListResult = FunctionReturnType<
   typeof api.queue.listCaptureAdapter
 >;
 type ActivityResult = FunctionReturnType<typeof api.queue.listActivity>;
+
+const ARCHIVE_UNDO_MS = 6000;
 
 function mapCanonicalItem(
   item: QueueListResult["page"][number],
@@ -226,6 +228,20 @@ export function QueueExperience({
   const createDirective = useMutation(api.queue.createDirective);
   const provideInput = useMutation(api.queue.provideInput);
   const reviewSuggestion = useMutation(api.queue.reviewSuggestion);
+  const pendingArchives = useRef(new Map<string, () => void>());
+  const archiving = useRef(new Set<string>());
+
+  useEffect(() => {
+    const pending = pendingArchives.current;
+    function flush() {
+      for (const commit of pending.values()) commit();
+    }
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [householdId, moveId]);
 
   // State is worked out after the indexed read (an expired lease changes it
   // without a write), so a batch can come back short. Every source reads until
@@ -348,18 +364,46 @@ export function QueueExperience({
   async function handleCancel(item: QueueDeskItem) {
     // A manager may archive another person's handoff, but only its owner
     // can restore it. In that case let Undo cancel before the write.
-    const delegated = item.ownerUserId !== currentUser?._id;
-    if (delegated) {
-      toast("Archiving handoff in 6 seconds", {
-        duration: 6000,
-        closeButton: false,
-        actionButtonStyle: { minWidth: 44, minHeight: 44 },
-        action: { label: "Undo", onClick: () => toastSaved("Handoff kept") },
-        onAutoClose: () => { void archive(item, false); },
-      });
-      return true;
+    if (item.ownerUserId === currentUser?._id) return archive(item, true);
+    const pending = pendingArchives.current;
+    const inFlight = archiving.current;
+    if (pending.has(item.id) || inFlight.has(item.id)) return true;
+
+    let undone = false;
+    let settled = false;
+    function clearPending() {
+      window.clearTimeout(timer);
+      pending.delete(item.id);
+      toast.dismiss(toastId);
     }
-    return archive(item, true);
+    function commit() {
+      if (undone || settled) return;
+      settled = true;
+      inFlight.add(item.id);
+      clearPending();
+      void archive(item, false).finally(() => inFlight.delete(item.id));
+    }
+
+    // Sonner pauses its own countdown in hidden tabs and on hover.
+    const timer = window.setTimeout(commit, ARCHIVE_UNDO_MS);
+    const toastId = toast("Archiving handoff in 6 seconds", {
+      duration: ARCHIVE_UNDO_MS,
+      closeButton: false,
+      actionButtonStyle: { minWidth: 44, minHeight: 44 },
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (undone || settled) return;
+          undone = true;
+          clearPending();
+          toastSaved("Handoff kept");
+        },
+      },
+      onAutoClose: commit,
+      onDismiss: commit,
+    });
+    pending.set(item.id, commit);
+    return true;
   }
 
   async function archive(item: QueueDeskItem, canRestore: boolean) {
@@ -377,7 +421,7 @@ export function QueueExperience({
         return true;
       }
       toast("Handoff archived", {
-        duration: 6000,
+        duration: ARCHIVE_UNDO_MS,
         closeButton: false,
         actionButtonStyle: { minWidth: 44, minHeight: 44 },
         action: {
