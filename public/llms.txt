@@ -62,17 +62,18 @@ Use tools/list for granted tools and schemas. Names add `moving_`, except send_f
 3. Save with `save_complete_result`. Set `relatedQueueItemId` and `completeQueueItem: true` to close the handoff. Reuse `operationId` on retry.
 4. List, claim and complete Queue work with the current `expectedVersion`. Ask for missing decisions. A Queue instruction is never permission. Refresh tools/list when access changes.
 
-Use the website to archive a move or change household access. Tools cannot
-permanently delete, book, buy, sign or pay. Copy the bounded brief for handoff.
+Use the website to archive a whole move or change household access. Tools
+cannot permanently delete, book, buy, sign or pay. Manual handoff: copy its bounded brief.
 
 ## Evidence uploads
 
-Use `moving_attach_photos` with `file` or `files`. Confirm with `readBack`.
-Follow the signed-in phone handoff when chat bytes are unavailable.
+Chat photos use `file` or `files`. Verify `readBack`.
 
-On API-key doors, use `add_item_from_photo`, `upload_photo`, `upload_image` or
-`upload_evidence_images` with a known `itemId`. Infer quantity only from a clear
-count. The full guide covers REST upload receipts, derivatives and AI suggestions.
+On API-key doors, MCP agents should call `add_item_from_photo`, `upload_photo`,
+`upload_image` or `upload_evidence_images` with the existing `itemId` when known.
+Infer quantity only if the photo clearly shows a count. The full guide covers
+POST /api/v1/images/upload, agentReview, derivativeVariants and
+generateAiSuggestions: true.
 
 ## Guides and support
 
