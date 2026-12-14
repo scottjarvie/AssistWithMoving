@@ -5,6 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { Id } from "../../convex/_generated/dataModel";
 
 const apiMock = vi.hoisted(() => ({
+  usageLimits: { forHousehold: "storage" },
+  connectionSettings: { list: "ai" },
+  accountPrivacy: { status: "privacy" },
   featureFlags: {
     effective: "featureFlags.effective",
   },
@@ -52,14 +55,16 @@ vi.mock("convex/react", () => ({
             role: "owner",
           },
         ];
+      case "storage":
+        return { line: "1 MB used" };
+      case "ai":
+        return { connections: [{ label: "Claude", status: "active" }] };
+      case "privacy":
+        return { exports: [] };
       default:
         return undefined;
     }
   },
-}));
-
-vi.mock("@/components/settings-posture-overview", () => ({
-  SettingsPostureOverview: () => <div>Security posture surface</div>,
 }));
 
 vi.mock("@/components/household-member-manager", () => ({
@@ -81,64 +86,23 @@ vi.mock("@/components/billing-readiness-panel", () => ({
 import { SettingsFeatureSections } from "@/components/settings-feature-sections";
 
 describe("SettingsFeatureSections", () => {
-  it("keeps settings jobs separated behind tabs", async () => {
+  it("opens on five current values and keeps the controls separate from admin reports", async () => {
     const user = userEvent.setup();
-
     render(<SettingsFeatureSections />);
-
-    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute(
-      "data-state",
-      "active",
-    );
-    expect(screen.getByRole("tab", { name: "People" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "AI access" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Privacy" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Billing" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button")).toHaveLength(5);
     expect(
-      screen.getByText(
-        "Check the account posture first, then open only the setting area that needs work.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Security posture surface")).toBeInTheDocument();
-    expect(screen.queryByText("Household members surface")).not.toBeInTheDocument();
-    expect(screen.queryByText("AI access surface")).not.toBeInTheDocument();
-    expect(screen.queryByText("Privacy controls surface")).not.toBeInTheDocument();
-    expect(screen.queryByText("Billing readiness surface")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("tab", { name: "People" }));
-    expect(
-      screen.getByText(
-        "Invite or review the people who can work across all your moves.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Household members surface")).toBeInTheDocument();
-    expect(screen.queryByText("Security posture surface")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("tab", { name: "AI access" }));
-    expect(
-      screen.getByText(
-        "Create a trusted assistant key, copy the image handoff, or revoke old agent access.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("AI access surface")).toBeInTheDocument();
-    expect(screen.queryByText("Household members surface")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("tab", { name: "Privacy" }));
-    expect(
-      screen.getByText(
-        "Export account data, review retention, or stage account deletion without mixing those jobs.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Privacy controls surface")).toBeInTheDocument();
-    expect(screen.queryByText("AI access surface")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("tab", { name: "Billing" }));
-    expect(
-      screen.getByText(
-        "Review billing readiness when paid feature gates are enabled.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Billing readiness surface")).toBeInTheDocument();
-    expect(screen.queryByText("Privacy controls surface")).not.toBeInTheDocument();
+      screen.queryByText(/billing|security posture/i),
+    ).not.toBeInTheDocument();
+    for (const [name, content] of [
+      [/You Scott/, "scott@example.com"],
+      [/People Jarvie household/, "Household members surface"],
+      [/Your AI Claude/, "AI access surface"],
+      [/Storage 1 MB used/, "Jarvie household"],
+      [/Privacy No exports requested/, "Privacy controls surface"],
+    ] as const) {
+      await user.click(screen.getByRole("button", { name }));
+      expect(screen.getAllByText(content).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("button", { expanded: true })).toHaveLength(1);
+    }
   });
 });

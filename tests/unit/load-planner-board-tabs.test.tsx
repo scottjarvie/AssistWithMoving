@@ -37,6 +37,7 @@ const apiMock = vi.hoisted(() => ({
 }));
 
 const loadPlannerData = vi.hoisted(() => ({
+  loading: false,
   mutations: {
     boxCreate: vi.fn(),
     boxUpdate: vi.fn(),
@@ -207,7 +208,7 @@ vi.mock("convex/react", () => ({
   useQuery: (query: string) => {
     switch (query) {
       case apiMock.boxes.listForMove:
-        return loadPlannerData.boxes;
+        return loadPlannerData.loading ? undefined : loadPlannerData.boxes;
       case apiMock.items.listForMove:
       case apiMock.items.listForMoveWithSignals:
         return loadPlannerData.items;
@@ -241,6 +242,11 @@ function renderLoadPlannerBoard() {
       moveId={"move_123" as Id<"moves">}
     />,
   );
+}
+
+function unitSearch() {
+  if (!screen.queryByRole("searchbox")) fireEvent.click(screen.getByRole("button", {name: "Search movable units"}));
+  return screen.getByRole("searchbox");
 }
 
 // The rough-unit paste intake is a lazily loaded chunk behind a launcher.
@@ -395,6 +401,7 @@ function setDesktopViewport(matches: boolean) {
 describe("LoadPlannerBoard task tabs", () => {
   beforeEach(() => {
     mediaQueryListeners.clear();
+    window.history.replaceState(null, "", "/load-plan");
     setDesktopViewport(true);
     vi.stubGlobal(
       "matchMedia",
@@ -621,28 +628,30 @@ describe("LoadPlannerBoard task tabs", () => {
     expect(prompt).not.toContain("item_unboxed");
   });
 
-  it("opens on movable units and keeps board, bulk assignment, and loose-item work separate", async () => {
-    const user = userEvent.setup();
+  it("waits for box data before counting gaps or declaring readiness", () => {
+    loadPlannerData.loading = true;
+    try {
+      renderLoadPlannerBoard();
+      expect(screen.getByLabelText("Loading load plan")).toBeInTheDocument();
+      expect(screen.queryByText(/0 boxes|all measured|Need weight/i)).not.toBeInTheDocument();
+    } finally { loadPlannerData.loading = false; }
+  });
 
+  it.each(["#transport-resources","#add-transport-resource"])("opens Trucks at %s", async hash => {
+    window.history.replaceState(null, "", "/load-plan"+hash);
     renderLoadPlannerBoard();
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Trucks" })).toHaveAttribute("aria-selected", "true"));
+  });
 
-    expect(
-      screen.getByRole("tab", { name: "Movable units: 2 units" }),
-    ).toHaveAttribute("data-state", "active");
-    expect(
-      screen.getByText(
-        "Review boxes and loose large items together with missing weight and size fields visible.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Movable units table")).toBeInTheDocument();
-    expect(screen.getByText("Mixed-unit bulk assignment")).toBeInTheDocument();
-    const metrics = screen.getByLabelText("Movable unit summary");
-    expect(within(metrics).getByText("Known weight")).toBeInTheDocument();
-    expect(within(metrics).getByText("18 lb")).toBeInTheDocument();
-    expect(within(metrics).getByText("Known volume")).toBeInTheDocument();
-    expect(within(metrics).getByText("None")).toBeInTheDocument();
-    expect(within(metrics).getByText("Assigned")).toBeInTheDocument();
-    expect(within(metrics).getByText("Need load")).toBeInTheDocument();
+  it("opens on the list and shows bulk actions only after selection", async () => {
+    const user = userEvent.setup();
+    renderLoadPlannerBoard();
+    expect(screen.getByRole("tab", { name: "List" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    expect(screen.queryByText("Assign selected")).not.toBeInTheDocument();
+    expect(screen.getByText(/2 units · 18 lb/)).toBeInTheDocument();
+    await user.click(screen.getByText("Next follow-ups"));
+    await user.click(screen.getByText("Measurement route"));
     const followUps = screen.getByLabelText("Movable unit follow-ups");
     expect(within(followUps).getByText("Next follow-ups")).toBeInTheDocument();
     expect(within(followUps).getByText("BOX-001")).toBeInTheDocument();
@@ -680,7 +689,7 @@ describe("LoadPlannerBoard task tabs", () => {
     expect(screen.getAllByText("Floor lamp").length).toBeGreaterThan(1);
     expect(screen.getAllByText("Loose item").length).toBeGreaterThan(1);
     // The paste intake stays a closed launcher until someone opens it.
-    expect(screen.getByText("Rough unit intake")).toBeInTheDocument();
+    expect(screen.getByLabelText("Paste a rough list")).toBeInTheDocument();
     expect(
       screen.queryByLabelText("Rough movable unit list"),
     ).not.toBeInTheDocument();
@@ -702,24 +711,16 @@ describe("LoadPlannerBoard task tabs", () => {
     expect(within(unitsTable).getByText("assign load")).toBeInTheDocument();
     expect(screen.getAllByText("Missing weight").length).toBeGreaterThan(0);
     expect(
-      screen.getByPlaceholderText(
-        "Search movable units, rooms, status, or follow-ups",
-      ),
+      unitSearch(),
     ).toBeInTheDocument();
     expect(screen.queryByText("Bulk assignment")).not.toBeInTheDocument();
     expect(screen.queryByText("Loose item queue")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: "Board: 1 box" }));
-    expect(screen.getByRole("tab", { name: "Board: 1 box" })).toHaveAttribute(
+    await user.click(screen.getByRole("tab", { name: "Board" }));
+    expect(screen.getByRole("tab", { name: "Board" })).toHaveAttribute(
       "data-state",
       "active",
     );
-    expect(
-      screen.getByText(
-        "Scan truck and zone assignments with warnings and capacity visible.",
-      ),
-    ).toBeInTheDocument();
-    // Board, Assign and Loose items panels load in their own chunk on first open.
     expect(
       await screen.findByPlaceholderText(
         "Search box codes, rooms, labels, or contents",
@@ -731,31 +732,18 @@ describe("LoadPlannerBoard task tabs", () => {
     expect(screen.queryByText("Bulk assignment")).not.toBeInTheDocument();
     expect(screen.queryByText("Loose item queue")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: "Assign: 0 selected" }));
-    expect(
-      screen.getByText(
-        "Bulk-assign selected boxes after choosing them on the board.",
-      ),
-    ).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Select BOX-001"));
     expect(await screen.findByText("Bulk assignment")).toBeInTheDocument();
     expect(
       screen.getByLabelText("Bulk assignment resource"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Assignment workflow")).toBeInTheDocument();
-    expect(screen.queryByText("BOX-001")).not.toBeInTheDocument();
-    expect(screen.queryByText("Loose item queue")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("tab", { name: "Loose items: 1 item" }));
-    expect(
-      screen.getByText(
-        "Find active loose inventory that can move as-is or be packed into boxes later.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText("BOX-001")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "List" }));
+    await user.click(screen.getByLabelText("Filter"));
+    await user.selectOptions(screen.getByLabelText("Units"), "Loose items");
     expect(await screen.findByText("Loose item queue")).toBeInTheDocument();
-    expect(screen.getByText("Floor lamp")).toBeInTheDocument();
     expect(screen.getByText("first night")).toBeInTheDocument();
-    expect(screen.queryByText("Bulk assignment")).not.toBeInTheDocument();
-    expect(screen.queryByText("BOX-001")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("table")).queryByText("BOX-001")).not.toBeInTheDocument();
   });
 
   it("mounts mobile movable-unit cards without the desktop table", () => {
@@ -763,6 +751,7 @@ describe("LoadPlannerBoard task tabs", () => {
 
     renderLoadPlannerBoard();
 
+    fireEvent.click(screen.getByLabelText("Card view"));
     const mobileCards = screen.getByLabelText("Movable units mobile cards");
     expect(within(mobileCards).getByText("Kitchen essentials")).toBeInTheDocument();
     expect(within(mobileCards).getByText("Floor lamp")).toBeInTheDocument();
@@ -800,9 +789,7 @@ describe("LoadPlannerBoard task tabs", () => {
       screen.queryByLabelText("Movable units mobile cards"),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Select Floor lamp"));
-    const search = screen.getByPlaceholderText(
-      "Search movable units, rooms, status, or follow-ups",
-    );
+    const search = unitSearch();
     search.focus();
 
     act(() => setDesktopViewport(false));
@@ -825,16 +812,17 @@ describe("LoadPlannerBoard task tabs", () => {
 
     renderLoadPlannerBoard();
 
-    expect(screen.getByText("Readiness scan")).toBeInTheDocument();
+    expect(screen.getByLabelText("Load readiness")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Need weight\s+1/ }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Need dimensions\s+2/ }),
+      screen.getByRole("button", { name: /Need size\s+2/ }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Need volume\s+2/ }),
-    ).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Filter"));
+    expect(screen.getByRole("option",{name:"Need volume"})).toBeInTheDocument();
+    await user.click(screen.getByText("Next follow-ups"));
+    await user.click(screen.getByText("Measurement route"));
     expect(
       screen.getByRole("button", { name: /Need load\s+1/ }),
     ).toBeInTheDocument();
@@ -867,9 +855,7 @@ describe("LoadPlannerBoard task tabs", () => {
     );
 
     expect(
-      screen.getByPlaceholderText(
-        "Search movable units, rooms, status, or follow-ups",
-      ),
+      unitSearch(),
     ).toHaveValue("Kitchen");
     const kitchenSizeTable = screen.getByRole("table", {
       name: "Movable units",
@@ -880,9 +866,7 @@ describe("LoadPlannerBoard task tabs", () => {
     ).not.toBeInTheDocument();
 
     await user.clear(
-      screen.getByPlaceholderText(
-        "Search movable units, rooms, status, or follow-ups",
-      ),
+      unitSearch(),
     );
 
     await user.click(
@@ -900,7 +884,7 @@ describe("LoadPlannerBoard task tabs", () => {
       within(filteredTable).queryByText("BOX-001"),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Any gaps" }));
+    await user.selectOptions(screen.getByLabelText("Units"), "Any gaps");
 
     const anyGapsTable = screen.getByRole("table", {
       name: "Movable units",
@@ -921,7 +905,7 @@ describe("LoadPlannerBoard task tabs", () => {
     ).not.toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("button", { name: /Need dimensions\s+2/ }),
+      screen.getByRole("button", { name: /Need size\s+2/ }),
     );
 
     const dimensionsGapsTable = screen.getByRole("table", {
@@ -941,9 +925,7 @@ describe("LoadPlannerBoard task tabs", () => {
     renderLoadPlannerBoard();
 
     await user.type(
-      screen.getByPlaceholderText(
-        "Search movable units, rooms, status, or follow-ups",
-      ),
+      unitSearch(),
       "zzzz",
     );
 
@@ -954,9 +936,7 @@ describe("LoadPlannerBoard task tabs", () => {
     expect(within(unitsTable).getByText("BOX-001")).toBeInTheDocument();
     expect(within(unitsTable).getByText("Floor lamp")).toBeInTheDocument();
     expect(
-      screen.getByPlaceholderText(
-        "Search movable units, rooms, status, or follow-ups",
-      ),
+      unitSearch(),
     ).toHaveValue("");
   });
 
@@ -977,7 +957,8 @@ describe("LoadPlannerBoard task tabs", () => {
 
     renderLoadPlannerBoard();
 
-    await user.click(screen.getByRole("tab", { name: "Loose items: 47 items" }));
+    await user.click(screen.getByLabelText("Filter"));
+    await user.selectOptions(screen.getByLabelText("Units"), "Loose items");
 
     expect(await screen.findByText("1–12 of 47")).toBeInTheDocument();
     expect(screen.getByText("Loose item 12")).toBeInTheDocument();
@@ -997,13 +978,7 @@ describe("LoadPlannerBoard task tabs", () => {
 
       renderLoadPlannerBoard();
 
-      const metrics = screen.getByLabelText("Movable unit summary");
-      expect(within(metrics).getByLabelText("Units: 120")).toBeInTheDocument();
-      expect(within(metrics).getByLabelText("Boxes: 120")).toBeInTheDocument();
-      expect(
-        within(metrics).getByLabelText("Need load: 120"),
-      ).toBeInTheDocument();
-
+      expect(screen.getByLabelText("Need load 120")).toBeInTheDocument();
       let unitsTable = screen.getByRole("table", { name: "Movable units" });
       expect(within(unitsTable).getAllByRole("row")).toHaveLength(26);
       expect(within(unitsTable).getByText("BOX-001")).toBeInTheDocument();
@@ -1027,7 +1002,7 @@ describe("LoadPlannerBoard task tabs", () => {
       expect(
         screen.getByRole("link", { name: "Next page" }),
       ).toHaveAttribute("aria-disabled", "true");
-      expect(within(metrics).getByLabelText("Units: 120")).toBeInTheDocument();
+      expect(screen.getByLabelText("Need load 120")).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: /Need load\s+120/ }));
 
@@ -1076,8 +1051,8 @@ describe("LoadPlannerBoard task tabs", () => {
       );
 
       expect(
-        screen.getByText(/0 selected total, 0 selected in/),
-      ).toBeInTheDocument();
+        screen.queryByText("Assign selected"),
+      ).not.toBeInTheDocument();
     },
     45_000,
   );
@@ -1102,9 +1077,7 @@ describe("LoadPlannerBoard task tabs", () => {
       // BOX-001..BOX-009. One change event (not per-keystroke typing) keeps
       // this render-heavy test fast.
       fireEvent.change(
-        screen.getByPlaceholderText(
-          "Search movable units, rooms, status, or follow-ups",
-        ),
+        unitSearch(),
         { target: { value: "BOX-00" } },
       );
 
@@ -1267,6 +1240,7 @@ describe("LoadPlannerBoard task tabs", () => {
 
     renderLoadPlannerBoard();
 
+    await user.click(screen.getByLabelText("Load details for Floor lamp"));
     await user.type(
       screen.getByLabelText("Mobile Weight estimate for Floor lamp"),
       "31",
@@ -1862,14 +1836,14 @@ describe("LoadPlannerBoard task tabs", () => {
     await user.type(roughList, "Garage: 3 medium boxes 30 lb 18x16x12");
 
     // An unparsed draft survives a trip to another tab.
-    await user.click(screen.getByRole("tab", { name: "Board: 1 box" }));
+    await user.click(screen.getByRole("tab", { name: "Board" }));
     expect(
       screen.getByLabelText("Rough movable unit list", {
         selector: "textarea",
       }),
     ).not.toBeVisible();
     await user.click(
-      screen.getByRole("tab", { name: "Movable units: 2 units" }),
+      screen.getByRole("tab", { name: "List" }),
     );
     expect(screen.getByLabelText("Rough movable unit list")).toHaveValue(
       "Garage: 3 medium boxes 30 lb 18x16x12",
@@ -1888,10 +1862,10 @@ describe("LoadPlannerBoard task tabs", () => {
 
     // The rows left after a partial save survive a tab switch too.
     await user.click(
-      screen.getByRole("tab", { name: "Loose items: 1 item" }),
+      screen.getByRole("tab", { name: "Trucks" }),
     );
     await user.click(
-      screen.getByRole("tab", { name: "Movable units: 2 units" }),
+      screen.getByRole("tab", { name: "List" }),
     );
     expect(screen.queryByDisplayValue("medium box 1")).not.toBeInTheDocument();
     expect(screen.getByDisplayValue("medium box 2")).toBeInTheDocument();
@@ -2008,6 +1982,7 @@ describe("LoadPlannerBoard task tabs", () => {
 
     renderLoadPlannerBoard();
 
+    await user.click(screen.getByLabelText("Load details for Floor lamp"));
     await user.selectOptions(
       screen.getByLabelText("Mobile Resource for Floor lamp"),
       "resource_1",

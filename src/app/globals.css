@@ -451,3 +451,10 @@ h2.manifest-title, #main-content h1 { font-size: clamp(1.8rem, 3vw, 2.6rem); }
   padding-block: .4rem;
 }
 .manifest-list summary { padding-block: .25rem; }
+
+/* Keep field and action targets usable with a mouse or a touch screen. */
+:is(#load-plan, #move-day, #documentation-packets, #ai-review-queue, #move-questions)
+  :is(button, select, input:not([type="checkbox"], [type="radio"]), [data-slot="button"]) {
+  min-height: 44px;
+  min-width: 44px;
+}

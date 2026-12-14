@@ -177,11 +177,16 @@ describe("MoveDayView", () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Move Day box lookup")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Ready: 1 boxes" }),
+      screen.getByRole("button", { name: "All: 2 boxes" }),
     ).toHaveAttribute("data-variant", "default");
     expect(
       screen.getByRole("button", { name: "All: 2 boxes" }),
     ).toBeInTheDocument();
+    expect(screen.getByText("BOX-DAMAGE")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", {name:"Loaded: 0 boxes"}));
+    await user.click(screen.getByRole("button", {name:"Show all 2"}));
+    expect(screen.getByText("BOX-DAMAGE")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", {name:"Ready: 1 boxes"}));
     expect(
       screen.getByText(
         "Sealed or staged boxes ready for the next crew action.",
@@ -302,7 +307,7 @@ describe("MoveDayView", () => {
       const user = userEvent.setup();
       window.history.replaceState(null, "", "/day?q=kitchen&page=2");
       renderMoveDayView();
-      expect(screen.getByText(/^\d+–\d+ of 70$/)).not.toHaveTextContent(/^1–/);
+      expect(screen.getByText(/^\d+–\d+ of 140$/)).not.toHaveTextContent(/^1–/);
 
       await user.click(screen.getByRole("tab", { name: "Exceptions" }));
       expect(window.location.search).toBe("?q=kitchen");
@@ -312,7 +317,7 @@ describe("MoveDayView", () => {
       expect(window.location.search).toBe("?q=kitchen&page=2");
       await user.click(screen.getByRole("tab", { name: "Checklist" }));
       expect(window.location.search).toBe("?q=kitchen");
-      expect(screen.getByText(/^1–\d+ of 70$/)).toBeInTheDocument();
+      expect(screen.getByText(/^1–\d+ of 140$/)).toBeInTheDocument();
     });
 
     it("says when the address asks for a page past the end", () => {

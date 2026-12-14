@@ -204,7 +204,7 @@ export function MoveQuestionsPanel({
           >
             <div className="overflow-x-auto pb-1">
               <TabsList
-                className="min-w-max"
+                className="min-w-max min-h-[50px]"
                 aria-label="Question review tasks"
               >
                 {questionTasks.map((task) => {
@@ -213,7 +213,7 @@ export function MoveQuestionsPanel({
                     <TabsTrigger
                       key={task.value}
                       value={task.value}
-                      className="gap-2"
+                      className="min-h-11 gap-2 text-muted-foreground"
                       aria-label={`${task.label}: ${formatQuestionTaskCount(task.value, count)}`}
                     >
                       {task.label}
@@ -230,7 +230,7 @@ export function MoveQuestionsPanel({
                 })}
               </TabsList>
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="sr-only">
               {activeQuestionTask.description}
             </p>
 
@@ -259,7 +259,7 @@ export function MoveQuestionsPanel({
                 facets={Object.values(categoryLabels)}
                 facetLabel="Areas"
                 extra={
-                  <Button asChild variant="outline" className="min-h-11">
+                  <Button asChild variant="outline" className="min-h-11 min-w-11">
                     <Link
                       href={`/app/moves/${moveId}/queue`}
                       aria-label="Add handoff"
@@ -369,7 +369,7 @@ function QuestionPromptCard({
           <div className="flex flex-wrap items-center gap-2 pr-11">
             <Link
               href={href}
-              className="text-sm font-semibold after:absolute after:inset-0"
+              className="inline-flex min-h-11 min-w-11 items-center text-sm font-semibold after:absolute after:inset-0"
             >
               {prompt.title}
             </Link>

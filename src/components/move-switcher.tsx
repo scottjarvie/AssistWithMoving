@@ -13,7 +13,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { buildMoveSwitchTarget } from "@/lib/move-links";
+import { buildMoveSwitchTarget, isPrintPath } from "@/lib/move-links";
 
 // Top-bar switcher between active moves. Selecting a move records the selection
 // in the provider and KEEPS the user on their current section: on a per-move
@@ -56,6 +56,15 @@ export function MoveSwitcher() {
   }
 
   function switchMove(nextMoveId: (typeof activeMoves)[number]["_id"]) {
+    if (isPrintPath(pathname)) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("moveId", nextMoveId);
+      url.searchParams.delete("householdId");
+      selectMove(nextMoveId);
+      router.replace(url.pathname + url.search + url.hash);
+      closePicker();
+      return;
+    }
     const target = buildMoveSwitchTarget(pathname, nextMoveId);
     if (!target && nextMoveId !== moveId) clearMoveUrlState();
     selectMove(nextMoveId);
@@ -103,7 +112,7 @@ export function MoveSwitcher() {
           type="button"
           variant="ghost"
           size="sm"
-          className="h-11 min-w-0 max-w-[14rem] flex-1 justify-between gap-2 sm:flex-none lg:h-7"
+          className="h-11 min-w-0 max-w-[14rem] flex-1 justify-between gap-2 sm:flex-none"
         >
           <span className="truncate">{label}</span>
           <ChevronsUpDown className="opacity-60" aria-hidden="true" />

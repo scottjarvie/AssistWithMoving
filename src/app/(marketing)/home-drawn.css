@@ -323,7 +323,8 @@
 
 /* The compact home diagram replaces the workflow stepper. */
 @media (max-width: 599px) {
-  .moving-hero { position: relative; }
+  .moving-hero { position: relative; padding-block: 16px 24px; }
+  .moving-section { margin-top: 0; padding-top: 24px; }
   .moving-hero > div:first-child > h1 { padding-right: 78px; font-size: 2.65rem; }
   .moving-hero > div:last-child { position: absolute; right: -4px; top: 34px; width: 86px; }
 }

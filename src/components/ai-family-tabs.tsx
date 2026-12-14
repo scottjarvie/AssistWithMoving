@@ -39,7 +39,7 @@ export function AiFamilyTabs({
                 href={tab.href}
                 aria-current={selected ? "page" : undefined}
                 className={cn(
-                  "inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-full px-3 text-sm font-semibold transition-colors motion-reduce:transition-none sm:px-5",
+                  "inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-full px-2 min-[375px]:px-3 text-sm font-semibold transition-colors motion-reduce:transition-none sm:px-5",
                   selected
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-card hover:text-foreground",

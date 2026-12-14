@@ -28,9 +28,11 @@ import {
   PackageOpen,
   Send,
   ShieldCheck,
-  X,
+  Archive,
+  Ellipsis,
 } from "lucide-react";
 
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -312,7 +314,7 @@ function QueueItemCard({
           <h3 className="text-sm font-semibold leading-5 text-foreground sm:text-base sm:leading-6">
             <button
               type="button"
-              className="min-h-6 text-left wrap-anywhere after:absolute after:inset-0"
+              className="min-h-11 text-left wrap-anywhere after:absolute after:inset-0"
               onClick={() => onOpen(item)}
             >
               <span className="line-clamp-2">{item.directive}</span>
@@ -437,7 +439,7 @@ function QueueDetailSheet({
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="overflow-y-auto data-[side=right]:sm:max-w-xl">
-        <SheetHeader className="border-b pr-12">
+        <SheetHeader className="border-b pr-24">
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <Badge variant="outline">{presentation.label}</Badge>
             {(item.needsInput ?? item.state === "needsYou") ? (
@@ -447,6 +449,21 @@ function QueueDetailSheet({
               {item.source === "capture" ? "Capture note" : "Queue handoff"}
             </span>
           </div>
+          {item.source === "handoff" && item.state !== "done" && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button className="absolute right-12 top-1.5" variant="ghost" size="icon-touch" aria-label="Handoff actions" disabled={busy}>
+                  <Ellipsis aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem className="min-h-11 text-foreground" onSelect={onCancel}>
+                  <Archive className="text-foreground" aria-hidden="true" />
+                  Archive
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <SheetTitle className="text-lg leading-7">
             {item.directive}
           </SheetTitle>
@@ -730,24 +747,6 @@ function QueueDetailSheet({
             )}
           </section>
 
-          {item.source === "handoff" && item.state !== "done" ? (
-            <section className="border-t pt-4">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onCancel}
-                disabled={busy}
-                className="text-destructive"
-              >
-                <X aria-hidden="true" />
-                Archive
-              </Button>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Archiving hides this handoff from the active Queue; it keeps its
-                state and history.
-              </p>
-            </section>
-          ) : null}
         </div>
       </SheetContent>
     </Sheet>
@@ -923,7 +922,6 @@ export function QueueDesk({
     if (saved) {
       setSelectedItemKey(null);
       onSelectItem(null);
-      selectState("done");
     }
   }
 

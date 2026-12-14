@@ -7,6 +7,7 @@ import { Home, MousePointer2, DraftingCompass } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { FeatureUnavailable } from "@/components/feature-unavailable";
+import { MoveOperationsNav } from "@/components/move-operations-nav";
 import { MoveWorkspaceHeader } from "@/components/move-workspace-header";
 import { useMoveWorkspace } from "@/components/move-workspace-context";
 import { Badge } from "@/components/ui/badge";
@@ -103,14 +104,15 @@ export function PlanWorkspacePage() {
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <MoveWorkspaceHeader
-        title="Layout Studio"
-        description="Draw the destination home and yard, then use it as the placement map for move day."
+        title="Floor plan"
+        description=""
       />
 
+      <MoveOperationsNav />
       {!enabled ? (
         <FeatureUnavailable
-          title="Layout Studio is not enabled"
-          description="This experimental planner is behind a feature flag while the data model and renderer settle."
+          title="Floor plan is unavailable"
+          description="Floor plans are turned off for this household."
         />
       ) : document === undefined ? (
         <PlanLoadingState />
@@ -134,7 +136,7 @@ export function PlanWorkspacePage() {
 
 function PlanLoadingState() {
   return (
-    <section className="grid min-h-[520px] place-items-center rounded-lg border border-border bg-card">
+    <section className="grid min-h-80 place-items-center rounded-lg border border-border bg-card">
       <div className="text-sm text-muted-foreground">Loading plan...</div>
     </section>
   );
@@ -150,7 +152,7 @@ function PlanEmptyState({
   onLoadExampleHome: () => void;
 }) {
   return (
-    <section className="grid min-h-[520px] place-items-center p-6">
+    <section className="grid min-h-80 place-items-center p-6">
       <div className="max-w-xl text-center">
         <div className="mx-auto grid size-12 place-items-center rounded-lg border border-border bg-secondary">
           <Home
@@ -158,26 +160,20 @@ function PlanEmptyState({
             aria-hidden="true"
           />
         </div>
-        <h3 className="mt-4 text-lg font-semibold">
-          Start the destination plan
-        </h3>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          Layout Studio turns rooms, walls, doors, and yard zones into a shared
-          map for the move. Start blank, or load a sample home so the renderer
-          has walls, openings, labels, and a Yard level to inspect.
-        </p>
+        <p className="mt-4 text-lg font-medium">Draw the new place, then drop boxes into rooms.</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Button onClick={onCreatePlan} disabled={busy !== null}>
+          <Button size="touch" onClick={onCreatePlan} disabled={busy !== null}>
             <Home className="size-4" aria-hidden="true" />
-            {busy === "create" ? "Creating..." : "Create plan"}
+            {busy === "create" ? "Creating..." : "Start blank"}
           </Button>
           <Button
             variant="outline"
+            size="touch"
             onClick={onLoadExampleHome}
             disabled={busy !== null}
           >
             <DraftingCompass className="size-4" aria-hidden="true" />
-            {busy === "seed" ? "Loading..." : "Load example home"}
+            {busy === "seed" ? "Loading..." : "Try a sample home"}
           </Button>
         </div>
       </div>

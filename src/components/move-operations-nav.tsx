@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  CircleHelp,
   ClipboardCheck,
   Footprints,
   Inbox,
@@ -23,16 +25,32 @@ type OperationLink = {
   group: "config" | "operations";
 };
 
-// The move detail surface has two groups: the move's own pages (Summary index +
-// Configure forms) and Operations (Load Plan / Plan / Move Day / Packets /
-// Queue — real move-scoped operations that are not part of the global nav). The
-// "Queue" slot replaced the confusing "AI Review" tab (MOVE-311); secondary
-// surfaces such as AI Review and Overview stay as contextual page links.
 const OPERATION_LINKS: OperationLink[] = [
   { segment: null, label: "Summary", icon: LayoutDashboard, group: "config" },
-  { segment: "configure", label: "Configure", icon: Settings2, group: "config" },
-  { segment: "load-plan", label: "Load Plan", icon: Truck, group: "operations" },
-  { segment: "plan", label: "Plan", icon: PencilRuler, group: "operations" },
+  {
+    segment: "overview",
+    label: "Questions",
+    icon: CircleHelp,
+    group: "config",
+  },
+  {
+    segment: "configure",
+    label: "Configure",
+    icon: Settings2,
+    group: "config",
+  },
+  {
+    segment: "load-plan",
+    label: "Load Plan",
+    icon: Truck,
+    group: "operations",
+  },
+  {
+    segment: "plan",
+    label: "Floor plan",
+    icon: PencilRuler,
+    group: "operations",
+  },
   {
     segment: "move-day",
     label: "Move Day",
@@ -63,6 +81,16 @@ export function MoveOperationsNav() {
   const workspace = useOptionalMoveWorkspace();
   const pathname = usePathname() ?? "";
   const moveId = workspace?.moveId ?? null;
+  const strip = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = strip.current;
+    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && current && nav.scrollWidth > nav.clientWidth) {
+      nav.scrollLeft =
+        current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
+    }
+  }, [moveId, pathname]);
+
   if (!moveId) {
     return null;
   }
@@ -87,24 +115,29 @@ export function MoveOperationsNav() {
       <Link
         key={link.label}
         href={href}
+        aria-label={link.label}
+        title={link.label}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors",
+          "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors sm:px-1.5",
           active
             ? "bg-sidebar-accent text-sidebar-accent-foreground"
             : "text-muted-foreground hover:bg-muted hover:text-foreground",
         )}
       >
         <Icon className="size-4" aria-hidden="true" />
-        {link.label}
+        <span className={active ? undefined : "hidden sm:inline"}>
+          {link.label}
+        </span>
       </Link>
     );
   };
 
   return (
     <nav
+      ref={strip}
       aria-label="Move operations"
-      className="-mx-4 flex items-center gap-1 overflow-x-auto border-b border-border px-2 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+      className="relative -mx-4 flex items-center gap-1 overflow-x-auto border-b border-border px-2 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
     >
       {configLinks.map(renderLink)}
       <span className="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden="true" />

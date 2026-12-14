@@ -136,7 +136,7 @@ export function TransportResourcesPanel({
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">{resourceCount} resources</Badge>
+            {!loadingResources && <Badge variant="outline">{resourceCount} resources</Badge>}
             <Button
               type="button"
               size="sm"
@@ -154,12 +154,12 @@ export function TransportResourcesPanel({
         <Tabs value={activeTask} onValueChange={setActiveTask} className="gap-4">
           <div className="overflow-x-auto pb-1">
             <TabsList
-              className="min-w-max"
+              className="min-h-[50px] min-w-max"
               aria-label="Transport resource tasks"
             >
-              <TabsTrigger value="resources">Resources</TabsTrigger>
-              <TabsTrigger value="add">Add</TabsTrigger>
-              <TabsTrigger value="capacity">Capacity</TabsTrigger>
+              <TabsTrigger value="resources" aria-controls="transport-resource-list">Resources</TabsTrigger>
+              <TabsTrigger value="add" aria-controls="add-transport-resource">Add</TabsTrigger>
+              <TabsTrigger value="capacity" aria-controls="capacity-posture">Capacity</TabsTrigger>
             </TabsList>
           </div>
 
@@ -299,7 +299,7 @@ export function TransportResourcesPanel({
                   </p>
                 </div>
                 <Badge variant="outline">
-                  {resourceCount} resources to review
+                  {loadingResources ? "Loading resources…" : `${resourceCount} resources to review`}
                 </Badge>
               </div>
               <div

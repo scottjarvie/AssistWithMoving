@@ -25,7 +25,7 @@ html:root .feedback-options input:checked + span { background: var(--primary); c
 html:root .feedback-form textarea,
 html:root .feedback-form input[type="email"] { border-radius: var(--radius); background: var(--background); }
 html:root .feedback-send { border-color: var(--primary); border-radius: var(--radius); font-weight: 500; padding-inline: 1.25rem; }
-html:root .feedback-send:hover:enabled { opacity: 0.92; }
+html:root .feedback-send:hover:enabled { opacity: 1; background: var(--foreground); color: var(--background); border-color: var(--foreground); }
 html:root :is(.feedback-muted, .feedback-fallback) { color: var(--muted-foreground); }
 html:root .feedback-fallback a { color: var(--foreground); overflow-wrap: anywhere; }
 html:root .feedback-receipt { border-color: var(--status-ok); }
@@ -49,7 +49,7 @@ html:root .feedback-kit:has(.feedback-send) .feedback-fallback {
   margin-top: 1rem;
   padding-inline-end: 7.25rem;
 }
-html:root .feedback-fallback a { position: relative; }
+html:root .feedback-fallback a { position: relative; display: inline-flex; align-items: center; min-height: 44px; }
 html:root .feedback-fallback a::after { content: ""; position: absolute; inset: 50% 0 auto; height: 44px; translate: 0 -50%; }
 @media (max-width: 400px) {
   html:root .feedback-send { padding-inline: 0.875rem; }

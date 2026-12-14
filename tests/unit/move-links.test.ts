@@ -110,7 +110,7 @@ describe("move links", () => {
       "/app/moves/move_123/ai-review#ai-review-queue"
     );
     expect(moveWorkspaceAnchorPath("move_123", "#ai-planning-suggestions")).toBe(
-      "/app/moves/move_123/load-plan#ai-planning-suggestions"
+      "/app/moves/move_123/ai-review#ai-planning-suggestions"
     );
     expect(moveWorkspaceAnchorPath("move_123", "#capacity-posture")).toBe(
       "/app/moves/move_123/load-plan#capacity-posture"
@@ -126,18 +126,18 @@ describe("move links", () => {
     );
   });
 
-  it("keeps null-section anchors on the move index", () => {
+  it("routes moved controls to Questions and Configure", () => {
     expect(moveWorkspaceAnchorPath("move_123", "#move-questions")).toBe(
-      "/app/moves/move_123#move-questions"
+      "/app/moves/move_123/overview#move-questions"
     );
     expect(moveWorkspaceAnchorPath("move_123", "#packing-debt")).toBe(
-      "/app/moves/move_123#packing-debt"
+      "/app/moves/move_123/overview#packing-debt"
     );
     expect(moveWorkspaceAnchorPath("move_123", "#move-contacts")).toBe(
-      "/app/moves/move_123#move-contacts"
+      "/app/moves/move_123/configure#move-contacts"
     );
     expect(moveWorkspaceAnchorPath("move_123", "#planning-defaults")).toBe(
-      "/app/moves/move_123#planning-defaults"
+      "/app/moves/move_123/configure#planning-defaults"
     );
   });
 

@@ -5,7 +5,8 @@
 // paste intake is a separate chunk that loads only when someone opens it.
 
 import { useMemo, useState } from "react";
-import { CheckSquare, Search } from "lucide-react";
+import { ManifestTools, useManifest } from "./manifest-tools";
+import { CheckSquare } from "lucide-react";
 
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import {
@@ -14,7 +15,6 @@ import {
 } from "@/components/load-planner-follow-ups";
 import { PastEndNotice, UrlPager } from "@/components/url-pager";
 import { usePagedRows } from "@/components/url-state";
-import { MetricPill } from "@/components/load-planner-metric-pill";
 import {
   MovableUnitMobileList,
   MovableUnitRow,
@@ -38,6 +38,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { summarizeMovableUnitReadiness } from "@/lib/movable-unit-followups";
 import type { MovableUnit, summarizeMovableUnits } from "@/lib/movable-units";
 import { useMediaQuery } from "@/lib/use-media-query";
+
+const filters: Record<MovableUnitFilter, string> = {
+  all: "",
+  box: "Boxes",
+  looseItem: "Loose items",
+  missing: "Any gaps",
+  missingWeight: "Need weight",
+  missingDimensions: "Need size",
+  missingVolume: "Need volume",
+  unassigned: "Need load",
+  ready: "Ready",
+};
 
 const movableUnitsPageSize = 25;
 
@@ -83,6 +95,7 @@ export function MovableUnitsPanel({
   onOpenRoughIntake: () => void;
 }) {
   const usesDesktopUnitTable = useMediaQuery("(min-width: 768px)");
+  const tools = useManifest("", "list");
   const readiness = summarizeMovableUnitReadiness(units);
   const [selectedUnitIds, setSelectedUnitIds] = useState<string[]>([]);
   const [bulkResourceId, setBulkResourceId] = useState("");
@@ -90,13 +103,12 @@ export function MovableUnitsPanel({
   const [bulkOverrideReason, setBulkOverrideReason] = useState("");
   const [bulkIncludeLocked, setBulkIncludeLocked] = useState(false);
   const normalizedSearch = search.trim().toLowerCase();
-  const filteredUnits = useMemo(
-    () =>
-      units.filter((unit) =>
-        movableUnitMatchesFilter(unit, filter, normalizedSearch),
-      ),
-    [units, filter, normalizedSearch],
-  );
+  const filteredUnits = useMemo(() => {
+    const matches = units.filter((unit) =>
+      movableUnitMatchesFilter(unit, filter, normalizedSearch),
+    );
+    return tools.reverse ? matches.reverse() : matches;
+  }, [units, filter, normalizedSearch, tools.reverse]);
   const {
     page,
     rows: displayedUnits,
@@ -150,7 +162,10 @@ export function MovableUnitsPanel({
   // that no longer match are pruned. Units that still match stay selected.
   // (selectedUnits above is also derived from filteredUnits, not units, so a
   // stale id could never hand a non-matching unit to the bulk mutation.)
-  function pruneSelectionFor(filterValue: MovableUnitFilter, searchValue: string) {
+  function pruneSelectionFor(
+    filterValue: MovableUnitFilter,
+    searchValue: string,
+  ) {
     const nextSearch = searchValue.trim().toLowerCase();
     setSelectedUnitIds((current) => {
       if (!current.length) return current;
@@ -178,196 +193,132 @@ export function MovableUnitsPanel({
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-3">
-        <div>
-          <p className="text-sm font-medium">Movable units table</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Boxes and loose large items are counted as loadable units before
-            every box needs a full itemized manifest.
-          </p>
-        </div>
-        <div
-          className="grid grid-cols-3 gap-2 sm:grid-cols-5 xl:grid-cols-10"
-          role="group"
-          aria-label="Movable unit summary"
-        >
-          <MetricPill label="Units" value={summary.total} />
-          <MetricPill
-            label="Known weight"
-            value={formatKnownWeight(summary.knownWeightLb)}
-          />
-          <MetricPill
-            label="Known volume"
-            value={formatKnownVolume(summary.knownVolumeCuFt)}
-          />
-          <MetricPill label="Boxes" value={summary.boxes} />
-          <MetricPill label="Loose" value={summary.looseItems} />
-          <MetricPill label="Assigned" value={summary.assigned} />
-          <MetricPill label="Need load" value={summary.unassigned} />
-          <MetricPill label="No weight" value={summary.missingWeight} />
-          <MetricPill label="No size" value={summary.missingDimensions} />
-          <MetricPill label="No volume" value={summary.missingVolume} />
-        </div>
-      </div>
-
-      <div className="grid gap-2 rounded-md bg-muted/40 p-3">
-        <div>
-          <p className="text-sm font-medium">Readiness scan</p>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Click a gap to narrow the table to units that still need a weight,
-            dimensions, volume, or load assignment.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <GapFilterButton
-            active={filter === "missingWeight"}
-            count={summary.missingWeight}
-            label="Need weight"
-            onClick={() => handleFilterChange("missingWeight")}
-          />
-          <GapFilterButton
-            active={filter === "missingDimensions"}
-            count={summary.missingDimensions}
-            label="Need dimensions"
-            onClick={() => handleFilterChange("missingDimensions")}
-          />
-          <GapFilterButton
-            active={filter === "missingVolume"}
-            count={summary.missingVolume}
-            label="Need volume"
-            onClick={() => handleFilterChange("missingVolume")}
-          />
-          <GapFilterButton
-            active={filter === "unassigned"}
-            count={summary.unassigned}
-            label="Need load"
-            onClick={() => handleFilterChange("unassigned")}
-          />
-          <GapFilterButton
-            active={filter === "ready"}
-            count={readiness.ready}
-            label="Ready"
-            onClick={() => handleFilterChange("ready")}
-          />
-        </div>
-      </div>
-
-      <MovableUnitMeasurementRoute
-        open={usesDesktopUnitTable}
-        householdId={householdId}
-        moveId={moveId}
-        units={units}
-        onFilterChange={handleFilterChange}
-        onSearchChange={handleSearchChange}
-      />
-
-      <MovableUnitFollowUpQueue
-        open={usesDesktopUnitTable}
-        householdId={householdId}
-        moveId={moveId}
-        units={units}
-        onFilterChange={handleFilterChange}
-      />
-
-      <RoughMovableUnitIntakeLauncher
-        open={roughIntakeOpen}
-        onOpen={onOpenRoughIntake}
-        existingBoxes={existingBoxes}
-        existingLooseUnits={units.filter((unit) => unit.kind === "looseItem")}
-        householdId={householdId}
-        moveId={moveId}
-        onCreated={onCreated}
-        resourcesWithZones={resourcesWithZones}
-      />
-
-      <MovableUnitBulkAssignmentPanel
-        includeLocked={bulkIncludeLocked}
-        overrideReason={bulkOverrideReason}
-        resourcesWithZones={resourcesWithZones}
-        selectedCount={selectedUnits.length}
-        selectedLockedCount={selectedLockedCount}
-        selectedTargetZones={selectedBulkZones}
-        targetResourceId={bulkResourceId}
-        targetZoneId={bulkZoneId}
-        pageSelected={pageSelected}
-        visibleCount={displayedUnits.length}
-        visibleSelectedCount={visibleSelectedCount}
-        matchingCount={filteredUnits.length}
-        onAssign={async () => {
-          // Clear the selection on success so the panel visibly resolves —
-          // the selection collapsing is itself the confirmation (matches the
-          // Board bulk panel). The toast reinforces it.
-          const ok = await onAssignUnits({
-            units: selectedUnits,
-            resourceId: bulkResourceId,
-            zoneId: bulkZoneId || undefined,
-            overrideReason: bulkOverrideReason,
-            includeLocked: bulkIncludeLocked,
-          });
-          if (ok) {
-            setSelectedUnitIds([]);
-          }
+      <ManifestTools
+        label="movable units"
+        facetLabel="Units"
+        facets={Object.values(filters).filter(Boolean)}
+        state={{
+          ...tools,
+          query: search,
+          setQuery: handleSearchChange,
+          facet: filters[filter] ?? "",
+          setFacet: (label) =>
+            handleFilterChange(
+              (Object.keys(filters) as MovableUnitFilter[]).find(
+                (key) => filters[key] === label,
+              ) ?? "all",
+            ),
         }}
-        onClearSelection={() => setSelectedUnitIds([])}
-        onIncludeLockedChange={setBulkIncludeLocked}
-        onOverrideReasonChange={setBulkOverrideReason}
-        onResourceChange={(resourceId) => {
-          setBulkResourceId(resourceId);
-          setBulkZoneId("");
-        }}
-        onSelectVisible={selectDisplayedUnits}
-        onSelectAllMatching={selectAllMatchingUnits}
-        onUnassign={async () => {
-          const ok = await onAssignUnits({
-            units: selectedUnits,
-            resourceId: null,
-            includeLocked: bulkIncludeLocked,
-          });
-          if (ok) {
-            setSelectedUnitIds([]);
-          }
-        }}
-        onZoneChange={setBulkZoneId}
+        extra={
+          <>
+            {!selectedUnits.length && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-touch"
+                aria-label="Select visible"
+                title="Select visible"
+                disabled={!displayedUnits.length}
+                onClick={selectDisplayedUnits}
+              >
+                <CheckSquare />
+              </Button>
+            )}
+            <RoughMovableUnitIntakeLauncher
+              open={roughIntakeOpen}
+              onOpen={onOpenRoughIntake}
+              existingBoxes={existingBoxes}
+              existingLooseUnits={units.filter(
+                (unit) => unit.kind === "looseItem",
+              )}
+              householdId={householdId}
+              moveId={moveId}
+              onCreated={onCreated}
+              resourcesWithZones={resourcesWithZones}
+            />
+          </>
+        }
       />
-
-      <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-2 top-2.5 size-4 text-muted-foreground"
-            aria-hidden="true"
+      <div
+        className="grid grid-cols-4 gap-1 sm:flex"
+        role="group"
+        aria-label="Load readiness"
+      >
+        {(
+          ["missingWeight", "missingDimensions", "unassigned", "ready"] as const
+        ).map((key) => (
+          <GapFilterButton
+            key={key}
+            label={filters[key]}
+            count={key === "ready" ? readiness.ready : summary[key]}
+            active={filter === key}
+            onClick={() => handleFilterChange(filter === key ? "all" : key)}
           />
-          <Input
-            className="pl-8"
-            value={search}
-            onChange={(event) => handleSearchChange(event.target.value)}
-            placeholder="Search movable units, rooms, status, or follow-ups"
-          />
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {[
-            ["all", "All"],
-            ["box", "Boxes"],
-            ["looseItem", "Loose items"],
-            ["missing", "Any gaps"],
-            ["missingWeight", "Need weight"],
-            ["missingDimensions", "Need dimensions"],
-            ["missingVolume", "Need volume"],
-            ["unassigned", "Need load"],
-            ["ready", "Ready"],
-          ].map(([value, label]) => (
-            <Button
-              key={value}
-              type="button"
-              size="sm"
-              variant={filter === value ? "default" : "outline"}
-              onClick={() => handleFilterChange(value as MovableUnitFilter)}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
+        ))}
       </div>
-
+      {filter !== "all" &&
+        !["missingWeight", "missingDimensions", "unassigned", "ready"].includes(
+          filter,
+        ) && (
+          <Button
+            variant="secondary"
+            size="touch"
+            onClick={() => handleFilterChange("all")}
+          >
+            {filters[filter]} · Clear filter
+          </Button>
+        )}
+      {selectedUnits.length > 0 && (
+        <MovableUnitBulkAssignmentPanel
+          includeLocked={bulkIncludeLocked}
+          overrideReason={bulkOverrideReason}
+          resourcesWithZones={resourcesWithZones}
+          selectedCount={selectedUnits.length}
+          selectedLockedCount={selectedLockedCount}
+          selectedTargetZones={selectedBulkZones}
+          targetResourceId={bulkResourceId}
+          targetZoneId={bulkZoneId}
+          pageSelected={pageSelected}
+          visibleCount={displayedUnits.length}
+          visibleSelectedCount={visibleSelectedCount}
+          matchingCount={filteredUnits.length}
+          onAssign={async () => {
+            // Clear the selection on success so the panel visibly resolves —
+            // the selection collapsing is itself the confirmation (matches the
+            // Board bulk panel). The toast reinforces it.
+            const ok = await onAssignUnits({
+              units: selectedUnits,
+              resourceId: bulkResourceId,
+              zoneId: bulkZoneId || undefined,
+              overrideReason: bulkOverrideReason,
+              includeLocked: bulkIncludeLocked,
+            });
+            if (ok) {
+              setSelectedUnitIds([]);
+            }
+          }}
+          onClearSelection={() => setSelectedUnitIds([])}
+          onIncludeLockedChange={setBulkIncludeLocked}
+          onOverrideReasonChange={setBulkOverrideReason}
+          onResourceChange={(resourceId) => {
+            setBulkResourceId(resourceId);
+            setBulkZoneId("");
+          }}
+          onSelectVisible={selectDisplayedUnits}
+          onSelectAllMatching={selectAllMatchingUnits}
+          onUnassign={async () => {
+            const ok = await onAssignUnits({
+              units: selectedUnits,
+              resourceId: null,
+              includeLocked: bulkIncludeLocked,
+            });
+            if (ok) {
+              setSelectedUnitIds([]);
+            }
+          }}
+          onZoneChange={setBulkZoneId}
+        />
+      )}
       {loading ? (
         <Skeleton className="h-72 rounded-md" />
       ) : pastEnd ? (
@@ -385,7 +336,7 @@ export function MovableUnitsPanel({
               role="status"
               aria-label="Loading movable units layout"
             />
-          ) : usesDesktopUnitTable ? (
+          ) : usesDesktopUnitTable && tools.list ? (
             <div className="overflow-x-auto rounded-md border border-border">
               <table
                 className="w-full text-left text-sm [overflow-wrap:anywhere]"
@@ -393,13 +344,13 @@ export function MovableUnitsPanel({
               >
                 <thead className="bg-muted/35 text-xs text-muted-foreground">
                   <tr>
-                    <th className="w-14 px-3 py-2 font-medium">Use</th>
-                    <th className="px-3 py-2 font-medium">Unit</th>
-                    <th className="px-3 py-2 font-medium">Location</th>
-                    <th className="px-3 py-2 font-medium">Weight</th>
-                    <th className="px-3 py-2 font-medium">Size / volume</th>
-                    <th className="px-3 py-2 font-medium">Load</th>
-                    <th className="px-3 py-2 font-medium">Follow-up</th>
+                    <th className="w-14 px-1.5 py-2 font-medium">Use</th>
+                    <th className="min-w-28 px-1.5 py-2 font-medium">Unit</th>
+                    <th className="min-w-24 px-1.5 py-2 font-medium">Location</th>
+                    <th className="px-1.5 py-2 font-medium">Weight</th>
+                    <th className="px-1.5 py-2 font-medium">Size / volume</th>
+                    <th className="px-1.5 py-2 font-medium">Load</th>
+                    <th className="px-1.5 py-2 font-medium">Follow-up</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -430,6 +381,7 @@ export function MovableUnitsPanel({
               resourcesWithZones={resourcesWithZones}
               savingMeasurementUnitIds={savingMeasurementUnitIds}
               savingUnitIds={savingUnitIds}
+              compact={tools.list}
               selectedUnitIds={selectedUnitIds}
               onToggleSelected={toggleUnitSelection}
               units={displayedUnits}
@@ -452,7 +404,7 @@ export function MovableUnitsPanel({
           <p>No movable units match this filter.</p>
           <Button
             type="button"
-            size="sm"
+            size="touch"
             variant="outline"
             className="mt-3"
             onClick={() => {
@@ -464,6 +416,26 @@ export function MovableUnitsPanel({
           </Button>
         </div>
       )}
+      <p className="text-sm text-muted-foreground">
+        {summary.total} units · {formatKnownWeight(summary.knownWeightLb)} ·{" "}
+        {formatKnownVolume(summary.knownVolumeCuFt)}
+      </p>
+      <MovableUnitMeasurementRoute
+        open={false}
+        householdId={householdId}
+        moveId={moveId}
+        units={units}
+        onFilterChange={handleFilterChange}
+        onSearchChange={handleSearchChange}
+      />
+
+      <MovableUnitFollowUpQueue
+        open={false}
+        householdId={householdId}
+        moveId={moveId}
+        units={units}
+        onFilterChange={handleFilterChange}
+      />
     </div>
   );
 }
@@ -525,11 +497,6 @@ function MovableUnitBulkAssignmentPanel({
     <div className="rounded-md bg-muted/40 p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-medium">Mixed-unit bulk assignment</p>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Select visible boxes and loose large items, then assign them to the
-            same truck, trailer, storage area, or zone in one pass.
-          </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {selectedCount} selected total, {visibleSelectedCount} selected in
             this view
@@ -541,7 +508,7 @@ function MovableUnitBulkAssignmentPanel({
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            size="sm"
+            size="touch"
             variant="outline"
             onClick={onSelectVisible}
           >
@@ -616,7 +583,7 @@ function MovableUnitBulkAssignmentPanel({
               </option>
             ))}
           </select>
-          <label className="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
+          <label className="flex min-h-11 items-center gap-2 text-sm">
             <input
               type="checkbox"
               className="size-3.5 accent-primary"
@@ -637,7 +604,7 @@ function MovableUnitBulkAssignmentPanel({
           </Button>
           <Button
             type="button"
-            size="sm"
+            size="touch"
             variant="outline"
             disabled={!selectedCount}
             onClick={onUnassign}
@@ -673,14 +640,13 @@ function GapFilterButton({
       type="button"
       size="sm"
       variant={active ? "default" : "outline"}
+      className="h-auto min-h-11 flex-col gap-0 whitespace-normal px-0.5 text-xs leading-tight sm:flex-row sm:gap-2 sm:px-3"
+      aria-pressed={active}
       aria-label={`${label} ${count}`}
       onClick={onClick}
     >
       <span>{label}</span>
-      <Badge
-        variant={active ? "secondary" : "outline"}
-        className="ml-1 font-mono"
-      >
+      <Badge variant={active ? "secondary" : "outline"} className="font-mono">
         {count}
       </Badge>
     </Button>

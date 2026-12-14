@@ -48,6 +48,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/components/move-workspace-context", () => ({
+  useOptionalMoveWorkspace: () => ({ moveId: "move" }),
   useMoveWorkspace: () => ({
     activeMoves: [],
     featureFlags: [{ key: "layoutStudio", enabled: true }],

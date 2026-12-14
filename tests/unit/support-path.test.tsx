@@ -48,7 +48,7 @@ describe("support path", () => {
   afterEach(cleanup);
 
   it.each([
-    ["About", AboutPage],
+
     ["FAQ", FaqPage],
     ["Privacy", PrivacyPage],
   ] as const)(
@@ -92,13 +92,15 @@ describe("support path", () => {
     expect(new URL(supportDeskUrl()).searchParams.get("page")).toBeNull();
   });
 
-  it("puts the support desk, Support and Give us feedback on every public page through the shared footer", () => {
+  it("links About directly to the feedback form", () => {
+    render(<AboutPage/>);
+    expect(screen.getByRole("link", {name: "Questions? Write to us."})).toHaveAttribute("href", "/feedback");
+  });
+
+  it("puts Support and Give us feedback on every public page through the shared footer", () => {
     render(<PublicFooter />);
 
-    const desk = screen.getByRole("link", { name: "Support desk" });
-    expect(desk).toHaveAttribute("href", supportDeskUrl("home"));
-    // The desk is another site, so it must not route through App Router.
-    expect(desk).not.toHaveAttribute("data-next-link");
+    expect(screen.queryByRole("link", {name:"Support desk"})).toBeNull();
     for (const link of screen.getAllByRole("link", { name: "Support" })) {
       expect(link).toHaveAttribute("href", "/support");
     }
@@ -107,15 +109,15 @@ describe("support path", () => {
     expect(feedback).toHaveAccessibleDescription(/need help/i);
   });
 
-  it("drops the footer's feedback banner on /feedback only, keeping every other help link (Law 41)", () => {
+  it("drops the footer's feedback banner on both form pages (Law 41)", () => {
     const { container } = render(<FeedbackPage page="feedback" />);
     const footer = within(container.querySelector("footer") as HTMLElement);
     expect(footer.queryByRole("link", { name: "Give us feedback" })).toBeNull();
     expect(footer.getByRole("link", { name: "Support" })).toHaveAttribute("href", "/support");
-    expect(footer.getByRole("link", { name: "Support desk" })).toHaveAttribute("href", supportDeskUrl("home"));
+    expect(footer.queryByRole("link", { name: "Support desk" })).toBeNull();
     cleanup();
     render(<FeedbackPage page="support" />);
-    expect(screen.getByRole("link", { name: "Give us feedback" })).toHaveAttribute("href", "/feedback");
+    expect(screen.queryByRole("link", { name: "Give us feedback" })).toBeNull();
   });
 
   it("publishes no Moving mailbox, only the shared desk address", () => {

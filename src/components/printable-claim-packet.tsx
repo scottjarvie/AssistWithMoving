@@ -1,21 +1,15 @@
 "use client";
 
 import { csvCell, downloadCsv } from "@/lib/csv";
+import { PrintMovePicker, usePrintMove } from "./print-move";
 import Link from "next/link";
 import { useQuery } from "convex/react";
-import { ArrowLeft, Download, Printer, ShieldAlert } from "lucide-react";
+import { Download, Printer, ShieldAlert } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   buildClaimPacketPath,
@@ -30,14 +24,15 @@ type ClaimPacket = NonNullable<
 >;
 
 export function PrintableClaimPacket({
-  householdId,
-  moveId,
+  householdId: requestedHousehold,
+  moveId: requestedMove,
   mode = "submission",
 }: {
   householdId?: string;
   moveId?: string;
   mode?: ClaimPacketMode;
 }) {
+  const { householdId, moveId, loading: loadingMove } = usePrintMove(requestedHousehold, requestedMove);
   const packet = useQuery(
     api.claimPackets.getForMove,
     householdId && moveId
@@ -50,28 +45,7 @@ export function PrintableClaimPacket({
   );
   const ownerMode = mode === "owner";
 
-  if (!householdId || !moveId) {
-    return (
-      <div className="p-4 sm:p-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Insurance and claims packet</CardTitle>
-            <CardDescription>
-              Select a move before exporting a claim evidence packet.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline">
-              <Link href="/app/dashboard#documentation-packets">
-                <ArrowLeft aria-hidden="true" />
-                Dashboard
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  if (!householdId || !moveId) return <PrintMovePicker loading={loadingMove} />;
 
   return (
     <div className="p-4 sm:p-6">

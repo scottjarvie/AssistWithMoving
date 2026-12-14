@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("convex/react", () => ({useQuery: () => undefined}));
 vi.mock("@clerk/nextjs", () => ({
   useUser: () => ({ user: { firstName: "Robin" } }),
 }));

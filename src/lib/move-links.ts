@@ -72,7 +72,7 @@ const dashboardAnchors = new Set([
 
 const workspaceAnchorSections: Record<string, string | null> = {
   "#ai-photo-intake": "ai-review",
-  "#ai-planning-suggestions": "load-plan",
+  "#ai-planning-suggestions": "ai-review",
   "#ai-review-queue": "ai-review",
   "#ai-text-intake": "ai-review",
   "#add-box": "boxes",
@@ -118,9 +118,9 @@ const workspaceAnchorSections: Record<string, string | null> = {
   "#move-day-exceptions": "move-day",
   "#move-day-offline": "move-day",
   "#move-day-progress": "move-day",
-  "#move-contacts": null,
-  "#move-questions": null,
-  "#packing-debt": null,
+  "#move-contacts": "configure",
+  "#move-questions": "overview",
+  "#packing-debt": "overview",
   "#packet-configure": "packets",
   "#packet-exports": "packets",
   "#packet-share-links": "packets",
@@ -128,7 +128,7 @@ const workspaceAnchorSections: Record<string, string | null> = {
   "#photo-gaps": "photos",
   "#photo-review": "photos",
   "#photos": "photos",
-  "#planning-defaults": null,
+  "#planning-defaults": "configure",
   "#planned-items": "inventory",
   "#room-walk": "inventory",
   "#sale-listing": "sell",
@@ -163,4 +163,8 @@ export function moveWorkspaceAnchorPath(
   }
 
   return `${moveWorkspacePath(moveId, section ?? undefined)}${anchor}`;
+}
+
+export function isPrintPath(pathname: string) {
+  return /^\/app\/(?:box-labels|sub-manifest|(?:claim|pcs|mover|employer|load-plan)-packet)\/?$/.test(pathname);
 }

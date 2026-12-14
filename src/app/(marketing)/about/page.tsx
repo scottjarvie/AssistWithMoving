@@ -3,7 +3,6 @@ import {
   Boxes,
   Cable,
   EyeOff,
-  HeartHandshake,
   ShieldCheck,
 } from "lucide-react";
 
@@ -12,10 +11,7 @@ import {
   PublicBand,
   PublicPageChrome,
 } from "@/components/public-page-chrome";
-import { buildPhases, product } from "@/lib/product";
-import { INLINE_LINK } from "@/lib/inline-link";
-import { supportDesk, supportDeskUrl } from "@/lib/support";
-
+import Link from "next/link";
 export const metadata: Metadata = {
   title: "About",
   description:
@@ -24,23 +20,23 @@ export const metadata: Metadata = {
 
 const principleCards = [
   {
-    title: "Your AI, not ours",
-    copy: "Bring your own assistant — Claude, ChatGPT, or Codex — over scoped MCP and API keys. Assist With Moving is the structured record, not another locked-in chatbot. We don't bundle an AI model.",
+    title: "Bring your own AI",
+    copy: "Use the assistant you already know, switch to another, or manage the move yourself.",
     icon: Cable,
   },
   {
-    title: "Review, not autopilot",
-    copy: "AI can suggest estimates, categories, box contents, and assignments, but a human approves. The app never silently changes your data behind your back.",
+    title: "You decide",
+    copy: "Review estimates and suggested changes before relying on them. You choose what your AI can do.",
     icon: ShieldCheck,
   },
   {
     title: "Private by default",
-    copy: "Original photos and records stay private. Recipient packets are designed to hide values, serials, private notes, and sensitive photos unless you choose to share them.",
+    copy: "Choose what each person sees. A moving crew can get room names and handling notes without seeing what your belongings are worth.",
     icon: EyeOff,
   },
   {
-    title: "Built for real moves",
-    copy: "Household moves, military PCS with mixed HHG and PPM, insurance and claims evidence, employer relocation, storage, and donation — not a one-size checklist.",
+    title: "Useful after unpacking",
+    copy: "Keep photos, receipts and box lists together for a claim, a reimbursement or your next move.",
     icon: Boxes,
   },
 ];
@@ -48,8 +44,8 @@ const principleCards = [
 export default function AboutPage() {
   return (
     <PublicPageChrome
-      title="A move generates chaos. Assist With Moving turns it into one record you can trust."
-      description="Assist With Moving is a system of record for moves: inventory, box manifests, photo evidence, load plans, and scoped documentation packets. It exists so the details of a move are captured once and stay usable for everyone who needs them."
+      title={<>Why Scott built <em>Assist With Moving</em></>}
+      description="After living through the mess of moving, designer and artist Scott Jarvie wanted a record he could trust long after the truck was gone. Which box held the kettle? What did the desk look like before the move? A label, a photo and a room name should be enough to find out."
     >
       <PublicBand>
         <h2 className="manifest-title mb-4">
@@ -59,73 +55,10 @@ export default function AboutPage() {
       </PublicBand>
 
       <PublicBand>
-        <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
-          <div>
-            <h2 className="manifest-title">
-              Where the project is
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              {product.name} is in active development — we&apos;re building openly
-              at {product.domain}. It is early, and we say so honestly rather than
-              dressing it up.
-            </p>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              The work is organized into focused phases, each one a real part of
-              turning a move into a dependable record.
-            </p>
-          </div>
-          <ul className="grid content-start gap-x-6 gap-y-2 sm:grid-cols-2">
-            {buildPhases.map((phase) => (
-              <li key={phase} className="border-l-2 border-status-ok/40 pl-3 text-sm leading-6">
-                {phase}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </PublicBand>
-
-      <PublicBand>
-        <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
-          <div>
-            <h2 className="manifest-title flex items-center gap-2">
-              <HeartHandshake
-                className="size-6 text-primary"
-                aria-hidden="true"
-              />
-              Who&apos;s behind it
-            </h2>
-          </div>
-          <div className="max-w-3xl space-y-4 text-sm leading-7 text-muted-foreground">
-            <p>
-              {product.name} is built by{" "}
-              <span className="font-medium text-foreground">Scott Jarvie</span>, an
-              Arizona/Utah&ndash;based app designer and artist. It is an
-              independent product made by someone who has lived through the mess of
-              moving and wanted a record they could actually trust afterward. The
-              focus is the mission: an honest, private, AI-optional system of record
-              for moves.
-            </p>
-            <p>
-              It is an organizing tool, not an official authority — not affiliated
-              with the military, any government agency, insurer, or moving company.
-              It helps you prepare and document a move on your terms.
-            </p>
-            <p>
-              Support information and current intake status are on the{" "}
-              <a
-                href={supportDeskUrl("home")}
-                className={INLINE_LINK}
-              >
-                {supportDesk.name}
-              </a>
-              . It is the shared desk for every Assist With product. Check whether
-              submissions are open before preparing a request; when intake is
-              closed, the desk cannot accept or save reports. Assist With Moving runs
-              no mailbox of its own; the Support page on this site writes to the
-              same desk.
-            </p>
-          </div>
-        </div>
+        <p className="max-w-2xl leading-7 text-muted-foreground">
+          Assist With Moving is independent. It has no affiliation with movers, insurers, the military or government agencies.
+        </p>
+        <Link className="inline-flex min-h-11 items-center text-primary underline" href="/feedback">Questions? Write to us.</Link>
       </PublicBand>
     </PublicPageChrome>
   );

@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import {
   Download,
-  FileText,
   Link2,
   RefreshCw,
   ShieldCheck,
@@ -18,9 +17,7 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -615,16 +612,6 @@ export function DocumentationPacketBuilder({
     <Card id="documentation-packets">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <FileText className="size-4 text-primary" aria-hidden="true" />
-              Documentation packets
-            </CardTitle>
-            <CardDescription>
-              Build scoped recipient profiles before exporting or sharing move
-              records.
-            </CardDescription>
-          </div>
           <Button
             type="button"
             size="sm"

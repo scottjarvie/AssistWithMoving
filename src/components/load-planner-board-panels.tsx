@@ -202,7 +202,7 @@ export function BulkAssignmentPanel({
             placeholder="Override reason when warnings are expected"
             aria-label="Assignment override reason"
           />
-          <label className="flex min-h-9 items-center gap-2 rounded-md border border-input bg-background px-2 text-sm">
+          <label className="flex min-h-11 items-center gap-2 rounded-md border border-input bg-background px-2 text-sm">
             <input
               type="checkbox"
               className="size-3.5 accent-primary"
@@ -583,7 +583,7 @@ function BoxTile({
       }}
     >
       <div className="flex items-start justify-between gap-2">
-        <label className="flex min-w-0 items-start gap-2">
+        <label className="flex min-h-11 min-w-11 items-start gap-2">
           <input
             type="checkbox"
             className="mt-1 size-3.5 accent-primary"

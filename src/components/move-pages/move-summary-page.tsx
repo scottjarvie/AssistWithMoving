@@ -10,6 +10,11 @@ import type { ComponentType } from "react";
 import Link from "next/link";
 import { useQuery } from "convex/react";
 import {
+  PackageOpen,
+  ListChecks,
+  CircleHelp,
+  Inbox,
+  ChevronRight,
   CalendarClock,
   ChevronDown,
   Gauge,
@@ -43,7 +48,7 @@ import { describeMoveWhen, formatMoveDay } from "@/lib/move-timing";
 const STAGE_META: Record<string, { label: string; hint: string }> = {
   planning: {
     label: "Planning",
-    hint: "Setting up the move's details, spaces, and transport — no items added yet.",
+    hint: "Setting up the move's details, spaces, and transport — getting ready to pack.",
   },
   active: {
     label: "Active",
@@ -94,6 +99,15 @@ function FactRow({
 export function MoveSummaryPage() {
   const { householdId, moveId, selectedMove } = useMoveWorkspace();
 
+  const args = householdId && moveId ? { householdId, moveId } : "skip";
+  const boxes = useQuery(api.boxes.listForMove, args);
+  const items = useQuery(api.items.listForMove, args);
+  const questions = useQuery(api.moveQuestions.summaryForMove, args);
+  const queue = useQuery(api.queue.counts, args);
+  const user = useQuery(api.users.current);
+  const loaded = boxes?.filter(
+    ({ box }) => box.status === "loaded" || box.status === "delivered",
+  ).length;
   const transport = useQuery(
     api.transportResources.listForMove,
     householdId && moveId ? { householdId, moveId } : "skip",
@@ -118,9 +132,7 @@ export function MoveSummaryPage() {
   const startDate = formatMoveDay(selectedMove?.dateStart);
   const endDate = formatMoveDay(selectedMove?.dateEnd);
   const datesValue =
-    startDate && endDate
-      ? `${startDate} → ${endDate}`
-      : (startDate ?? endDate);
+    startDate && endDate ? `${startDate} → ${endDate}` : (startDate ?? endDate);
 
   const activeTransport = (transport ?? []).filter(
     (resource) => !resource.archivedAt,
@@ -152,7 +164,12 @@ export function MoveSummaryPage() {
     hash: string;
   }> = [];
   if (routeValue)
-    facts.push({ icon: Route, label: "Route", value: routeValue, hash: "#start" });
+    facts.push({
+      icon: Route,
+      label: "Route",
+      value: routeValue,
+      hash: "#start",
+    });
   if (distanceValue)
     facts.push({
       icon: Gauge,
@@ -221,7 +238,9 @@ export function MoveSummaryPage() {
                   {stage.label}
                 </Badge>
               </TooltipTrigger>
-              {stage.hint ? <TooltipContent>{stage.hint}</TooltipContent> : null}
+              {stage.hint ? (
+                <TooltipContent>{stage.hint}</TooltipContent>
+              ) : null}
             </Tooltip>
           </div>
           <p className="min-w-0 text-base font-semibold text-foreground">
@@ -244,29 +263,91 @@ export function MoveSummaryPage() {
         </section>
       ) : null}
 
-      {facts.length ? (
-        <section aria-labelledby="move-facts">
-        <SectionHeader
-          id="move-facts"
-          title="The move so far"
-          glyph={<Truck />}
-          action={{ href: configBase, label: "Configure" }}
-        />
-        <div className="grid sm:grid-cols-2 sm:gap-x-8">
-          {facts.map((fact) => (
-            <FactRow
-              key={fact.label}
-              icon={fact.icon}
-              label={fact.label}
-              value={fact.value}
-              configHref={`${configBase}${fact.hash}`}
-            />
+      {moveId && (
+        <nav aria-label="Move totals" className="divide-y border-y">
+          {[
+            {
+              label: "Boxes",
+              icon: PackageOpen,
+              href: moveWorkspacePath(moveId, "load-plan"),
+              value: boxes && `${boxes.length} · ${loaded} loaded`,
+            },
+            {
+              label: "Items",
+              icon: ListChecks,
+              href: `/app/items/${moveId}`,
+              value: items?.filter((item) => item.status !== "archived").length,
+            },
+            {
+              label: "Questions",
+              icon: CircleHelp,
+              href: moveWorkspacePath(moveId, "overview"),
+              value:
+                questions &&
+                `${questions.counts.openPrompts} · ${questions.counts.critical} critical`,
+            },
+            {
+              label: "Queue",
+              icon: Inbox,
+              href:
+                moveWorkspacePath(moveId, "queue") +
+                (user ? `?owner=${user._id}&state=everything` : ""),
+              value:
+                queue &&
+                `${queue.waitingForAi} waiting · ${queue.working} working`,
+            },
+          ].map(({ label, icon: Icon, href, value }) => (
+            <Link
+              key={label}
+              href={href}
+              className="flex min-h-12 items-center gap-2 py-2 text-sm hover:bg-muted"
+            >
+              <Icon
+                aria-hidden="true"
+                className="size-4 shrink-0 text-primary"
+              />
+              <span className="font-medium">{label}</span>
+              <span className="ml-auto text-right tabular-nums">
+                {value ?? <Skeleton className="h-4 w-16" />}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground"
+              />
+            </Link>
           ))}
+        </nav>
+      )}
+      {transport === undefined || !boxes || memberCount === undefined ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Skeleton className="h-16 rounded-md" />
+          <Skeleton className="h-16 rounded-md" />
         </div>
+      ) : facts.length ? (
+        <section aria-labelledby="move-facts">
+          <SectionHeader
+            id="move-facts"
+            title="The move so far"
+            glyph={<Truck />}
+            action={{ href: configBase, label: "Configure" }}
+          />
+          <div className="grid sm:grid-cols-2 sm:gap-x-8">
+            {facts.map((fact) => (
+              <FactRow
+                key={fact.label}
+                icon={fact.icon}
+                label={fact.label}
+                value={fact.value}
+                configHref={`${configBase}${fact.hash}`}
+              />
+            ))}
+          </div>
         </section>
-      ) : selectedMove ? (
+      ) : selectedMove && !boxes.length ? (
         <div className="text-sm leading-6 text-muted-foreground">
-          <p className="font-medium text-foreground">Let&apos;s set up this move.</p>
+          <p className="font-medium text-foreground">
+            Let&apos;s set up this move.
+          </p>
           <p className="mt-1">
             Add the route, dates, distance, transportation, and who&apos;s
             helping — then this page shows it all at a glance.
@@ -278,12 +359,7 @@ export function MoveSummaryPage() {
             </Link>
           </Button>
         </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Skeleton className="h-16 rounded-md border border-border" />
-          <Skeleton className="h-16 rounded-md border border-border" />
-        </div>
-      )}
+      ) : null}
 
       {moveId ? (
         <section aria-labelledby="move-health">
@@ -293,21 +369,34 @@ export function MoveSummaryPage() {
             glyph={<HeartPulse />}
             action={{
               href: moveWorkspacePath(moveId, "overview"),
-              label: "Open overview",
+              label: "Questions",
             }}
-            sub="Open questions, packing readiness, people, and planning defaults."
+            sub={
+              questions ? (
+                (questions.topPrompts[0]?.question ?? "No open questions.")
+              ) : (
+                <Skeleton className="h-5 w-40" />
+              )
+            }
           />
         </section>
       ) : null}
 
       {/* The first-move guide stays one tap away; it opens by itself only
           while the move has nothing set up yet. */}
-      {moveId && selectedMove ? (
+      {moveId &&
+      selectedMove &&
+      transport &&
+      boxes &&
+      memberCount !== undefined ? (
         <details
           className="group border-t border-border"
-          open={facts.length === 0}
+          open={facts.length === 0 && !boxes.length}
         >
-          <summary data-marker="own" className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
+          <summary
+            data-marker="own"
+            className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2 text-sm font-medium [&::-webkit-details-marker]:hidden"
+          >
             Getting started: three small steps
             <ChevronDown
               className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"

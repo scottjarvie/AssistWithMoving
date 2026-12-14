@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Check, ListChecks, Pencil, X } from "lucide-react";
+import { Check, Pencil } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -14,9 +14,7 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -303,32 +301,18 @@ export function AiReviewQueue({
     setSelected(new Set());
   }
 
+  if (!loading && !pastEnd && !summary.total && !message) {
+    return <p id="ai-review-queue" role="status">No proposals waiting.</p>;
+  }
+
   return (
     <Card id="ai-review-queue">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <ListChecks className="size-4 text-primary" aria-hidden="true" />
-              AI proposals
-            </CardTitle>
-            <CardDescription>
-              Clear pending text, photo, duplicate, estimate, and assignment
-              suggestions from one review surface.
-            </CardDescription>
-          </div>
           <Badge variant="secondary">{summary.total} pending</Badge>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-          <QueueMetric label="Text" value={summary.byKind.text} />
-          <QueueMetric label="Photo" value={summary.byKind.photo} />
-          <QueueMetric label="Planning" value={summary.byKind.planning} />
-          <QueueMetric label="Low confidence" value={summary.lowConfidence} />
-          <QueueMetric label="Duplicates" value={summary.duplicateCandidates} />
-        </div>
-
         <div className="space-y-2">
           <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
             {reviewFilters.map((filter) => {
@@ -399,7 +383,6 @@ export function AiReviewQueue({
             disabled={!selected.size || working}
             onClick={() => void rejectSelected()}
           >
-            <X aria-hidden="true" />
             Reject selected
           </Button>
         </div>
@@ -590,15 +573,6 @@ function AiReviewEntrySummary({ entry }: { entry: AiReviewEntry }) {
       <div className="mt-1 break-words text-xs text-muted-foreground">
         {entry.detail}
       </div>
-    </div>
-  );
-}
-
-function QueueMetric({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-md border border-border p-3">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-1 font-mono text-2xl font-semibold">{value}</div>
     </div>
   );
 }

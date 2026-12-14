@@ -90,6 +90,17 @@ function renderDesk(
 }
 
 describe("QueueDesk", () => {
+  it("archives from the handoff menu and keeps the current Queue view", async () => {
+    const user = userEvent.setup();
+    const { props } = renderDesk();
+    await user.click(screen.getByRole("button", {name: /waitingForAi route note/i}));
+    expect(screen.queryByText("Archive")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", {name:"Handoff actions"}));
+    await user.click(screen.getByRole("menuitem", {name:"Archive"}));
+    expect(props.onCancel).toHaveBeenCalledWith(items[2]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", {name: /waitingForAi route note/i})).toBeVisible();
+  });
   it("uses three lifecycle tabs plus input and Everything filters", () => {
     renderDesk();
 

@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { Id } from "../../convex/_generated/dataModel";
 
 const apiMock = vi.hoisted(() => ({
+  boxes: {listForMove:"boxes"}, items:{listForMove:"items"}, users:{current:"user"},
+  moveQuestions:{summaryForMove:"questions"}, queue:{counts:"queue"},
   transportResources: { listForMove: "transportResources.listForMove" },
   moves: { householdMemberCount: "moves.householdMemberCount" },
 }));
@@ -32,6 +34,9 @@ vi.mock("@/components/move-operations-nav", () => ({
 
 vi.mock("convex/react", () => ({
   useQuery: (query: string) =>
+    query === "boxes" || query === "items" ? [] :
+    query === "queue" ? {waitingForAi:3,working:1} :
+    query === "questions" ? {counts:{openPrompts:4,critical:2}, topPrompts:[{question:"How far is the move?"}]} :
     query === apiMock.transportResources.listForMove
       ? state.transport
       : query === apiMock.moves.householdMemberCount
@@ -74,6 +79,8 @@ describe("MoveSummaryPage (MOVE-307/308/309/310)", () => {
     // Stage badge with the agreed vocabulary.
     expect(screen.getByText("Active")).toBeInTheDocument();
 
+    expect(screen.getByText("4 · 2 critical")).toBeVisible();
+    expect(screen.getByText("3 waiting · 1 working")).toBeVisible();
     // Facts present.
     expect(screen.getByText("Boston, MA → Nashua, NH")).toBeInTheDocument();
     expect(screen.getByText("42 mi")).toBeInTheDocument();
@@ -96,10 +103,10 @@ describe("MoveSummaryPage (MOVE-307/308/309/310)", () => {
 
     expect(screen.getAllByText("Move health")).toHaveLength(1);
     expect(
-      screen.getByText("Open questions, packing readiness, people, and planning defaults."),
+      screen.getByText("How far is the move?"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Open overview" }),
+      screen.getByRole("link", { name: /^Questions( ›)?$/ }),
     ).toHaveAttribute("href", "/app/moves/move_1/overview");
   });
 

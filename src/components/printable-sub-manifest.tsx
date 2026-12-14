@@ -1,21 +1,15 @@
 "use client";
 
 import { csvCell, downloadCsv } from "@/lib/csv";
+import { PrintMovePicker, usePrintMove } from "./print-move";
 import Link from "next/link";
 import { useQuery } from "convex/react";
-import { ArrowLeft, Download, Printer, Rows3 } from "lucide-react";
+import { Download, Printer, Rows3 } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   buildSubManifestPath,
@@ -30,8 +24,8 @@ type SubManifest = NonNullable<
 >;
 
 export function PrintableSubManifest({
-  householdId,
-  moveId,
+  householdId: requestedHousehold,
+  moveId: requestedMove,
   kind,
   mode = "recipient",
 }: {
@@ -40,6 +34,7 @@ export function PrintableSubManifest({
   kind: SubManifestKind;
   mode?: SubManifestMode;
 }) {
+  const { householdId, moveId, loading: loadingMove } = usePrintMove(requestedHousehold, requestedMove);
   const packet = useQuery(
     api.subManifests.getForMove,
     householdId && moveId
@@ -53,29 +48,7 @@ export function PrintableSubManifest({
   );
   const ownerMode = mode === "owner";
 
-  if (!householdId || !moveId) {
-    return (
-      <div className="p-4 sm:p-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Sub-manifest</CardTitle>
-            <CardDescription>
-              Select a move before exporting a donation, sell/free, or storage
-              manifest.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline">
-              <Link href="/app/dashboard#documentation-packets">
-                <ArrowLeft aria-hidden="true" />
-                Dashboard
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  if (!householdId || !moveId) return <PrintMovePicker loading={loadingMove} />;
 
   return (
     <div className="p-4 sm:p-6">

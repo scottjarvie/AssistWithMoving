@@ -1,5 +1,6 @@
 "use client";
 
+import { BillingReadinessPanel } from "./billing-readiness-panel";
 import { StorageAdmin, StorageFailSoft } from "./storage-allowance";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
@@ -434,6 +435,7 @@ export function AdminDashboard({ verifiedAdmin = false }: { verifiedAdmin?: bool
       ) : overview ? (
         <>
           <StorageFailSoft><StorageAdmin /></StorageFailSoft>
+          {flagEnabled(flags, "billingGates", false) && <BillingReadinessPanel />}
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
             {coreMetrics.map(([key, label, Icon]) => (
               <MetricTile

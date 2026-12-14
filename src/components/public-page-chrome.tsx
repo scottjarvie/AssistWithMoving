@@ -20,7 +20,6 @@ import { PublicMobileNav } from "@/components/public-nav";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { product } from "@/lib/product";
-import { supportDeskUrl } from "@/lib/support";
 import { cn } from "@/lib/utils";
 
 // Primary, informational-leaning links shown inline on desktop.
@@ -45,7 +44,7 @@ const publicNavSecondary = [
 // designed footer, not a link dump. Every public link above appears here.
 const footerGroups: readonly {
   title: string;
-  links: readonly { href: string; label: string; external?: boolean }[];
+  links: readonly { href: string; label: string }[];
 }[] = [
   {
     title: "Product",
@@ -67,14 +66,7 @@ const footerGroups: readonly {
     links: [
       { href: "/faq", label: "FAQ" },
       { href: "/support", label: "Support" },
-      // Another site, so a plain link rather than a route.
-      { href: supportDeskUrl("home"), label: "Support desk", external: true },
       { href: "/about", label: "About" },
-    ],
-  },
-  {
-    title: "Build",
-    links: [
       { href: "/api", label: "API" },
       { href: "/mcp/guide", label: "MCP" },
     ],
@@ -236,7 +228,7 @@ export function PublicFooter({
   return (
     <footer>
       <div className="border-t border-border">
-        <div className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-8 text-sm text-muted-foreground sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-10 lg:px-8">
+        <div className="mx-auto grid w-full max-w-7xl gap-3 px-4 py-3 text-sm sm:gap-6 sm:py-8 text-muted-foreground sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-10 lg:px-8">
           <div
             className={cn("max-w-md space-y-4", !feedback && "hidden sm:block")}
           >
@@ -253,25 +245,19 @@ export function PublicFooter({
           </div>
           <nav
             aria-label="Footer"
-            className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 md:grid-cols-5"
+            className="grid grid-cols-2 gap-x-4 sm:grid-cols-4"
           >
             {footerGroups.map((group) => (
-              <div key={group.title}>
-                <h2 className="text-sm font-semibold text-foreground">
+              <div key={group.title} className="contents sm:block">
+                <h2 className="sr-only text-sm font-semibold text-foreground sm:not-sr-only">
                   {group.title}
                 </h2>
-                <ul className="mt-1">
+                <ul className="contents sm:mt-1 sm:block">
                   {group.links.map((item) => (
                     <li key={item.href}>
-                      {item.external ? (
-                        <a href={item.href} className={footerLinkClass}>
-                          {item.label}
-                        </a>
-                      ) : (
-                        <Link href={item.href} className={footerLinkClass}>
-                          {item.label}
-                        </Link>
-                      )}
+                      <Link href={item.href} className={footerLinkClass}>
+                        {item.label}
+                      </Link>
                     </li>
                   ))}
                 </ul>
