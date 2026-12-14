@@ -166,8 +166,11 @@ describe("QueueExperience handoff archive", () => {
   });
 
   it("ignores repeat attempts while pending and while the write is in flight", async () => {
-    const write = Promise.withResolvers<{ version: number }>();
-    mocks.review.mockReturnValueOnce(write.promise);
+    let resolveWrite!: (result: { version: number }) => void;
+    const write = new Promise<{ version: number }>((resolve) => {
+      resolveWrite = resolve;
+    });
+    mocks.review.mockReturnValueOnce(write);
     render(<QueueExperience {...scope} />);
     const notice = await archive();
     await archive();
@@ -176,7 +179,7 @@ describe("QueueExperience handoff archive", () => {
     await archive();
     expect(mocks.toast).toHaveBeenCalledTimes(1);
     expect(mocks.review).toHaveBeenCalledTimes(1);
-    write.resolve({ version: 4 });
+    resolveWrite({ version: 4 });
   });
 
   it.each(["pagehide", "unmount"] as const)(
