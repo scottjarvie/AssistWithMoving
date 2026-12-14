@@ -1,3 +1,5 @@
+import { mainThumbUrls } from "../mcpToolsImages";
+import { chatFilesMetadata } from "../lib/aiPhotoInput";
 import siteBrief from "../../shared/moving-site-brief.json";
 import { ConvexError } from "convex/values";
 import { canonicalRequestBytes } from "../lib/aiUploadCaps";
@@ -62,6 +64,11 @@ export const STATELESS_MOVING_TOOL_NAMES = [
   "begin_media_upload",
   "begin_media_upload_batch",
   "finish_media_upload",
+  "attach_photos",
+  "upload_status",
+  "cancel_upload",
+  "cancel_batch",
+  "close_batch",
   "upload_media_inline",
   "walkthrough_promote_keepers",
   "walkthrough_dismiss_staging",
@@ -418,7 +425,7 @@ async function recordToolTelemetry(
 const GRANT_USE_DEBOUNCE_MS = 60_000;
 
 function toolError(error: unknown) {
-  if (error instanceof ConvexError && typeof error.data === "object" && error.data?.code === "INVALID_UPLOAD") return { isError: true, structuredContent: error.data, content: [{ type: "text" as const, text: JSON.stringify(error.data) }] };
+  if (error instanceof ConvexError && typeof error.data === "object" && ["INVALID_UPLOAD", "TARGET_MISMATCH", "TARGET_NOT_FOUND", "OPERATION_CONFLICT"].includes(error.data?.code ?? "")) return { isError: true, structuredContent: error.data, content: [{ type: "text" as const, text: JSON.stringify(error.data) }] };
   const refusal = refusalOf(error);
   if (refusal) return aiRefusal(refusal);
   const raw = error instanceof Error ? error.message : String(error);
@@ -859,13 +866,22 @@ export function createMovingServer(
     },
     async (input) => {
       try {
-        return toolResult(
-          await actionCtx.runQuery(mcpQueries.searchMoveRecords, {
-            ...input,
-            principal: convexPrincipal(principal),
-            moveId: input.moveId as any,
-          }),
+        const verified = convexPrincipal(principal);
+        const result = await actionCtx.runQuery(internal.mcpPlanning.searchMoveRecords, {
+          ...input, principal: verified, moveId: input.moveId as any,
+        });
+        const targets = result.records.flatMap(record =>
+          record.kind === "item" || record.kind === "box" || record.kind === "space"
+            ? [{ id: String(record.id), kind: record.kind as "item" | "box" | "space" }]
+            : [],
         );
+        const urls = await mainThumbUrls(actionCtx, verified, input.moveId, targets);
+        return toolResult({
+          ...result,
+          records: result.records.map(record => record.kind === "item" || record.kind === "box" || record.kind === "space"
+            ? { ...record, mainThumbUrl: urls.get(String(record.id)) ?? null }
+            : record),
+        });
       } catch (error) {
         return toolError(error);
       }
@@ -930,13 +946,13 @@ export function createMovingServer(
     {
       title: "Get evidence media",
       description:
-        "Return private move photos as native inline image blocks and audio attachments as short-lived private playback links. Filter by explicit photo IDs or one item, box, space, transport, zone, room, or the move. Use detail/full only when fine print matters. Delivery is budgeted: a photo too large at the size you asked for is sent smaller rather than dropped, and any photo left out is listed under `skipped` with a reason and what to do about it.",
+        "Return private move photos as native inline image blocks and audio attachments as short-lived private playback links. Filter by explicit photo IDs or one item, box, space, transport, zone, room, or the move. Use detail/full only when fine print matters. Continue with nextCursor and the same filter. totalCount counts visible matches. Set metadataOnly for up to 100 compact receipts per page. Native image delivery is budgeted and includes retry reasons under skipped.",
       inputSchema: z
         .object({
           moveId: id,
           filter: z
             .object({
-              photoIds: z.array(id).min(1).max(8).optional(),
+              photoIds: z.array(id).min(1).max(100).optional(),
               itemId: id.optional(),
               boxId: id.optional(),
               spaceId: id.optional(),
@@ -946,7 +962,9 @@ export function createMovingServer(
               all: z.literal(true).optional(),
             })
             .strict(),
-          limit: z.number().int().min(1).max(8).default(6),
+          limit: z.number().int().min(1).max(100).optional(),
+          cursor: id.optional(),
+          metadataOnly: z.boolean().optional(),
           variant: z.enum(["thumb", "card", "detail", "full"]).default("card"),
         })
         .strict(),
@@ -964,6 +982,8 @@ export function createMovingServer(
           moveId: input.moveId,
           filter: input.filter,
           limit: input.limit,
+          cursor: input.cursor,
+          metadataOnly: input.metadataOnly,
           variant: input.variant,
         });
         return { content: result.__mcpContent };
@@ -1001,7 +1021,12 @@ export function createMovingServer(
     catch (error) { return toolError(error); }
   });
 
-  const uploadFile = z.object({ width: z.number().positive().optional(), height: z.number().positive().optional(), operationId, sizeBytes: z.number().int().positive(), mimeType: z.string(), sha256: z.string(), audioKind: z.enum(["audio", "voicenote"]).optional() }).strict();
+  const attachTo = z.object({
+    itemId: id.optional(), boxId: id.optional(), spaceId: id.optional(),
+    transportResourceId: id.optional(), transportZoneId: id.optional(),
+    room: z.string().trim().min(1).max(240).optional(),
+  }).strict();
+  const uploadFile = z.object({ attachTo: attachTo.optional(), width: z.number().positive().optional(), height: z.number().positive().optional(), operationId, sizeBytes: z.number().int().positive(), mimeType: z.string(), sha256: z.string(), audioKind: z.enum(["audio", "voicenote"]).optional() }).strict();
   for (const name of ["begin_media_upload", "begin_media_upload_batch"] as const) {
     registerGranted(name, {
       title: "Begin media upload",
@@ -1015,13 +1040,55 @@ export function createMovingServer(
   }
   registerGranted("finish_media_upload", {
     title: "Finish media upload",
-    description: "Validate the uploaded original and attach it to the move. Retry the same session to retrieve the same photoId without adding storage twice.",
-    inputSchema: z.object({ uploadSessionId: id }).strict(),
+    description: "Validate the uploaded original and attach it to the session target. Retry the same session to retrieve the same photoId without adding storage twice.",
+    inputSchema: z.object({ uploadSessionId: id, attachTo: attachTo.optional() }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   }, async input => {
-    try { return toolResult(await actionCtx.runAction(internal.aiUploads.finish, { uploadSessionId: input.uploadSessionId as any, principal: convexPrincipal(principal) })); }
+    try { return toolResult(await actionCtx.runAction(internal.aiUploads.finish, { uploadSessionId: input.uploadSessionId as any, attachTo: input.attachTo, principal: convexPrincipal(principal) })); }
     catch (error) { return toolError(error); }
   });
+
+  const chatFile = z.object({
+    file_id: z.string().min(1).max(1024),
+    download_url: z.string().max(8192),
+    file_name: z.string().max(512).optional(),
+    mime_type: z.string().max(100).optional(),
+    sha256: z.string().max(64).optional(),
+  });
+  registerGranted("attach_photos", {
+    title: "Attach original photos",
+    description: "Attach one chat photo with file, or a batch with files, to a move, room, box, item or transport. Public image URLs use mode fetch_url and url. Keep the operationId when retrying. Report success only for lanes with readBack. CHAT_ATTACHMENT_BYTES_UNAVAILABLE gives a signed-in human upload handoff.",
+    inputSchema: z.object({
+      moveId: id, operationId, attachTo: attachTo.optional(), file: chatFile.optional(),
+      files: z.array(chatFile).min(1).max(25).optional(), mode: z.enum(["chat_attachment", "fetch_url"]).optional(),
+      url: z.string().max(8192).optional(), sha256: z.string().max(64).optional(),
+      mimeType: z.string().max(100).optional(), caption: z.string().max(1000).optional(),
+    }).strict(),
+    _meta: chatFilesMetadata,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, async input => {
+    const fields = pick(input, ["moveId", "attachTo", "operationId", "mode", "file", "files", "url", "sha256", "mimeType", "caption"]);
+    return toolResult(await actionCtx.runAction(internal.aiPhotoPull.attach, { ...fields, principal: convexPrincipal(principal) } as any));
+  });
+
+  const uploadRef = z.object({ uploadSessionId: id.optional(), batchId: id.optional() }).strict();
+  for (const [name, mode, description] of [
+    ["upload_status", "status", "Check one session or batch. put_received_awaiting_finish means Moving verified the transfer. See bytesReceived and readBack for each session."],
+    ["cancel_upload", "cancel", "Cancel an unfinished session and revoke its PUT. Committed photos remain attached. Check status again if a transfer is active."],
+    ["cancel_batch", "cancel", "Cancel unfinished sessions in a batch. Committed photos remain attached. Check each receipt for active transfers."],
+    ["close_batch", "close", "Close unfilled slots in a batch or single-session reference. It reports pending verified transfers that still need finish, and complete only if every lane is attached."],
+  ] as const) {
+    registerGranted(name, {
+      title: description.split(".")[0],
+      description,
+      inputSchema: name === "cancel_upload" ? z.object({ uploadSessionId: id }).strict()
+        : name === "cancel_batch" ? z.object({ batchId: id }).strict() : uploadRef,
+      annotations: { readOnlyHint: mode === "status", destructiveHint: mode !== "status", idempotentHint: true },
+    }, async input => toolResult(await actionCtx.runMutation(internal.aiUploads.lifecycle, {
+      principal: convexPrincipal(principal), mode,
+      uploadSessionId: input.uploadSessionId, batchId: input.batchId,
+    })));
+  }
 
   registerGranted("upload_media_inline", {
     title: "Upload tiny media",

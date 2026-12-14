@@ -98,19 +98,74 @@ export async function recordRefusalActivity(ctx: MutationCtx, householdId: Id<"h
   await recordAuditEvent(ctx, { householdId, actorType: actor ? "agent" : "user", actorUserId: actor?.createdByUserId ?? person?._id, category: actor ? "ai" : "photo", action: "upload.refused", metadata: { code: refusal.code, message: refusal.message } });
   } catch { /* A refusal is authoritative even if its receipt cannot be written. */ }
 }
-export async function reserveUpload(ctx: MutationCtx, householdId: Id<"households">, key: string, bytes: number, kind: string, originalBytes = bytes) {
+export function isNeverPut(session: Doc<"photoUploadSessions">) {
+  return session.status === "authorized" && !!session.aiUpload && session.bytesReceived === 0 &&
+    session.aiUpload.putState === "awaiting" && !session.aiUpload.putUncertain &&
+    !session.aiUpload.transferred && !session.processingUntil && !session.completedPhotoId;
+}
+
+export async function releaseNeverPut(ctx: MutationCtx, session: Doc<"photoUploadSessions">, code: string) {
+  const reservation = session.usageReservationId ? await ctx.db.get(session.usageReservationId) : null;
+  if (!isNeverPut(session) || reservation?.status !== "reserved") return false;
+  const { row, counters } = await load(ctx, reservation.ownerId);
+  // Keep the day's byte charge and attempt counts on reclaim/cancel.
+  await save(ctx, row, applyRelease(counters, reservation.bytes, false));
+  await ctx.db.patch(reservation._id, { status: "released", chargedOnRelease: true });
+  const claims = await ctx.db.query("uploadObjectClaims").withIndex("by_session", q => q.eq("sessionId", session._id)).collect();
+  for (const claim of claims) await ctx.db.delete(claim._id);
+  await ctx.db.patch(session._id, {
+    status: "cancelled", failureCode: code, cleanupCompletedAt: Date.now(), updatedAt: Date.now(),
+  });
+  return true;
+}
+
+type ReclaimOptions = { batchKey?: string; protectedSessions?: Id<"photoUploadSessions">[] };
+async function oldestNeverPut(
+  ctx: MutationCtx, ownerId: string, count: number, { batchKey, protectedSessions }: ReclaimOptions,
+) {
+  const reservations = ctx.db.query("uploadReservations")
+    .withIndex("by_owner_status", q => q.eq("ownerId", ownerId).eq("status", "reserved"));
+  const eligible = [];
+  for await (const reservation of reservations) {
+    const session = await ctx.db.query("photoUploadSessions")
+      .withIndex("by_reservation", q => q.eq("usageReservationId", reservation._id)).first();
+    if (!session || !isNeverPut(session) || (batchKey && session.aiUpload?.batchKey === batchKey) ||
+        protectedSessions?.includes(session._id)) continue;
+    eligible.push({ session, bytes: reservation.bytes });
+    if (eligible.length === count) break;
+  }
+  return eligible;
+}
+
+export async function reserveUpload(ctx: MutationCtx, householdId: Id<"households">, key: string, bytes: number, kind: string, originalBytes = bytes, reclaim?: ReclaimOptions) {
   const info = await limitsFor(ctx, householdId);
   const tooLarge = checkFileSize(kind, originalBytes, effectiveFileCap(kind, siteDefaults, info.site, info.override));
   if (tooLarge) throw new ConvexError(tooLarge);
   const old = await ctx.db.query("uploadReservations").withIndex("by_owner_key", q => q.eq("ownerId", info.ownerId).eq("key", key)).unique();
   if (old && old.bytes !== bytes) throw new ConvexError({ code: "OPERATION_CONFLICT", message: "This operation id already names a different file size." });
   if (old && old.status !== "released") return old._id;
-  const { row, counters } = await load(ctx, info.ownerId);
-  await verdict(ctx, info, row, checkUpload(counters, info.effective.limits, bytes, Date.now(), { countUpload: !old }));
-  const next = applyReserve(counters, bytes, { countUpload: !old });
+  let { row, counters } = await load(ctx, info.ownerId);
+  const countUpload = !old;
+  const chargedBytes = old?.chargedOnRelease && old.day === counters.dayKey ? bytes : 0;
+  const admission = (candidate: UsageCounters) => ({ ...candidate, dayUploadBytes: Math.max(0, candidate.dayUploadBytes - chargedBytes) });
+  const verdictFor = (candidate: UsageCounters) =>
+    checkUpload(admission(candidate), info.effective.limits, bytes, Date.now(), { countUpload });
+  const required = counters.inFlight + 1 - info.effective.limits.maxUploadsInFlight;
+  if (reclaim && required > 0) {
+    const candidates = await oldestNeverPut(ctx, info.ownerId, required, reclaim);
+    const freed = candidates.reduce((total, candidate) => total + candidate.bytes, 0);
+    if (candidates.length === required && !verdictFor({
+      ...counters, inFlight: counters.inFlight - required, reservedBytes: Math.max(0, counters.reservedBytes - freed),
+    })) {
+      for (const { session } of candidates) await releaseNeverPut(ctx, session, "UPLOAD_SUPERSEDED");
+      ({ row, counters } = await load(ctx, info.ownerId));
+    }
+  }
+  await verdict(ctx, info, row, verdictFor(counters));
+  const next = applyReserve(admission(counters), bytes, { countUpload });
   await save(ctx, row, next);
   const fields = { bytes, day: next.dayKey, status: "reserved" as const, expiresAt: Date.now() + 15 * 60 * 1000 };
-  if (old) { await ctx.db.patch(old._id, fields); return old._id; }
+  if (old) { await ctx.db.patch(old._id, { ...fields, chargedOnRelease: undefined }); return old._id; }
   const id = await ctx.db.insert("uploadReservations", { ownerId: info.ownerId, key, ...fields });
   await ctx.scheduler.runAt(fields.expiresAt, internal.usageLimits.expireReservations, {});
   return id;

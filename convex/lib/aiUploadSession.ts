@@ -1,3 +1,4 @@
+import { sha256Hex } from "./media/uploadContract";
 import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx, MutationCtx } from "../_generated/server";
@@ -7,8 +8,31 @@ import { agentAccessDisabled, resolveMoveAccess } from "./moveAccess";
 import { oauthClientIdFromClaims } from "./mcpClientIdentity";
 import { requireMoveForSubject } from "./mcpIdentity";
 
+export const uploadTargetFields = {
+  itemId: v.optional(v.id("items")),
+  boxId: v.optional(v.id("boxes")),
+  spaceId: v.optional(v.id("moveSpaces")),
+  transportResourceId: v.optional(v.id("transportResources")),
+  transportZoneId: v.optional(v.id("transportZones")),
+  room: v.optional(v.string()),
+};
+export const uploadTargetValidator = v.object(uploadTargetFields);
+export type UploadTarget = Infer<typeof uploadTargetValidator>;
+
+export function uploadTarget(input?: UploadTarget): UploadTarget {
+  return {
+    itemId: input?.itemId, boxId: input?.boxId, spaceId: input?.spaceId,
+    transportResourceId: input?.transportResourceId, transportZoneId: input?.transportZoneId,
+    room: input?.room?.trim() || undefined,
+  };
+}
+
+export function targetMatches(a: UploadTarget, b: UploadTarget) {
+  return JSON.stringify(uploadTarget(a)) === JSON.stringify(uploadTarget(b));
+}
+
 const principalValidator = v.object({ issuer: v.string(), subject: v.string(), clientId: v.string(), clientName: v.optional(v.string()) });
-export const uploadAuthorizationValidator = v.object({ principal: principalValidator, token: v.string(), sha256: v.string(), width: v.optional(v.number()), height: v.optional(v.number()), uploadSessionId: v.optional(v.id("photoUploadSessions")) });
+export const uploadAuthorizationValidator = v.object({ principal: principalValidator, token: v.string(), sha256: v.string(), transport: v.optional(v.string()), batchKey: v.optional(v.string()), protectedSessions: v.optional(v.array(v.id("photoUploadSessions"))), width: v.optional(v.number()), height: v.optional(v.number()), uploadSessionId: v.optional(v.id("photoUploadSessions")) });
 export type UploadAuthorization = Infer<typeof uploadAuthorizationValidator>;
 export function uploadUnavailable(): never { throw new ConvexError({ code: "INVALID_UPLOAD", message: "Upload not found or no longer available to this connection." }); }
 export function sameUploadPrincipal(a: McpPrincipal, b: McpPrincipal) { return a.subject === b.subject && a.issuer === b.issuer && a.clientId === b.clientId; }
@@ -16,7 +40,7 @@ export function sameUploadPrincipal(a: McpPrincipal, b: McpPrincipal) { return a
 /** Recheck the admitted credential inside the transaction that creates the photo. */
 export async function requireOrdinaryAiUploadCommit(
   ctx: QueryCtx | MutationCtx,
-  session: Doc<"photoUploadSessions">,
+  session: Pick<Doc<"photoUploadSessions">, "createdByUserId" | "moveId" | "householdId">,
   actor: { apiKeyId: string; createdByUserId: Id<"users">; oauthCaller?: { subject: string; claims?: Record<string, unknown> } },
 ) {
   const { createdByUserId, moveId, householdId } = session;
@@ -68,8 +92,8 @@ export async function requireOrdinaryAiUploadCommit(
 export async function requireAiUploadSession(ctx: QueryCtx | MutationCtx, args: {
   principal?: McpPrincipal; token?: string; uploadSessionId?: Id<"photoUploadSessions">;
   actorUserId?: Id<"users">; moveId?: Id<"moves">; householdId?: Id<"households">; operationId?: string;
-  declaration?: Pick<UploadAuthorization, "sha256" | "width" | "height">;
-  begin?: boolean; allowOrdinary?: boolean;
+  declaration?: Pick<UploadAuthorization, "sha256" | "width" | "height" | "transport">;
+  begin?: boolean; allowOrdinary?: boolean; inspect?: boolean;
 }) {
   let session = args.uploadSessionId ? await ctx.db.get(args.uploadSessionId) : null;
   if (args.allowOrdinary) {
@@ -98,8 +122,8 @@ export async function requireAiUploadSession(ctx: QueryCtx | MutationCtx, args: 
     if (args.begin && binding.putState === "in_progress" && !session.cleanupCompletedAt) return uploadUnavailable();
     if (args.operationId && session.operationId !== `${moveId}:${access.policy.actor.userId}:${args.operationId}`) return uploadUnavailable();
     if (args.token !== undefined && (args.token !== binding.token || binding.attemptKey !== session.originalStorageKey || ((!args.principal || !session.completedPhotoId) && Math.min(binding.expiresAt ?? session.expiresAt, session.expiresAt) <= Date.now()))) return uploadUnavailable();
-    if (args.declaration && (args.declaration.sha256 !== binding.sha256 || args.declaration.width !== binding.width || args.declaration.height !== binding.height)) throw new ConvexError({ code: "OPERATION_CONFLICT", message: "This operationId already names different media." });
-    if (!args.begin && !session.completedPhotoId && (session.status !== "authorized" || session.expiresAt <= Date.now())) return uploadUnavailable();
+    if (args.declaration && (args.declaration.sha256 !== binding.sha256 || args.declaration.width !== binding.width || args.declaration.height !== binding.height || (args.declaration.transport && binding.transport && args.declaration.transport !== binding.transport))) throw new ConvexError({ code: "OPERATION_CONFLICT", message: "This operationId already names different media." });
+    if (!args.inspect && !args.begin && !session.completedPhotoId && (session.status !== "authorized" || session.expiresAt <= Date.now())) return uploadUnavailable();
     // A URL capability is the PUT credential. A supplied browser/other identity
     // must not be used to impersonate the connection that owns that capability.
     if (!args.principal) {
@@ -113,14 +137,18 @@ export async function requireAiUploadSession(ctx: QueryCtx | MutationCtx, args: 
   return { ...access, session, principal };
 }
 
-export function uploadBinding(previous: Doc<"photoUploadSessions"> | null, auth: UploadAuthorization, key: string, expiresAt: number): NonNullable<Doc<"photoUploadSessions">["aiUpload"]> {
+export async function uploadBinding(previous: Doc<"photoUploadSessions"> | null, auth: UploadAuthorization, key: string, expiresAt: number): Promise<NonNullable<Doc<"photoUploadSessions">["aiUpload"]>> {
   const old = previous?.aiUpload;
-  if (old?.attemptKey === key && old.putState !== "failed" && (old.expiresAt ?? previous!.expiresAt) > Date.now()) return old;
-  return { principal: auth.principal, token: auth.token, sha256: auth.sha256, width: auth.width, height: auth.height, attemptKey: key, expiresAt, transferred: false, putState: "awaiting", putUncertain: old?.attemptKey === key && old.putUncertain === true };
+  if (previous?.status === "authorized" && old?.attemptKey === key && old.putState !== "failed" && (old.expiresAt ?? previous!.expiresAt) > Date.now()) return old;
+  return { principal: auth.principal, token: auth.token, previousTokenHash: old ? await sha256Hex(new TextEncoder().encode(old.token)) : undefined, sha256: auth.sha256, transport: auth.transport ?? old?.transport, batchKey: auth.batchKey, width: auth.width, height: auth.height, attemptKey: key, expiresAt, transferred: false, putState: "awaiting", putUncertain: old?.attemptKey === key && old.putUncertain === true };
 }
+export function hasVerifiedRelayTransfer(binding: Doc<"photoUploadSessions">["aiUpload"]) {
+  return binding?.transferred === true && (binding.putState === undefined || binding.putState === "succeeded");
+}
+
 export function uploadActor(session: Doc<"photoUploadSessions">) {
   const binding = session.aiUpload!;
-  return { apiKeyId: "mcp-oauth", createdByUserId: session.createdByUserId, oauthCaller: { subject: binding.principal.subject, claims: { client_id: binding.principal.clientId } }, uploadAuthorization: { principal: binding.principal, token: binding.token, sha256: binding.sha256, width: binding.width, height: binding.height, uploadSessionId: session._id } };
+  return { apiKeyId: "mcp-oauth", createdByUserId: session.createdByUserId, oauthCaller: { subject: binding.principal.subject, claims: { client_id: binding.principal.clientId } }, uploadAuthorization: { principal: binding.principal, token: binding.token, sha256: binding.sha256, transport: binding.transport, batchKey: binding.batchKey, width: binding.width, height: binding.height, uploadSessionId: session._id } };
 }
 
 export async function checkAiUploadFile(ctx: QueryCtx | MutationCtx, householdId: Id<"households">, input: {

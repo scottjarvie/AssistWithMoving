@@ -13,6 +13,7 @@ import {
   type McpToolRegistration,
 } from "convex-mcp-gateway";
 
+import { photoRecordListArgs } from "./mcpTools";
 import { reductionArgs } from "./lib/connectionReduction";
 import { internal } from "./_generated/api";
 import {
@@ -121,40 +122,28 @@ export const tools: McpToolRegistration[] = [
     },
     identityArg: "caller",
   }),
-  defineMcpQuery({
+  defineMcpAction({
     name: "list_move_spaces",
     description:
-      "List the rooms / spaces in a move. Returns { truncated, spaces }; truncated=true means there are more than 200.",
-    fn: internal.mcpTools.listMoveSpaces,
-    args: {
-      caller: mcpCallerValidator,
-      householdId: v.id("households"),
-      moveId: v.id("moves"),
-    },
+      "List rooms and spaces with an authorized mainThumbUrl when available. Continue with nextCursor and read totalCount for the number of matches.",
+    fn: internal.mcpTools.listMoveSpacesWithThumbs,
+    args: photoRecordListArgs,
     identityArg: "caller",
   }),
-  defineMcpQuery({
+  defineMcpAction({
     name: "list_items",
     description:
-      "List inventory items in a move (name, room, category, quantity, disposition). Sensitive fields are omitted. Returns { truncated, items }; truncated=true means more than 200 — narrow with search_inventory.",
-    fn: internal.mcpTools.listItems,
-    args: {
-      caller: mcpCallerValidator,
-      householdId: v.id("households"),
-      moveId: v.id("moves"),
-    },
+      "List inventory items in a move with name, room, category, quantity, disposition and an authorized mainThumbUrl when available. Continue with nextCursor, or narrow with search_inventory.",
+    fn: internal.mcpTools.listItemsWithThumbs,
+    args: photoRecordListArgs,
     identityArg: "caller",
   }),
-  defineMcpQuery({
+  defineMcpAction({
     name: "list_boxes",
     description:
-      "List boxes / containers in a move (code, label, room, status). Returns { truncated, boxes }; truncated=true means there are more than 200.",
-    fn: internal.mcpTools.listBoxes,
-    args: {
-      caller: mcpCallerValidator,
-      householdId: v.id("households"),
-      moveId: v.id("moves"),
-    },
+      "List boxes and containers with code, label, room, status and an authorized mainThumbUrl when available. Continue with nextCursor and read totalCount for the number of matches.",
+    fn: internal.mcpTools.listBoxesWithThumbs,
+    args: photoRecordListArgs,
     identityArg: "caller",
   }),
   defineMcpQuery({
@@ -320,7 +309,7 @@ export const tools: McpToolRegistration[] = [
   defineMcpAction({
     name: "get_images",
     description:
-      "VIEW photos as inline images you can actually see (read labels, model/serial numbers, condition) — the server fetches them for you, so you never need to fetch a URL yourself. filter is one of { photoIds: [...] } (e.g. a queue capture's photo ids) | { itemId } | { boxId } | { spaceId } (room) | { transportId } | { transportZoneId } | { room } | { all: true }, plus optional limit (default 6, max 8 — image payloads are large, so narrow the filter for specific photos) and variant (thumb|card|detail|full, default card — use detail/full to read fine print). Returns a short text summary followed by the photos themselves as inline image blocks. Audio attachments appear in the additive audio list with a short-lived private playback link and transcript availability. Delivery is budgeted: a photo too large at the size you asked for comes back smaller rather than missing, and anything left out appears under `skipped` with a reason (still processing, too large, batch limit reached) and what to do next.",
+      "VIEW photos as inline images you can actually see (read labels, model/serial numbers, condition) — the server fetches them for you, so you never need to fetch a URL yourself. filter is one of { photoIds: [...] } (e.g. a queue capture's photo ids) | { itemId } | { boxId } | { spaceId } (room) | { transportId } | { transportZoneId } | { room } | { all: true }, plus optional cursor and limit (default 6, max 8 native images). With metadataOnly, get up to 100 compact receipts. Continue with nextCursor and the same filter and read totalCount for visible matches. Choose a variant (thumb|card|detail|full, default card). Use detail/full to read fine print. Returns a short text summary followed by the photos themselves as inline image blocks. Audio attachments appear in the additive audio list with a short-lived private playback link and transcript availability. Delivery is budgeted: a photo too large at the size you asked for comes back smaller rather than missing, and anything left out appears under `skipped` with a reason (still processing, too large, batch limit reached) and what to do next.",
     fn: internal.mcpToolsImages.getImages,
     args: getImagesArgs,
     identityArg: "caller",
@@ -328,9 +317,10 @@ export const tools: McpToolRegistration[] = [
   defineMcpAction({
     name: "add_images",
     description:
-      "Upload MANY photos at once from base64 image data and attach each via attachTo to an item (itemId), box (boxId), room (spaceId), transport (transportResourceId or transportZoneId), or room name. Remote URL ingestion is refused at this OAuth gateway because it cannot safely verify DNS and redirect targets; fetch user-approved media in the client and pass base64. Returns results: [{ photoId, ok, error? }]." + " " + AI_STORAGE_NOTE,
+      "Attach photos to an item, box, room or transport. Upload chat originals using file or files, fetch a direct public HTTPS image with mode fetch_url and url, or use images for per-photo base64 and targets. Use a stable operationId for pulls. A CHAT_ATTACHMENT_BYTES_UNAVAILABLE receipt asks for a signed-in phone upload. Confirm the result with readBack." + " " + AI_STORAGE_NOTE,
     fn: internal.mcpToolsImages.addImages,
     args: addImagesArgs,
+    metadata: { auditArgs: false },
     identityArg: "caller",
   }),
   defineMcpMutation({

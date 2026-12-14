@@ -502,6 +502,12 @@
       "name": "moving_begin_media_upload_batch"
     },
     {
+      "name": "moving_cancel_batch"
+    },
+    {
+      "name": "moving_cancel_upload"
+    },
+    {
       "name": "moving_capture_to_queue"
     },
     {
@@ -515,6 +521,9 @@
     },
     {
       "name": "moving_claim_queue_work"
+    },
+    {
+      "name": "moving_close_batch"
     },
     {
       "name": "moving_complete_queue_item"
@@ -824,6 +833,9 @@
     },
     {
       "name": "moving_upload_media_inline"
+    },
+    {
+      "name": "moving_upload_status"
     },
     {
       "name": "moving_upsert_items"

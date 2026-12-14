@@ -524,6 +524,8 @@ const MOVE_INDEXED_PURGE_TABLES: Array<{ table: string; index: string }> = [
   { table: "boxItems", index: "by_move" },
   { table: "itemPhotos", index: "by_move_created" },
   { table: "photoUploadSessions", index: "by_move_status" },
+  { table: "aiPhotoPullOperations", index: "by_operation" },
+  { table: "aiUploadBatches", index: "by_move" },
   { table: "ingestionQueueEntries", index: "by_move_status_order" },
   { table: "queueActivities", index: "by_move_created" },
   { table: "queueItems", index: "by_move_updated" },

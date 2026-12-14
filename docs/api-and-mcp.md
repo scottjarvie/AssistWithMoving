@@ -1311,6 +1311,53 @@ User request: "The kitchen's south wall, W12, needs the door moved."
 
 Evidence media accepts image, PDF, audio, and video originals. Connected clients get first-party upload and display links.
 
+### OAuth photo intake and read-back
+
+On the canonical `/mcp` endpoint, call `moving_attach_photos` with `moveId`,
+a stable `operationId`, and either `file` or `files` from a client that
+supports `_meta["openai/fileParams"]`. Set `attachTo.itemId`, `boxId`,
+`spaceId`, `transportResourceId` or `transportZoneId` to file the batch.
+For a user-approved direct public HTTPS image use `mode: "fetch_url"` and
+`url`. Send `sha256` if known, or per-file SHA-256 for a chat batch. Moving
+checks the raw bytes, deduplicates matching originals on the same owner, move
+and target, and returns an independent result for each lane. The legacy
+`/mcp/connect` endpoint exposes the same pull inputs on `moving_add_images`
+and still accepts its `images` array for base64 or public HTTPS images with
+per-photo targets.
+
+A local chat path or expired attachment returns
+`CHAT_ATTACHMENT_BYTES_UNAVAILABLE` and the move's signed-in Photos page.
+Ask the person to open it on their device, select the original and attach it to
+the requested record. Report an upload as complete only after the reply
+includes a successful `readBack` receipt.
+
+Use `moving_begin_media_upload` or `moving_begin_media_upload_batch` for a
+client that can PUT the original bytes. Each file can declare a target. The
+relay accepts an absent Content-Type, application/octet-stream,
+application/x-www-form-urlencoded, or the declared MIME type with optional
+parameters. It validates exact length, signature and SHA-256. Known sessions
+return `size_mismatch` (400), `wrong_type` (415), `bad_hash` (422),
+`session_expired` or `session_superseded` (410), or `unavailable` (503).
+Unknown capabilities return 404. Keep relay URLs private.
+
+Call `moving_upload_status` with an `uploadSessionId` or `batchId`.
+`bytesReceived` tracks relay arrival. `put_received_awaiting_finish` means
+the transfer was verified. Call `moving_finish_media_upload` with the session
+ID. The target is inferred and any explicit target must match. To abandon work,
+call `moving_cancel_upload` or `moving_cancel_batch`. `moving_close_batch`
+accepts a batch or single-session reference, retires unfilled slots, and
+reports verified transfers awaiting finish. Check the individual receipts before
+reporting complete.
+
+`moving_get_evidence_media` and legacy `moving_get_images` accept a
+`cursor` and `metadataOnly` for compact photo receipts. Follow `nextCursor`
+with the same filter and read `totalCount` for the number of visible matches.
+Item, box and room list rows expose a nullable, short-lived `mainThumbUrl`
+when the calling connection may view a thumbnail derivative.
+
+
+### API-key photo intake
+
 For API-key MCP agents, prefer the plain `upload_image` or `upload_photo` alias, or
 `upload_evidence_image` when the client already knows that name, for normal
 single-image work. The assistant can pass a public HTTPS `sourceUrl`, `dataUrl`,
@@ -1437,7 +1484,7 @@ and enforces the effective image cap from both headers and streamed bytes, withi
 clients may pass a public `sourceUrl`, `dataUrl`, or `fileBase64`; the
 maintainer-only stdio server can also read an approved local `filePath`. The
 canonical OAuth catalog reads existing evidence with `get_evidence_media` but
-also supports private uploads with begin_media_upload, begin_media_upload_batch, finish_media_upload and upload_media_inline under moving.work.write.
+also supports private relay uploads, inline originals, chat attachments and public HTTPS photo pulls under `moving.work.write`.
 Set `generateAiSuggestions` when the same upload
 should also place
 the photo into AI review; that queueing step requires `inventory/write` in
@@ -1892,6 +1939,11 @@ canonical media upload request shapes, caps and retries.
 | `begin_media_upload` | `moving.work.write` | Start an upload session for one private original. |
 | `begin_media_upload_batch` | `moving.work.write` | Start upload sessions for a batch of private originals. |
 | `finish_media_upload` | `moving.work.write` | Finalize a private original upload. |
+| `attach_photos` | `moving.work.write` | Attach one or more chat photos or pull a public HTTPS original. |
+| `upload_status` | `moving.work.write` | Read session or batch status, bytes received and attachment proof. |
+| `cancel_upload` | `moving.work.write` | Cancel an unfinished upload session. |
+| `cancel_batch` | `moving.work.write` | Cancel unfinished sessions in an upload batch. |
+| `close_batch` | `moving.work.write` | Retire unfilled slots and report remaining verified transfers. |
 | `upload_media_inline` | `moving.work.write` | Upload a small private original inline. |
 | `walkthrough_promote_keepers` | `moving.work.write` | Keep chosen staged frames (and their detail crops) as ordinary move photos on the move or one of its rooms, boxes or items; optionally drop the rest. Replay-safe. |
 | `walkthrough_dismiss_staging` | `moving.work.write` | Drop chosen staged frames, or all remaining staging for one walkthrough. Never touches kept frames. |

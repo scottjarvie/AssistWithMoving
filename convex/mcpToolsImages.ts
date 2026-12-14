@@ -4,20 +4,24 @@ import { utf8Bytes } from "./lib/usageLimits/core";
 import { aiMutation, publicationArgs } from "./lib/sharedPublishing";
 // OAuth MCP gateway IMAGE tools — multi-image in both directions.
 //   get_images: pull many photos at once (short-lived display URLs).
-//   add_images: upload many base64 photos at once and attach each
+//   add_images: upload original bytes and attach each
 //               to an item / box / space / room.
 // Gateway tools have no ctx.auth, so we resolve permission from caller.subject
 // via the bridge in a helper query, then reuse the existing photo pipeline
 // (photos.getDisplayUrl / initUpload / finalizeUpload), which trust the
-// household/move ids we pass after that check. Web-API only (fetch + atob), so
-// these actions need no Node runtime.
+// household/move ids we pass after that check. Guarded photo pulls use a
+// separate Node action for DNS-pinned HTTPS.
 import type { GenericActionCtx } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { mcpCallerValidator } from "convex-mcp-gateway";
 
+import { photoPullInputFields } from "./lib/aiPhotoInput";
+import { photoReadBack } from "./lib/aiPhotoReceipt";
+import { uploadTarget, uploadTargetValidator } from "./lib/aiUploadSession";
+import { sha256Hex } from "./lib/aiUploadCaps";
 import { internal } from "./_generated/api";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalQuery } from "./_generated/server";
+import { internalAction, internalQuery, type ActionCtx } from "./_generated/server";
 import {
   type EvidenceSkipReason,
   INLINE_IMAGE_LIMIT,
@@ -29,6 +33,8 @@ import {
   moreActionableReason,
   variantAttemptOrder,
 } from "./lib/mcpEvidenceMedia";
+import { mcpPrincipalValidator, requireMcpMove, type McpPrincipal } from "./lib/mcpGrantAccess";
+import { aiMediaUrl, signMediaCapability } from "./lib/aiMediaCapability";
 import { requireMoveForSubject } from "./lib/mcpIdentity";
 import {
   assertOAuthImageBytes,
@@ -62,6 +68,7 @@ export const mcpResolvePhotosArgs = {
   moveId: v.id("moves"),
   filter: imageFilterValidator,
   limit: v.optional(v.number()),
+  cursor: v.optional(v.string()),
 };
 export const mcpResolvePhotos = internalQuery({
   args: mcpResolvePhotosArgs,
@@ -73,77 +80,50 @@ export const mcpResolvePhotos = internalQuery({
       args.moveId,
       "inventory:read",
     );
-    const limit = Math.min(args.limit ?? 50, 100);
-    let rows;
-    if (args.filter.photoIds && args.filter.photoIds.length > 0) {
-      const fetched = await Promise.all(
-        args.filter.photoIds.slice(0, 100).map((id) => ctx.db.get(id)),
-      );
-      // The shared post-filter below enforces householdId/moveId/not-archived,
-      // so an id from another move can't leak its photo.
-      rows = fetched.filter(
-        (p): p is NonNullable<typeof p> => p !== null,
-      );
-    } else if (args.filter.itemId) {
-      rows = await ctx.db
-        .query("itemPhotos")
-        .withIndex("by_item_created", (q) => q.eq("itemId", args.filter.itemId))
-        .order("desc")
-        .take(limit);
-    } else if (args.filter.boxId) {
-      rows = await ctx.db
-        .query("itemPhotos")
-        .withIndex("by_box_created", (q) => q.eq("boxId", args.filter.boxId))
-        .order("desc")
-        .take(limit);
-    } else if (args.filter.spaceId) {
-      rows = await ctx.db
-        .query("itemPhotos")
-        .withIndex("by_space_created", (q) =>
-          q.eq("spaceId", args.filter.spaceId),
-        )
-        .order("desc")
-        .take(limit);
-    } else if (args.filter.transportZoneId) {
-      rows = await ctx.db
-        .query("itemPhotos")
-        .withIndex("by_transport_zone_created", (q) =>
-          q.eq("transportZoneId", args.filter.transportZoneId),
-        )
-        .order("desc")
-        .take(limit);
-    } else if (args.filter.transportId) {
-      rows = await ctx.db
-        .query("itemPhotos")
-        .withIndex("by_transport_resource_created", (q) =>
-          q.eq("transportResourceId", args.filter.transportId),
-        )
-        .order("desc")
-        .take(limit);
-    } else {
-      rows = await ctx.db
-        .query("itemPhotos")
-        .withIndex("by_move_created", (q) => q.eq("moveId", args.moveId))
-        .order("desc")
-        .take(args.filter.room ? 500 : limit);
-      if (args.filter.room) {
-        rows = rows.filter((p) => p.room === args.filter.room).slice(0, limit);
-      }
+    const limit = Math.min(Math.max(1, Math.trunc(args.limit ?? 50)), 100);
+    const filter = args.filter;
+    const photos = ctx.db.query("itemPhotos");
+    const indexed = filter.itemId ? photos.withIndex("by_item_created", q => q.eq("itemId", filter.itemId))
+      : filter.boxId ? photos.withIndex("by_box_created", q => q.eq("boxId", filter.boxId))
+      : filter.spaceId ? photos.withIndex("by_space_created", q => q.eq("spaceId", filter.spaceId))
+      : filter.transportZoneId ? photos.withIndex("by_transport_zone_created", q => q.eq("transportZoneId", filter.transportZoneId))
+      : filter.transportId ? photos.withIndex("by_transport_resource_created", q => q.eq("transportResourceId", filter.transportId))
+      : filter.room ? photos.withIndex("by_move_room_created", q => q.eq("moveId", args.moveId).eq("room", filter.room))
+      : photos.withIndex("by_move_created", q => q.eq("moveId", args.moveId));
+    if ((filter.photoIds?.length ?? 0) > 100) throw new ConvexError("Send at most 100 photo IDs per filter.");
+    const requestedIds = filter.photoIds?.length ? [...new Set(filter.photoIds)] : null;
+    const candidates = requestedIds
+      ? await Promise.all(requestedIds.map(id => ctx.db.get(id)))
+      : indexed.order("desc").filter(q => q.and(
+        q.eq(q.field("householdId"), args.householdId), q.eq(q.field("moveId"), args.moveId),
+        q.eq(q.field("archivedAt"), undefined),
+      ));
+    const rows = [];
+    let totalCount = 0;
+    let remaining = false;
+    let pastCursor = !args.cursor;
+    for await (const photo of candidates) {
+      if (!photo || photo.householdId !== args.householdId || photo.moveId !== args.moveId ||
+          photo.archivedAt !== undefined || !canViewPhotoAssets(photo, policy.visibility)) continue;
+      totalCount++;
+      if (!pastCursor) {
+        if (photo._id === args.cursor) pastCursor = true;
+      } else if (rows.length < limit) rows.push(photo);
+      else remaining = true;
     }
-    return rows
-      .filter(
-        (p) =>
-          p.householdId === args.householdId &&
-          // Scope to THIS move — an itemId/boxId/spaceId/transportId from another
-          // move in the same household must not leak its photos across moves.
-          p.moveId === args.moveId &&
-          p.archivedAt === undefined &&
-          canViewPhotoAssets(p, policy.visibility),
-      )
+    if (!pastCursor) throw new ConvexError("This photo cursor is no longer available. Start again from the first page.");
+    return {
+      nextCursor: remaining ? rows.at(-1)!._id : null,
+      totalCount,
+      photos: rows
       .map((p) => ({
         mediaKind: p.mediaKind ?? "image",
         photoId: p._id,
         caption: p.caption ?? null,
+        sizeBytes: p.sizeBytes ?? null,
+        mimeType: p.mimeType ?? null,
+        uploadTransport: p.uploadTransport ?? null,
+        uploadClient: p.uploadClient ?? null,
         attachedTo: p.itemId
           ? { kind: "item" as const, id: String(p.itemId) }
           : p.boxId
@@ -157,7 +137,8 @@ export const mcpResolvePhotos = internalQuery({
                   : p.room
                     ? { kind: "room" as const, id: p.room }
                     : { kind: "move" as const, id: String(args.moveId) },
-      }));
+      })),
+    };
   },
 });
 
@@ -169,6 +150,8 @@ export const getImagesArgs = {
   moveId: v.id("moves"),
   filter: imageFilterValidator,
   limit: v.optional(v.number()),
+  cursor: v.optional(v.string()),
+  metadataOnly: v.optional(v.boolean()),
   // Display resolution: thumb 200px, card 600px (default), detail 1200px,
   // full 2400px. Use detail/full when the agent needs to read fine print.
   variant: v.optional(
@@ -321,14 +304,18 @@ export const getImages = internalAction({
     __mcpContent: Array<Record<string, unknown>>;
   }> => {
     const variant = args.variant ?? "card";
-    const cap = Math.min(args.limit ?? 6, INLINE_IMAGE_LIMIT);
-    const photos = await ctx.runQuery(internal.mcpToolsImages.mcpResolvePhotos, {
+    const cap = args.metadataOnly ? Math.min(args.limit ?? 24, 100) : Math.min(args.limit ?? 6, INLINE_IMAGE_LIMIT);
+    const { photos, nextCursor, totalCount } = await ctx.runQuery(internal.mcpToolsImages.mcpResolvePhotos, {
       caller: args.caller,
       householdId: args.householdId,
       moveId: args.moveId,
       filter: args.filter,
       limit: cap,
+      cursor: args.cursor,
     });
+    if (args.metadataOnly) {
+      return { __mcpContent: [{ type: "text", text: JSON.stringify({ photos, nextCursor, totalCount }) }] };
+    }
 
     const imageBlocks: Array<Record<string, unknown>> = [];
     const delivered: Array<{
@@ -405,6 +392,8 @@ export const getImages = internalAction({
 
     const text = {
       moveId: String(args.moveId),
+      nextCursor,
+      totalCount,
       requestedVariant: variant,
       returned: imageBlocks.length,
       skippedCount: skipped.length,
@@ -457,7 +446,8 @@ export const addImagesArgs = {
   caller: mcpCallerValidator,
   householdId: v.id("households"),
   moveId: v.id("moves"),
-  images: v.array(imageInputValidator),
+  ...photoPullInputFields,
+  images: v.optional(v.array(imageInputValidator)),
 };
 
 // Permission gate for the upload action (actions can't read ctx.db).
@@ -495,7 +485,7 @@ export const addImages = internalAction({
     ctx,
     args,
   ): Promise<{
-    results: Array<{ photoId: string | null; ok: boolean; error?: string; code?: string }>;
+    results: Array<{ photoId: string | null; ok: boolean; error?: string; code?: string; readBack?: unknown }>;
     storage?: Awaited<ReturnType<typeof import("./usageLimits").summaryFor>>;
     uploadLimits?: Awaited<ReturnType<typeof import("./usageLimits").uploadPolicy>>;
     isError?: boolean; structuredContent?: UploadRefusal;
@@ -515,25 +505,54 @@ export const addImages = internalAction({
     // internal-only *ForActor entry points (these skip the ctx.auth check).
     const apiActor = { apiKeyId: "mcp-oauth", createdByUserId: userId, oauthCaller: args.caller, acknowledgeContactDetails: args.acknowledgeContactDetails, restorePrivately: args.restorePrivately };
 
+    const clientId = oauthClientIdFromClaims(args.caller.claims);
+    const pullScope = clientId ? {
+      principal: { subject: args.caller.subject, issuer: String(args.caller.claims?.iss ?? ""), clientId },
+      legacy: true as const, householdId: args.householdId, moveId: args.moveId,
+    } : null;
+    const images = args.images ?? [];
+    const isPull = args.file !== undefined || args.files !== undefined || args.url !== undefined || args.mode !== undefined;
+    if (isPull) {
+      if (args.images || !pullScope || !args.operationId) throw new ConvexError("Supply file, files or url with an operationId and a verified connection.");
+      const { file, files, mode, url, sha256, mimeType, caption, attachTo } = args;
+      return await ctx.runAction(internal.aiPhotoPull.attach, {
+        ...pullScope, operationId: args.operationId, file, files, mode, url, sha256, mimeType, caption, attachTo,
+      });
+    }
+    if (!args.images) throw new ConvexError("Supply images, file, files or url.");
+
     const policy = await ctx.runQuery(internal.usageLimits.policyInternal, { householdId: args.householdId });
-    if (!args.operationId && policy.requiresOperationId) return { ...aiRefusal({ code: "OPERATION_ID_REQUIRED", message: "Send an operationId and reuse it when retrying this batch." }), results: args.images.map(() => ({ photoId: null, ok: false })), storage: await ctx.runQuery(internal.usageLimits.summaryInternal, { householdId: args.householdId }) };
+    if (!args.operationId && policy.requiresOperationId) return { ...aiRefusal({ code: "OPERATION_ID_REQUIRED", message: "Send an operationId and reuse it when retrying this batch." }), results: images.map(() => ({ photoId: null, ok: false })), storage: await ctx.runQuery(internal.usageLimits.summaryInternal, { householdId: args.householdId }) };
     const operationId = args.operationId ?? crypto.randomUUID();
-    const results: Array<{ photoId: string | null; ok: boolean; error?: string; code?: string }> = args.images.map(() => ({ photoId: null, ok: false }));
-    const prepared: Array<{ index: number; image: typeof args.images[number]; bytes: Uint8Array; mimeType: string; dims: { width: number; height: number }; operationId: string }> = [];
-    for (const [index, image] of args.images.entries()) {
+    const results: Array<{ photoId: string | null; ok: boolean; error?: string; code?: string; readBack?: unknown }> = images.map(() => ({ photoId: null, ok: false }));
+    const prepared: Array<{ index: number; image: typeof images[number]; bytes: Uint8Array; mimeType: string; dims: { width: number; height: number }; operationId: string }> = [];
+    for (const [index, image] of images.entries()) {
       try {
+        if (image.url && !image.base64) {
+          if (!pullScope) throw new ConvexError("Connect with a verified OAuth client to fetch photos.");
+          const { results: lanes } = await ctx.runAction(internal.aiPhotoPull.attach, {
+            ...pullScope, mode: "fetch_url", operationId: JSON.stringify([operationId, index]),
+            url: image.url, mimeType: image.mimeType, caption: image.caption, attachTo: image.attachTo,
+          });
+          results[index] = lanes[0];
+          continue;
+        }
         assertOAuthImageSource(image);
         const bytes = bytesFromBase64(image.base64!);
         const mimeType = assertOAuthImageBytes(bytes, image.mimeType);
         const dims = imageDimensions(bytes, mimeType);
         if (!dims) throw new ConvexError("Could not read image dimensions.");
         prepared.push({ index, image, bytes, mimeType, dims, operationId: `${operationId}:${index}` });
-      } catch (error) { results[index] = { photoId: null, ok: false, error: error instanceof Error ? error.message : "Invalid image." }; }
+      } catch (error) {
+        results[index] = { photoId: null, ok: false, error: !image.url && error instanceof ConvexError
+          ? error.message : "Moving could not confirm this attachment." };
+      }
     }
+    if (!prepared.length) return { results };
     let admissions: Array<{ uploadSessionId?: Id<"photoUploadSessions">; error?: string; code?: string; created?: boolean }>;
     try {
       const admissionResult = await ctx.runMutation(internal.photos.tryCreateUploadBatch, {
-        requestBytes: utf8Bytes(args.images),
+        requestBytes: utf8Bytes(images),
         files: prepared.map(p => ({ householdId: args.householdId, moveId: args.moveId, ...p.image.attachTo, operationId: p.operationId, originalStorageKey: `moves/${args.moveId}/photos/${crypto.randomUUID()}`, originalBucket: process.env.B2_BUCKET_NAME ?? "", expectedMimeType: p.mimeType, expectedSizeBytes: p.bytes.byteLength, derivativeUploads: [], expiresAt: Date.now() + 15 * 60 * 1000, apiActor })),
       });
       if (admissionResult.refusal) return { ...aiRefusal(admissionResult.refusal), results, storage: await ctx.runQuery(internal.usageLimits.summaryInternal, { householdId: args.householdId }) };
@@ -547,20 +566,35 @@ export const addImages = internalAction({
     for (const [position, p] of prepared.entries()) {
       const admission = admissions[position];
       if (!admission.uploadSessionId) { results[p.index] = { photoId: null, ok: false, error: admission.error, code: admission.code }; continue; }
+      const sha256 = await sha256Hex(Uint8Array.from(p.bytes));
       let uploadSessionId: Id<"photoUploadSessions"> | undefined;
       try {
         const init = await ctx.runAction(internal.photos.initUploadForActor, { householdId: args.householdId, moveId: args.moveId, ...p.image.attachTo, operationId: p.operationId, mimeType: p.mimeType, sizeBytes: p.bytes.byteLength, apiActor });
         if (init.refusal) return { ...aiRefusal(init.refusal), results, storage: init.storage };
         uploadSessionId = init.uploadSessionId as Id<"photoUploadSessions">;
-        if (init.replayedPhotoId) { results[p.index] = { photoId: init.replayedPhotoId, ok: true }; continue; }
+        if (init.replayedPhotoId) {
+          const readBack = await ctx.runQuery(internal.mcpToolsImages.readAttachedPhoto, {
+            householdId: args.householdId, moveId: args.moveId, photoId: init.replayedPhotoId as Id<"itemPhotos">,
+            attachTo: p.image.attachTo, caller: args.caller,
+          });
+          results[p.index] = { photoId: init.replayedPhotoId, ok: Boolean(readBack), readBack };
+          continue;
+        }
         const put = init.alreadyUploaded ? { ok: true, status: 200 } : await fetch(init.uploadUrl, { method: "PUT", headers: init.headers, body: new Blob([p.bytes.buffer as ArrayBuffer], { type: p.mimeType }) });
         if (!put.ok) throw new ConvexError(`upload PUT failed (${put.status})`);
-        const finalized = await ctx.runAction(internal.photos.finalizeUploadForActor, { householdId: args.householdId, moveId: args.moveId, uploadSessionId, width: p.dims.width, height: p.dims.height, caption: p.image.caption, source: "mcp", apiActor });
+        const finalized = await ctx.runAction(internal.photos.finalizeUploadForActor, { householdId: args.householdId, moveId: args.moveId, uploadSessionId, width: p.dims.width, height: p.dims.height, caption: p.image.caption, source: "mcp", originalHash: init.alreadyUploaded ? undefined : sha256, uploadTransport: "inline_base64", uploadClient: clientId ?? undefined, apiActor });
         if (finalized.refusal) return { ...aiRefusal(finalized.refusal), results, storage: finalized.storage };
-        results[p.index] = { photoId: finalized.photoId, ok: true };
+        const readBack = await ctx.runQuery(internal.mcpToolsImages.readAttachedPhoto, {
+          householdId: args.householdId, moveId: args.moveId, photoId: finalized.photoId as Id<"itemPhotos">,
+          attachTo: p.image.attachTo, caller: args.caller,
+        });
+        results[p.index] = { photoId: finalized.photoId, ok: Boolean(readBack), readBack };
       } catch (error) {
         if (uploadSessionId && admission.created) await ctx.runMutation(internal.photos.markUploadSessionFailed, { householdId: args.householdId, moveId: args.moveId, uploadSessionId, apiActor });
-        results[p.index] = { photoId: null, ok: false, error: error instanceof Error ? error.message : "Upload failed." };
+        const permissionLost = error instanceof ConvexError && typeof error.data === "object" && error.data?.code === "INVALID_UPLOAD";
+        results[p.index] = { photoId: null, ok: false, error: permissionLost
+          ? "This upload is no longer available to the current connection."
+          : "Moving could not confirm this attachment. Keep the original and retry the same operation." };
       }
     }
     return { results, uploadLimits: await ctx.runQuery(internal.usageLimits.policyInternal, { householdId: args.householdId }), storage: await ctx.runQuery(internal.usageLimits.summaryInternal, { householdId: args.householdId }) };
@@ -572,13 +606,14 @@ export const addImages = internalAction({
 // agent file a queued capture's already-uploaded photos onto the room or
 // transport its queue entry targets. Mirrors photos.updateEvidence's
 // target-setting over the subject bridge.
-const photoTargetValidator = v.object({
-  itemId: v.optional(v.id("items")),
-  boxId: v.optional(v.id("boxes")),
-  spaceId: v.optional(v.id("moveSpaces")),
-  transportResourceId: v.optional(v.id("transportResources")),
-  transportZoneId: v.optional(v.id("transportZones")),
-  room: v.optional(v.string()),
+export const readAttachedPhoto = internalQuery({
+  args: { ...mcpAssertMoveEditableArgs, photoId: v.id("itemPhotos"), attachTo: v.optional(uploadTargetValidator) },
+  handler: async (ctx, args) => {
+    const { visibility } = await requireMoveForSubject(ctx, args.caller.subject, args.householdId, args.moveId, "inventory:edit");
+    const photo = await ctx.db.get(args.photoId);
+    if (!photo || !canViewPhotoAssets(photo, visibility)) return null;
+    return photoReadBack(photo, { ...args, target: uploadTarget(args.attachTo) });
+  },
 });
 export const attachPhotosArgs = {
   ...publicationArgs,
@@ -586,12 +621,12 @@ export const attachPhotosArgs = {
   householdId: v.id("households"),
   moveId: v.id("moves"),
   photoIds: v.array(v.id("itemPhotos")),
-  attachTo: photoTargetValidator,
+  attachTo: uploadTargetValidator,
 };
 export const attachPhotos = aiMutation({
   args: attachPhotosArgs,
   handler: async (ctx, args) => {
-    await requireMoveForSubject(
+    const { visibility } = await requireMoveForSubject(
       ctx,
       args.caller.subject,
       args.householdId,
@@ -643,7 +678,7 @@ export const attachPhotos = aiMutation({
     }
 
     const now = Date.now();
-    const results: Array<{ photoId: string; ok: boolean; error?: string }> = [];
+    const results: Array<{ photoId: string; ok: boolean; error?: string; readBack?: unknown }> = [];
     for (const photoId of args.photoIds) {
       const photo = await ctx.db.get(photoId);
       if (
@@ -671,8 +706,67 @@ export const attachPhotos = aiMutation({
       }
       if (t.room !== undefined) patch.room = t.room.trim() || undefined;
       await patchItemPhoto(ctx, photo, patch);
-      results.push({ photoId: String(photoId), ok: true });
+      results.push({ photoId: String(photoId), ok: true, readBack: photoReadBack(await ctx.db.get(photoId), { ...args, visibility }) });
     }
     return { results };
   },
 });
+
+const thumbTarget = v.object({
+  kind: v.union(v.literal("item"), v.literal("box"), v.literal("space")),
+  id: v.string(),
+});
+
+export const resolveMainThumbs = internalQuery({
+  args: { principal: mcpPrincipalValidator, moveId: v.id("moves"), targets: v.array(thumbTarget) },
+  handler: async (ctx, args) => {
+    const { move, policy } = await requireMcpMove(ctx, args.principal, args.moveId, "inventory:read", "moving.evidence.read");
+    const ids = await Promise.all(args.targets.map(async ({ kind, id }) => {
+      const photoQuery = ctx.db.query("itemPhotos");
+      const itemId = kind === "item" ? ctx.db.normalizeId("items", id) : null;
+      const boxId = kind === "box" ? ctx.db.normalizeId("boxes", id) : null;
+      const spaceId = kind === "space" ? ctx.db.normalizeId("moveSpaces", id) : null;
+      const indexed = itemId ? photoQuery.withIndex("by_item_created", q => q.eq("itemId", itemId))
+        : boxId ? photoQuery.withIndex("by_box_created", q => q.eq("boxId", boxId))
+        : spaceId ? photoQuery.withIndex("by_space_created", q => q.eq("spaceId", spaceId))
+        : null;
+      if (!indexed) return null;
+      const photos = indexed.order("desc").filter(q => q.and(
+        q.eq(q.field("moveId"), move._id), q.eq(q.field("householdId"), move.householdId),
+        q.eq(q.field("archivedAt"), undefined), q.neq(q.field("derivativeRefs.thumb"), undefined),
+        q.neq(q.field("derivativeRefs.thumb"), q.field("originalStorageKey")),
+      ));
+      for await (const photo of photos) {
+        if (canViewPhotoAssets(photo, policy.visibility)) return photo._id;
+      }
+      return null;
+    }));
+    return { householdId: move.householdId, ids };
+  },
+});
+
+type ThumbTarget = { kind: "item" | "box" | "space"; id: string };
+
+export async function mainThumbUrls(ctx: ActionCtx, principal: McpPrincipal, moveId: Id<"moves">, targets: ThumbTarget[]): Promise<Map<string, string>> {
+  const urls = new Map<string, string>();
+  if (!targets.length) return urls;
+  try {
+    const { householdId, ids } = await ctx.runQuery(internal.mcpToolsImages.resolveMainThumbs, { principal, moveId, targets });
+    // Sign bounded groups so large legacy list pages do not fan out hundreds
+    // of concurrent media actions.
+    for (let offset = 0; offset < ids.length; offset += 12) {
+      await Promise.all(ids.slice(offset, offset + 12).map(async (photoId, index) => {
+        if (!photoId) return;
+        try {
+          const delivery = await ctx.runAction(internal.photos.getDisplayUrlForSubject, {
+            householdId, moveId, photoId, subject: principal.subject, variant: "thumb", exactThumb: true,
+          });
+          const url = aiMediaUrl("/api/media/display");
+          url.searchParams.set("token", await signMediaCapability("display", { source: delivery.url }, Math.min(delivery.expiresAt, Date.now() + 60_000)));
+          urls.set(targets[offset + index].id, url.href);
+        } catch { /* A missing derivative has a nullable thumbnail. */ }
+      }));
+    }
+  } catch { /* Context-only grants may list records without reading evidence. */ }
+  return urls;
+}

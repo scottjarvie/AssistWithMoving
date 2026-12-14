@@ -1,6 +1,6 @@
 # Assist With Moving agent guide
 
-Assist With Moving keeps move plans, places, inventory, evidence, decisions and Queue handoffs in one workspace. Connect with OAuth at https://movingmanifest.com/mcp. Call moving_describe_connection to inspect access, then moving_get_move_brief without a moveId to find accessible moves. Use moving_search_move_records before creating records. Save finished work with moving_save_complete_result and reuse the operationId on retry. If a Queue handoff needs a decision, use moving_ask_queue_question and let the person answer. Only the person can restore access at https://movingmanifest.com/settings/ai. Setup and tool guide https://movingmanifest.com/ai.
+Assist With Moving keeps move plans, places, inventory, evidence, decisions and Queue handoffs in one workspace. Connect with OAuth at https://movingmanifest.com/mcp. Call moving_describe_connection to inspect access, then moving_get_move_brief without a moveId to find accessible moves. Use moving_search_move_records before creating records. Save finished work with moving_save_complete_result and reuse the operationId on retry. If a Queue handoff needs a decision, use moving_ask_queue_question and let the person answer.
 
 New AI connections get all current and future powers with no end date unless earlier restricted, unreleased OAuth connections set a floor: every new connection starts with the limits of your most limited AI. Existing client ids keep their own limits. API keys use the limits deliberately chosen by the person; keys and OAuth AIs never feed each other’s floor. Use describe_connection (get_api_context for keys) for state, reason, end date, revision and active account identity. Use reduce_connection with opId and expectedVersion to remove powers, shorten an end date, pause or revoke only your own connection. You can never widen or restore access. Only the person can restore it at https://movingmanifest.com/settings/ai. Reconnecting never removes a limit. Archive and restore are allowed. For publishing and share links, Moving refuses obvious secrets and returns one summary with contact counts. Moving requires exact batch counts for detected contacts in acknowledgeContactDetails: {emails, phones, addresses}, accepted on the first call. Edits, additions, moves, duplicates and restores reachable by a share link also count as publishing and are checked before commit. A refused restore can use restorePrivately:true to revoke affected links. The person and AI can unpublish with any active grant. Household invitations stay website-only; money, messaging and permanent deletion stay off. When the person asks you to add work, use addedBy ai_on_request: it is ordinary Queue work. Your own work ideas use addedBy ai_suggestion and a reason; they wait in the Queue’s hidden-by-default AI-suggestions view. Only the person accepts or dismisses; you may withdraw your own suggestion before they act. Reopening never makes a person-reviewed suggestion withdrawable. Never archive a flagged item to hide its question. You must never answer or clear Needs your input: raise the flag with the exact question and release your claim, keeping the lifecycle state. The person’s answer or clear removes it. Draft record edits stay on their records as AI proposals. Propose suggestions may be removed without blocking requested work.
 
@@ -31,6 +31,11 @@ Use tools/list for granted tools and schemas. Names add `moving_`, except send_f
 - begin_media_upload
 - begin_media_upload_batch
 - finish_media_upload
+- attach_photos
+- upload_status
+- cancel_upload
+- cancel_batch
+- close_batch
 - upload_media_inline
 - walkthrough_promote_keepers
 - walkthrough_dismiss_staging
@@ -61,6 +66,9 @@ Use the website to archive a whole move or change household access. Tools
 cannot permanently delete, book, buy, sign or pay. Manual handoff: copy its bounded brief.
 
 ## Evidence uploads
+
+Use `moving_attach_photos` with `file` or `files`. Confirm with `readBack`.
+Follow the signed-in phone handoff when chat bytes are unavailable.
 
 On API-key doors, MCP agents should call `add_item_from_photo`, `upload_photo`,
 `upload_image` or `upload_evidence_images` with the existing `itemId` when known.

@@ -636,7 +636,7 @@ describe("stateless Moving MCP foundation", () => {
         filter: { photoIds: [fixture.privatePhotoId] },
         limit: 8,
       });
-      expect(hiddenPhotos).toEqual([]);
+      expect(hiddenPhotos).toEqual({ photos: [], totalCount: 0, nextCursor: null });
 
       await expect(
         fixture.t.query((internal as any).photos.getPhotoForDeliveryForSubject, {

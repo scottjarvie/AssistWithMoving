@@ -5,9 +5,9 @@ import { assertOAuthImageBytes, assertOAuthImageSource } from "../../convex/lib/
 const pngBytes = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAADZrBkAAAAADUlEQVR42mP8z8BQDwAFgwJ/lpQqNwAAAABJRU5ErkJggg==", "base64"));
 
 describe("OAuth MCP image ingress", () => {
-  it("returns an actionable ConvexError for remote URLs", () => {
+  it("directs a URL source to the guarded pull lane", () => {
     expect(() => assertOAuthImageSource({ url: "https://images.example/photo.png" })).toThrowError(ConvexError);
-    expect(() => assertOAuthImageSource({ url: "https://images.example/photo.png" })).toThrow(/pass base64 instead/i);
+    expect(() => assertOAuthImageSource({ url: "https://images.example/photo.png" })).toThrow(/use url without base64/i);
   });
   it("requires one base64 payload", () => {
     expect(() => assertOAuthImageSource({})).toThrowError(ConvexError);
