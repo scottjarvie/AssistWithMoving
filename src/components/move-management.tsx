@@ -69,9 +69,8 @@ export function ActiveMoveMenu({
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
-          size="icon"
+          size="icon-touch"
           variant="ghost"
-          className="size-8"
           aria-label={`Manage ${move.title}`}
           disabled={busy}
         >

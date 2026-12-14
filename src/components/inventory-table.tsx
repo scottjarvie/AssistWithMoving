@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  type FormEvent,
-  useCallback,
-  useMemo,
-  useState,
-} from "react";
+import { type FormEvent, useCallback, useMemo, useState } from "react";
 import {
   type ColumnDef,
   type ColumnFiltersState,
@@ -15,7 +10,10 @@ import {
 import { useMutation, useQuery } from "convex/react";
 import { useUrlSorting, useUrlState } from "@/components/url-state";
 import { usePhotoDisplayUrl } from "@/lib/use-photo-display-url";
-import { RecordPhotoPage, useRecordCover } from "@/components/photo-thumbnail-page";
+import {
+  RecordPhotoPage,
+  useRecordCover,
+} from "@/components/photo-thumbnail-page";
 import {
   ChevronRight,
   ClipboardList,
@@ -25,7 +23,7 @@ import {
   PackagePlus,
   PanelRightOpen,
   RotateCcw,
-  Search,
+  Ellipsis,
   Truck,
 } from "lucide-react";
 
@@ -34,16 +32,11 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { BulkInventoryIntake } from "@/components/bulk-inventory-intake";
 import { CpscRecallSheet } from "@/components/cpsc-recall-sheet";
 import { ItemDetailSheet } from "@/components/item-detail-sheet";
+import { ManifestTools, useManifest } from "./manifest-tools";
 import { MoveWorkspaceTabList } from "@/components/move-workspace-tab-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   type ColumnMeta,
@@ -61,10 +54,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import {
-  DispositionBadge,
-  StatusBadge,
-} from "@/components/ui/status-badges";
+import { DispositionBadge, StatusBadge } from "@/components/ui/status-badges";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useHashTab } from "@/components/use-hash-tab";
 import {
@@ -463,7 +453,11 @@ function InventoryItemCard({
           onCheckedChange={(checked) => onSelectedChange(checked === true)}
         />
       </label>
-      <ItemThumbnail householdId={householdId} moveId={moveId} itemId={item._id} />
+      <ItemThumbnail
+        householdId={householdId}
+        moveId={moveId}
+        itemId={item._id}
+      />
       <div className="min-w-0 flex-1">
         <p className="line-clamp-1 break-words text-sm font-medium leading-snug">
           {item.name}
@@ -532,9 +526,7 @@ function AssignResourceMenu({
           resourcesWithZones?.map(({ resource, zones }) => (
             <div key={resource._id}>
               <DropdownMenuItem
-                onSelect={() =>
-                  onAssign({ assignedResourceId: resource._id })
-                }
+                onSelect={() => onAssign({ assignedResourceId: resource._id })}
               >
                 {resource.name}
               </DropdownMenuItem>
@@ -561,13 +553,17 @@ function AssignResourceMenu({
 }
 
 export function InventoryTable({
+  heading: Heading = "h2",
   householdId,
   moveId,
 }: {
+  heading?: "h1" | "h2";
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
 }) {
-  const [search, setSearch] = useUrlState<string>("q", "");
+  const tools = useManifest();
+  const [moreActions, setMoreActions] = useState(false);
+  const { query: search, setQuery: setSearch } = tools;
   const [dispositionGroup, setDispositionGroup] = useUrlState<DispositionGroup>(
     "plan",
     "all",
@@ -651,9 +647,7 @@ export function InventoryTable({
       ),
     [dispositionFilteredItems, ownerFilter, savedFilter, search],
   );
-  // Apply the chosen sort preset. cardOnly DataTable shows no header-sort
-  // affordance, so this manual sort is the effective order (tanstack `sorting`
-  // stays empty here).
+  // The table can additionally sort by a column header.
   const sortedItems = useMemo(() => {
     const compare = compareBy(sortField);
     return [...filteredItems].sort((a, b) =>
@@ -1074,9 +1068,7 @@ export function InventoryTable({
         .map((column) => {
           const id =
             column.id ??
-            ("accessorKey" in column
-              ? String(column.accessorKey)
-              : undefined);
+            ("accessorKey" in column ? String(column.accessorKey) : undefined);
           if (!id || column.enableHiding === false) {
             return null;
           }
@@ -1106,6 +1098,7 @@ export function InventoryTable({
   const visibleColumnCount = hideableColumns.filter(
     (column) => columnVisibility[column.id] !== false,
   ).length;
+  const FilterHeading = Heading === "h1" ? "h2" : "h3";
   const hasActiveBrowseFilters =
     search.trim().length > 0 ||
     ownerFilter !== "all" ||
@@ -1124,17 +1117,16 @@ export function InventoryTable({
   return (
     <>
       <Card size="sm">
-        <CardHeader className="gap-0">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <CardTitle>Items</CardTitle>
-              <CardDescription className="hidden sm:block">
-                Every item in this move. Slice by disposition, search, classify
-                inline, or select rows to re-classify in a batch.
-              </CardDescription>
-            </div>
-            <CpscRecallSheet />
-          </div>
+        <CardHeader className="flex items-center justify-between gap-2">
+          <Heading className="font-heading text-base font-medium">Items</Heading>
+          <p className="text-xs text-muted-foreground" role="status">
+            {loadingItems
+              ? "Loading results…"
+              : filteredItems.length === totalItemCount
+                ? formatInventoryTaskCount("browse", totalItemCount)
+                : `${filteredItems.length} of ${totalItemCount} results`}
+            {selectedCount ? " · " + selectedCount + " selected" : ""}
+          </p>
         </CardHeader>
         <CardContent>
           <Tabs
@@ -1142,22 +1134,24 @@ export function InventoryTable({
             onValueChange={setActiveTaskTab}
             className="gap-2"
           >
-            <MoveWorkspaceTabList
-              tabs={inventoryTaskTabs.map((task) => {
-                const count = inventoryTaskCounts[task.value];
-                return {
-                  ...task,
-                  panelId: inventoryTaskPanels[task.value],
-                  count,
-                  countLabel:
-                    count === undefined
-                      ? undefined
-                      : formatInventoryTaskCount(task.value, count),
-                };
-              })}
-              activeValue={activeInventoryTask.value}
-              ariaLabel="Inventory task views"
-            />
+            {activeTaskTab !== "browse" && (
+              <MoveWorkspaceTabList
+                tabs={inventoryTaskTabs.map((task) => {
+                  const count = inventoryTaskCounts[task.value];
+                  return {
+                    ...task,
+                    panelId: inventoryTaskPanels[task.value],
+                    count,
+                    countLabel:
+                      count === undefined
+                        ? undefined
+                        : formatInventoryTaskCount(task.value, count),
+                  };
+                })}
+                activeValue={activeInventoryTask.value}
+                ariaLabel="Inventory task views"
+              />
+            )}
 
             {message ? (
               <p
@@ -1169,433 +1163,429 @@ export function InventoryTable({
               </p>
             ) : null}
 
-            <TabsContent
-              value="browse"
-              id="inventory-records"
-              className="space-y-2"
-            >
-              {/* Primary disposition facet — the headline slice. Counts come
-                  from the server facets and stay stable while a chip is active. */}
-              <div
-                role="group"
-                aria-label="Disposition filter"
-                className="flex gap-2 overflow-x-auto p-1 [scroll-padding-inline:12px]"
-              >
-                {dispositionGroupChips.map((chip) => {
-                  const active = dispositionGroup === chip.key;
-                  return (
-                    <button
-                      key={chip.key}
-                      type="button"
-                      className={`flex min-h-11 max-w-[min(18rem,calc(100vw-4rem))] shrink-0 items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors focus-visible:-outline-offset-3 ${
-                        active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-edge bg-background hover:bg-muted"
-                      }`}
-                      aria-pressed={active}
-                      onClick={() => setDispositionGroup(chip.key)}
-                      onFocus={(event) =>
-                        event.currentTarget.scrollIntoView?.({
-                          block: "nearest",
-                          inline: "nearest",
-                        })
-                      }
-                    >
-                      <span className="truncate font-medium">{chip.label}</span>
-                      <span
-                        className={`rounded px-1.5 text-xs tabular-nums ${
-                          active
-                            ? "bg-primary-foreground/20"
-                            : "bg-muted text-muted-foreground"
-                        }`}
-                      >
-                        {dispositionGroupCounts[chip.key]}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
+            {activeTaskTab === "browse" && (
               <section
-                aria-labelledby="inventory-filter-heading"
-                className="border-b border-border pb-2"
+                id="inventory-records"
+                aria-label="Inventory records"
+                className="space-y-2"
               >
-                <h3 id="inventory-filter-heading" className="sr-only">
-                  Find and filter
-                </h3>
-
-                <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_220px_auto]">
-                  <div className="relative h-11 min-w-0">
-                    <Search
-                      className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                      aria-hidden="true"
+                <ManifestTools
+                  state={tools}
+                  label="inventory"
+                  facets={[]}
+                  facetLabel="Inventory"
+                  sort={
+                    <SortMenu
+                      value={sortField}
+                      onChange={(field) => {
+                        setSortField(field);
+                        setSorting([]);
+                      }}
                     />
-                    <Input
-                      className="h-11 pl-8"
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      placeholder="Search items, rooms, people, categories"
-                      aria-label="Search inventory"
-                    />
-                  </div>
-                  <select
-                    className="h-11 rounded-md border border-input bg-background px-2 text-base md:text-sm"
-                    value={ownerFilter}
-                    aria-label="Owner or contact filter"
-                    onChange={(event) =>
-                      setOwnerFilter(event.target.value as InventoryOwnerFilter)
-                    }
-                  >
-                    <option value="all">All owners</option>
-                    <option value="unassigned">Unassigned</option>
-                    {ownerFilterOptions.map((owner) => (
-                      <option key={owner.id} value={owner.id}>
-                        {owner.name} - {owner.role}
-                      </option>
-                    ))}
-                  </select>
-                  <details className="border-b border-border md:border-0">
-                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
-                      <Columns3
-                        className="size-4 text-primary"
-                        aria-hidden="true"
-                      />
-                      Columns
-                      <span className="font-normal text-muted-foreground">
-                        {visibleColumnCount} shown
-                      </span>
-                    </summary>
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {hideableColumns.map((column) => {
-                        const visible = columnVisibility[column.id] !== false;
-                        return (
-                          <label
-                            key={column.id}
-                            className="flex min-h-11 items-center gap-2 rounded-md border border-border px-2 py-1.5 text-sm"
-                          >
-                            <Checkbox
-                              checked={visible}
-                              aria-label={`Toggle ${
-                                column.meta?.label ??
-                                columnLabels[column.id] ??
-                                column.id
-                              } column`}
-                              onCheckedChange={(checked) =>
-                                setColumnVisibility((current) => ({
-                                  ...current,
-                                  [column.id]: checked === true,
-                                }))
-                              }
-                            />
-                            <span>
-                              <span className="block font-medium">
-                                {column.meta?.label ??
-                                  columnLabels[column.id] ??
-                                  column.id}
-                              </span>
-                              {(column.meta?.description ??
-                                columnDescriptions[column.id]) ? (
-                                <span className="block text-xs leading-5 text-muted-foreground">
-                                  {column.meta?.description ??
-                                    columnDescriptions[column.id]}
-                                </span>
-                              ) : null}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </details>
-                </div>
-
-                <details className="md:hidden">
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
-                    Saved views
-                    <span className="font-normal text-muted-foreground">
-                      {activeSavedFilter?.label ?? "All inventory"}
-                    </span>
-                  </summary>
-                  <div className="mt-3 flex gap-2 overflow-x-auto pb-1 [scroll-padding-inline:12px]">
-                    {inventorySavedFilters.map((filter) => (
-                      <button
-                        key={filter.key}
-                        type="button"
-                        className={`min-h-11 max-w-[min(18rem,calc(100vw-4rem))] shrink-0 truncate rounded-md border px-3 py-2 text-left text-sm transition-colors focus-visible:-outline-offset-3 ${
-                          savedFilter === filter.key
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "border-edge bg-background hover:bg-muted"
-                        }`}
-                        title={filter.description}
-                        aria-pressed={savedFilter === filter.key}
-                        onClick={() => setSavedFilter(filter.key)}
-                        onFocus={(event) =>
-                          event.currentTarget.scrollIntoView?.({
-                            block: "nearest",
-                            inline: "nearest",
-                          })
-                        }
-                      >
-                        {filter.label}
-                      </button>
-                    ))}
-                  </div>
-                </details>
-
-                <div className="mt-3 hidden gap-2 md:flex md:flex-wrap">
-                  {inventorySavedFilters.map((filter) => (
-                    <button
-                      key={filter.key}
-                      type="button"
-                      className={`min-h-11 shrink-0 rounded-md border px-3 py-2 text-left text-sm transition-colors ${
-                        savedFilter === filter.key
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-edge bg-background hover:bg-muted"
-                      }`}
-                      title={filter.description}
-                      aria-pressed={savedFilter === filter.key}
-                      onClick={() => setSavedFilter(filter.key)}
-                    >
-                      {filter.label}
-                    </button>
-                  ))}
-                </div>
-              </section>
-
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold">Inventory records</h3>
-                  <p className="text-xs text-muted-foreground" role="status">
-                    {loadingItems
-                      ? "Loading results…"
-                      : filteredItems.length === totalItemCount
-                        ? `${totalItemCount} ${totalItemCount === 1 ? "result" : "results"}`
-                        : `${filteredItems.length} of ${totalItemCount} results`}
-                    {selectedCount ? ` · ${selectedCount} selected` : ""}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {hasActiveBrowseFilters && sortedItems.length > 0 && totalItemCount > 0 ? (
+                  }
+                  add={() => setActiveTaskTab("add")}
+                  addLabel="Add item"
+                  extra={
                     <Button
                       type="button"
-                      size="sm"
+                      size="icon-touch"
                       variant="ghost"
-                      onClick={clearBrowseFilters}
+                      aria-label="More item actions"
+                      aria-expanded={moreActions}
+                      aria-controls="item-actions"
+                      onClick={() => setMoreActions(!moreActions)}
                     >
-                      <RotateCcw aria-hidden="true" />
-                      Clear filters
+                      <Ellipsis />
                     </Button>
-                  ) : null}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setActiveTaskTab("bulk")}
-                  >
-                    <ClipboardList aria-hidden="true" />
-                    Bulk paste
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => setActiveTaskTab("add")}
-                  >
-                    <PackagePlus aria-hidden="true" />
-                    Add item
-                  </Button>
-                  <SortMenu value={sortField} onChange={setSortField} />
-                </div>
-              </div>
+                  }
+                  filtersActive={hasActiveBrowseFilters}
+                  filters={
+                    <>
+                      {/* Primary disposition facet — the headline slice. Counts come
+                  from the server facets and stay stable while a chip is active. */}
+                      <div
+                        role="group"
+                        aria-label="Disposition filter"
+                        className="flex gap-2 overflow-x-auto p-1 [scroll-padding-inline:12px]"
+                      >
+                        {dispositionGroupChips.map((chip) => {
+                          const active = dispositionGroup === chip.key;
+                          return (
+                            <button
+                              key={chip.key}
+                              type="button"
+                              className={`flex min-h-11 max-w-[min(18rem,calc(100vw-4rem))] shrink-0 items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors focus-visible:-outline-offset-3 ${
+                                active
+                                  ? "border-primary bg-primary text-primary-foreground"
+                                  : "border-edge bg-background hover:bg-muted"
+                              }`}
+                              aria-pressed={active}
+                              onClick={() => setDispositionGroup(chip.key)}
+                              onFocus={(event) =>
+                                event.currentTarget.scrollIntoView?.({
+                                  block: "nearest",
+                                  inline: "nearest",
+                                })
+                              }
+                            >
+                              <span className="truncate font-medium">
+                                {chip.label}
+                              </span>
+                              <span
+                                className={`rounded px-1.5 text-xs tabular-nums ${
+                                  active
+                                    ? "bg-primary-foreground/20"
+                                    : "bg-muted text-muted-foreground"
+                                }`}
+                              >
+                                {dispositionGroupCounts[chip.key]}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
 
-              <DataTable
-                data={sortedItems}
-                columns={columns}
-                getRowId={(item) => item._id}
-                onRowOpen={(item) => {
-                  setSelectedItemId(item._id);
-                  setDetailOpen(true);
-                }}
-                getRowOpenLabel={(item) => `Open ${item.name} details`}
-                ariaLabel="Inventory records table"
-                pagerLabel="Items"
-                enableRowSelection
-                loading={Boolean(loadingItems)}
-                sorting={sorting}
-                onSortingChange={setSorting}
-                columnFilters={columnFilters}
-                onColumnFiltersChange={setColumnFilters}
-                columnVisibility={columnVisibility}
-                onColumnVisibilityChange={setColumnVisibility}
-                rowSelection={rowSelection}
-                onRowSelectionChange={setRowSelection}
-                cardOnly
-                wrapPage={(rows, children) => (
-                  <RecordPhotoPage
-                    householdId={householdId}
-                    moveId={moveId}
-                    targetIds={rows.map((item) => item._id)}
+                      <section
+                        aria-labelledby="inventory-filter-heading"
+                        className="border-b border-border pb-2"
+                      >
+                        <FilterHeading id="inventory-filter-heading" className="sr-only">
+                          Find and filter
+                        </FilterHeading>
+
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <select
+                            className="h-11 min-w-0 rounded-md border border-input bg-background px-2 text-base md:text-sm"
+                            value={ownerFilter}
+                            aria-label="Owner or contact filter"
+                            onChange={(event) =>
+                              setOwnerFilter(
+                                event.target.value as InventoryOwnerFilter,
+                              )
+                            }
+                          >
+                            <option value="all">All owners</option>
+                            <option value="unassigned">Unassigned</option>
+                            {ownerFilterOptions.map((owner) => (
+                              <option key={owner.id} value={owner.id}>
+                                {owner.name} - {owner.role}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            aria-label="Saved views"
+                            value={savedFilter}
+                            title={activeSavedFilter?.description}
+                            onChange={(event) =>
+                              setSavedFilter(
+                                event.target.value as InventoryFilterKey,
+                              )
+                            }
+                            className="h-11 min-w-0 rounded-md border border-input bg-background px-2 text-base md:text-sm"
+                          >
+                            {inventorySavedFilters.map((filter) => (
+                              <option
+                                key={filter.key}
+                                value={filter.key}
+                                title={filter.description}
+                              >
+                                {filter.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {tools.list && (
+                          <details>
+                            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
+                              <Columns3
+                                className="size-4 text-primary"
+                                aria-hidden="true"
+                              />
+                              Columns
+                              <span className="font-normal text-muted-foreground">
+                                {visibleColumnCount} shown
+                              </span>
+                            </summary>
+                            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                              {hideableColumns.map((column) => {
+                                const visible =
+                                  columnVisibility[column.id] !== false;
+                                return (
+                                  <label
+                                    key={column.id}
+                                    className="flex min-h-11 items-center gap-2 rounded-md border border-border px-2 py-1.5 text-sm"
+                                  >
+                                    <Checkbox
+                                      checked={visible}
+                                      aria-label={`Toggle ${
+                                        column.meta?.label ??
+                                        columnLabels[column.id] ??
+                                        column.id
+                                      } column`}
+                                      onCheckedChange={(checked) =>
+                                        setColumnVisibility((current) => ({
+                                          ...current,
+                                          [column.id]: checked === true,
+                                        }))
+                                      }
+                                    />
+                                    <span>
+                                      <span className="block font-medium">
+                                        {column.meta?.label ??
+                                          columnLabels[column.id] ??
+                                          column.id}
+                                      </span>
+                                      {(column.meta?.description ??
+                                      columnDescriptions[column.id]) ? (
+                                        <span className="block text-xs leading-5 text-muted-foreground">
+                                          {column.meta?.description ??
+                                            columnDescriptions[column.id]}
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </details>
+                        )}
+                      </section>
+                    </>
+                  }
+                />
+                <div id="item-actions" hidden={!moreActions}>
+                  <div className="flex flex-wrap gap-2 [&_button]:min-h-11">
+                    <Button
+                      type="button"
+                      size="touch"
+                      variant="outline"
+                      onClick={() => {
+                        setMoreActions(false);
+                        setActiveTaskTab("bulk");
+                      }}
+                    >
+                      <ClipboardList aria-hidden="true" />
+                      Bulk paste
+                    </Button>
+                    <CpscRecallSheet />
+                  </div>
+                </div>
+                {hasActiveBrowseFilters && sortedItems.length > 0 && (
+                  <Button
+                    type="button"
+                    size="touch"
+                    variant="ghost"
+                    onClick={clearBrowseFilters}
                   >
-                    {children}
-                  </RecordPhotoPage>
+                    <RotateCcw aria-hidden="true" /> Clear filters
+                  </Button>
                 )}
-                renderMobileCard={({ row, selected, onSelectedChange }) => (
-                  <InventoryItemCard
-                    item={row}
-                    selected={selected}
-                    onSelectedChange={onSelectedChange}
-                    onOpenDetails={() => {
-                      setSelectedItemId(row._id);
-                      setDetailOpen(true);
-                    }}
-                    householdId={householdId}
-                    moveId={moveId}
-                  />
-                )}
-                batchActions={({ selectedRows, clearSelection }) => (
-                  <>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={batchBusy}
-                      onClick={() =>
-                        void handleBatchUpdate(
-                          { disposition: "take" },
-                          selectedRows,
-                          clearSelection,
-                        )
-                      }
-                    >
-                      Moving
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={batchBusy}
-                      onClick={() =>
-                        void handleBatchUpdate(
-                          { disposition: "sell" },
-                          selectedRows,
-                          clearSelection,
-                        )
-                      }
-                    >
-                      Sell
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={batchBusy}
-                      onClick={() =>
-                        void handleBatchUpdate(
-                          { disposition: "donate" },
-                          selectedRows,
-                          clearSelection,
-                        )
-                      }
-                    >
-                      Donate
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={batchBusy}
-                      onClick={() =>
-                        void handleBatchUpdate(
-                          { disposition: "dump" },
-                          selectedRows,
-                          clearSelection,
-                        )
-                      }
-                    >
-                      Trash
-                    </Button>
-                    <AssignResourceMenu
+
+                <DataTable
+                  data={sortedItems}
+                  columns={columns}
+                  getRowId={(item) => item._id}
+                  onRowOpen={(item) => {
+                    setSelectedItemId(item._id);
+                    setDetailOpen(true);
+                  }}
+                  getRowOpenLabel={(item) => `Open ${item.name} details`}
+                  ariaLabel="Inventory records table"
+                  pagerLabel="Items"
+                  enableRowSelection
+                  loading={Boolean(loadingItems)}
+                  sorting={sorting}
+                  onSortingChange={setSorting}
+                  columnFilters={columnFilters}
+                  onColumnFiltersChange={setColumnFilters}
+                  columnVisibility={columnVisibility}
+                  onColumnVisibilityChange={setColumnVisibility}
+                  rowSelection={rowSelection}
+                  onRowSelectionChange={setRowSelection}
+                  cardOnly={!tools.list}
+                  wrapPage={(rows, children) => (
+                    <RecordPhotoPage
                       householdId={householdId}
                       moveId={moveId}
-                      onAssign={(target) =>
-                        void handleBatchUpdate(
-                          target,
-                          selectedRows,
-                          clearSelection,
+                      targetIds={rows.map((item) => item._id)}
+                    >
+                      {children}
+                    </RecordPhotoPage>
+                  )}
+                  renderMobileCard={
+                    tools.list
+                      ? undefined
+                      : ({ row, selected, onSelectedChange }) => (
+                          <InventoryItemCard
+                            item={row}
+                            selected={selected}
+                            onSelectedChange={onSelectedChange}
+                            onOpenDetails={() => {
+                              setSelectedItemId(row._id);
+                              setDetailOpen(true);
+                            }}
+                            householdId={householdId}
+                            moveId={moveId}
+                          />
                         )
-                      }
-                    />
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button type="button" size="sm" variant="outline">
-                          More
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start">
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            void handleBatchUpdate(
-                              { status: "packed" },
-                              selectedRows,
-                              clearSelection,
-                            )
-                          }
-                        >
-                          Mark packed
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            void handleBatchUpdate(
-                              { status: "staged" },
-                              selectedRows,
-                              clearSelection,
-                            )
-                          }
-                        >
-                          Mark staged
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            void handleBatchFlag(
-                              {
-                                disposition: "personalTransport",
-                                requiresPersonalTransport: true,
-                              },
-                              selectedRows,
-                              clearSelection,
-                            )
-                          }
-                        >
-                          Personal transport
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            void handleBatchFlag(
-                              { needsReview: true },
-                              selectedRows,
-                              clearSelection,
-                            )
-                          }
-                        >
-                          Flag for review
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </>
-                )}
-                emptyState={
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1" role="status">
-                    <p className="text-sm text-muted-foreground">
-                      {totalItemCount === 0 ? "No inventory records yet" : "No inventory records match this view"}
-                    </p>
-                    {totalItemCount > 0 && hasActiveBrowseFilters ? (
-                      <Button type="button" variant="outline" className="min-h-11" onClick={clearBrowseFilters}>
-                        Clear filters
+                  }
+                  batchActions={({ selectedRows, clearSelection }) => (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={batchBusy}
+                        onClick={() =>
+                          void handleBatchUpdate(
+                            { disposition: "take" },
+                            selectedRows,
+                            clearSelection,
+                          )
+                        }
+                      >
+                        Moving
                       </Button>
-                    ) : null}
-                  </div>
-                }
-              />
-            </TabsContent>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={batchBusy}
+                        onClick={() =>
+                          void handleBatchUpdate(
+                            { disposition: "sell" },
+                            selectedRows,
+                            clearSelection,
+                          )
+                        }
+                      >
+                        Sell
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={batchBusy}
+                        onClick={() =>
+                          void handleBatchUpdate(
+                            { disposition: "donate" },
+                            selectedRows,
+                            clearSelection,
+                          )
+                        }
+                      >
+                        Donate
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={batchBusy}
+                        onClick={() =>
+                          void handleBatchUpdate(
+                            { disposition: "dump" },
+                            selectedRows,
+                            clearSelection,
+                          )
+                        }
+                      >
+                        Trash
+                      </Button>
+                      <AssignResourceMenu
+                        householdId={householdId}
+                        moveId={moveId}
+                        onAssign={(target) =>
+                          void handleBatchUpdate(
+                            target,
+                            selectedRows,
+                            clearSelection,
+                          )
+                        }
+                      />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" size="sm" variant="outline">
+                            More
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start">
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void handleBatchUpdate(
+                                { status: "packed" },
+                                selectedRows,
+                                clearSelection,
+                              )
+                            }
+                          >
+                            Mark packed
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void handleBatchUpdate(
+                                { status: "staged" },
+                                selectedRows,
+                                clearSelection,
+                              )
+                            }
+                          >
+                            Mark staged
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void handleBatchFlag(
+                                {
+                                  disposition: "personalTransport",
+                                  requiresPersonalTransport: true,
+                                },
+                                selectedRows,
+                                clearSelection,
+                              )
+                            }
+                          >
+                            Personal transport
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void handleBatchFlag(
+                                { needsReview: true },
+                                selectedRows,
+                                clearSelection,
+                              )
+                            }
+                          >
+                            Flag for review
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </>
+                  )}
+                  emptyState={
+                    <div
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1"
+                      role="status"
+                    >
+                      <p className="text-sm text-muted-foreground">
+                        {totalItemCount === 0
+                          ? "No inventory records yet"
+                          : "No inventory records match this view"}
+                      </p>
+                      {totalItemCount > 0 && hasActiveBrowseFilters ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11"
+                          onClick={clearBrowseFilters}
+                        >
+                          Clear filters
+                        </Button>
+                      ) : null}
+                    </div>
+                  }
+                />
+              </section>
+            )}
 
             <TabsContent value="add" id="add-inventory">
               <form

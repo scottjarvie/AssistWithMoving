@@ -84,7 +84,10 @@ export function FaqHashOpener() {
       const id = ANCHOR_ALIASES[raw] ?? raw;
       const target = document.getElementById(id);
       if (!target) return;
-      if (target instanceof HTMLDetailsElement) target.open = true;
+      // Old bookmarks may now point to a disclosure inside a broader answer.
+      for (let node: HTMLElement | null = target; node; node = node.parentElement) {
+        if (node instanceof HTMLDetailsElement) node.open = true;
+      }
       // Layout keeps moving while the page hydrates and fonts arrive, so align
       // again a few times — never after the person scrolls themselves.
       const align = () => {

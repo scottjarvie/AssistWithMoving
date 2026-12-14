@@ -82,12 +82,12 @@ function formatTime(ms: number) {
 }
 
 /**
- * The signed-in shell's one-tap **Add to Queue**: the shared Queue 2.0 Quick
+ * The Add menu’s **Ask your AI** action: the shared Queue 2.0 Quick
  * Capture sheet saving straight to canonical Queue work (what an AI reads with
  * list_queue_work), plus Watch my queue. Photo and voice capture into the
- * inventory capture inbox stays in the separate Add menu.
+ * inventory capture inbox stays in the same Add menu.
  */
-export function ShellQuickCapture() {
+export function ShellQuickCapture({ onPickMove }: { onPickMove: () => void }) {
   const router = useRouter();
   const convex = useConvex();
   const { householdId, moveId, selectedMove, activeMoves } = useMoveWorkspace();
@@ -125,10 +125,13 @@ export function ShellQuickCapture() {
       <button
         type="button"
         className="shell-queue-trigger"
-        onClick={() => router.push("/app/moves")}
+        onClick={() => {
+          onPickMove();
+          router.push("/app/moves");
+        }}
       >
         <Inbox aria-hidden="true" className="size-4" />
-        <span className="shell-queue-trigger-label">Add to Queue</span>
+        <span className="shell-queue-trigger-label">Ask your AI</span>
       </button>
     );
   }
@@ -312,7 +315,7 @@ export function ShellQuickCapture() {
       <QuickCaptureSheet
         key={moveId}
         siteName={QUEUE_SITE_NAME}
-        triggerLabel="Add to Queue"
+        triggerLabel="Ask your AI"
         initialDraft={{ text: "", context: initialContext }}
         onSave={save}
         recordPicker={MovePicker}

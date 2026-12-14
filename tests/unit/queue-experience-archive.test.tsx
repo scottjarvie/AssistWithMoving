@@ -13,6 +13,7 @@ type Notice = {
 };
 
 const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
   review: vi.fn(),
   saved: vi.fn(),
   toast: Object.assign(vi.fn<(_: string, options: Notice) => number>(), {
@@ -28,7 +29,8 @@ vi.mock("@/lib/toast", () => ({
 vi.mock("next/navigation", () => import("../helpers/live-navigation"));
 vi.mock("convex/react", () => ({
   useMutation: (ref: Parameters<typeof getFunctionName>[0]) =>
-    getFunctionName(ref) === "queue:reviewSuggestion" ? mocks.review : vi.fn(),
+    getFunctionName(ref) === "queue:reviewSuggestion" ? mocks.review :
+      getFunctionName(ref) === "queue:createDirective" ? mocks.create : vi.fn(),
   useQuery(ref: Parameters<typeof getFunctionName>[0]) {
     switch (getFunctionName(ref)) {
       case "users:current":
@@ -87,6 +89,35 @@ function expectArchive(index = 1) {
     action: "archive",
   });
 }
+
+describe("Queue drafts from Ideas", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/app/queue");
+  });
+
+  it("lets the person edit a starter and saves only on submit", async () => {
+    window.history.replaceState(null, "", "/app/queue?owner=me&idea=Finishing%20the%20kitchen");
+    const user = userEvent.setup();
+    render(<QueueExperience {...scope} />);
+    const input = screen.getByLabelText("What should your AI pick up next?");
+    expect(input).toHaveValue("What is still unboxed for the kitchen?");
+    expect(mocks.create).not.toHaveBeenCalled();
+    await user.type(input, " Include the pantry.");
+    await user.click(screen.getByRole("button", {name: "Save handoff"}));
+    expect(mocks.create).toHaveBeenCalledExactlyOnceWith({
+      ...scope, ownerUserId: "me", directive: "What is still unboxed for the kitchen? Include the pantry.",
+      idempotencyKey: expect.any(String),
+    });
+    expect(input).toHaveValue("");
+    expect(window.location.search).not.toContain("idea=");
+  });
+
+  it("ignores arbitrary text in the idea parameter", () => {
+    window.history.replaceState(null, "", "/app/queue?idea=unlisted");
+    render(<QueueExperience {...scope} />);
+    expect(screen.getByLabelText("What should your AI pick up next?")).toHaveValue("");
+  });
+});
 
 describe("QueueExperience handoff archive", () => {
   beforeEach(() => {

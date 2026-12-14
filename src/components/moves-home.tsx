@@ -4,7 +4,7 @@ import { type FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
-import { Check, Home, Info, Plus } from "lucide-react";
+import { Check, Home, Info, Plus, SlidersHorizontal } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -181,6 +181,7 @@ export function MovesHome() {
         );
       });
   }, [activeMoves, moveSearch, moveSort, statusFilter]);
+  const [showControls, setShowControls] = useState(false);
   const moveListFiltered = Boolean(moveSearch.trim()) || statusFilter !== "all";
   // The counts that used to be a strip of chips, said once in the list line.
   const statusCounts = (["active", "planning", "completed"] as const)
@@ -192,13 +193,26 @@ export function MovesHome() {
     .map(({ status, count }) => `${count} ${moveStatusMeta[status].label.toLowerCase()}`);
 
   return (
-    <div className="space-y-6 p-4 sm:p-6">
-      <header className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
+    <div className="space-y-3 p-3 sm:p-6">
+      <header className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             Your <em>moves</em>
           </h1>
         </div>
+        {activeMoves.length > 1 || moveListFiltered ? (
+          <Button
+            variant="outline"
+            size="icon-touch"
+            aria-label="Search, filter and sort moves"
+            aria-expanded={showControls}
+            aria-controls="move-controls"
+            className={moveListFiltered || moveSort !== "updated" ? "ring-2 ring-primary" : ""}
+            onClick={() => setShowControls(!showControls)}
+          >
+            <SlidersHorizontal />
+          </Button>
+        ) : null}
         <Button
           type="button"
           size="touch"
@@ -236,8 +250,10 @@ export function MovesHome() {
         </div>
       ) : null}
 
-      {activeMoves.length > 1 ? (
+      {activeMoves.length > 1 || moveListFiltered ? (
         <section
+          id="move-controls"
+          hidden={!showControls}
           aria-label="Move list controls"
           className="space-y-2"
         >
@@ -250,7 +266,7 @@ export function MovesHome() {
                 onChange={(event) => setMoveSearch(event.target.value)}
                 placeholder="Name or place"
                 aria-label="Search moves"
-                className="h-11 md:h-9"
+                className="h-11"
               />
             </label>
             <label className="grid gap-1.5 text-sm font-medium">
@@ -261,7 +277,7 @@ export function MovesHome() {
                   setStatusFilter(event.target.value as MoveStatusFilter)
                 }
                 aria-label="Filter moves by status"
-                className="h-11 min-w-0 rounded-lg border border-input bg-background px-2.5 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:h-9 md:text-sm"
+                className="h-11 min-w-0 rounded-lg border border-input bg-background px-2.5 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
               >
                 <option value="all">All statuses</option>
                 <option value="planning">Planning</option>
@@ -275,7 +291,7 @@ export function MovesHome() {
                 value={moveSort}
                 onChange={(event) => setMoveSort(event.target.value as MoveSort)}
                 aria-label="Sort moves"
-                className="h-11 min-w-0 rounded-lg border border-input bg-background px-2.5 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:h-9 md:text-sm"
+                className="h-11 min-w-0 rounded-lg border border-input bg-background px-2.5 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
               >
                 <option value="updated">Recently updated</option>
                 <option value="name">Move name</option>
@@ -292,7 +308,7 @@ export function MovesHome() {
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="touch"
                 onClick={() => {
                   setMoveSearch("");
                   setStatusFilter("all");
@@ -337,7 +353,7 @@ export function MovesHome() {
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="touch"
               className="mt-3"
               onClick={() => {
                 setMoveSearch("");
@@ -439,15 +455,14 @@ function MoveCard({
                   </span>
                 </TooltipTrigger>
                 <TooltipContent>
-                  This is your current move — actions like Add to Queue target
-                  it.
+                  New items and Queue requests go to this move.
                 </TooltipContent>
               </Tooltip>
             ) : null}
             <div className="min-w-0">
-              <CardTitle className="wrap-anywhere text-base font-semibold sm:text-lg">
+              <h2 className="wrap-anywhere text-base font-semibold sm:text-lg">
                 {move.title}
-              </CardTitle>
+              </h2>
               <CardDescription className="mt-0.5 wrap-anywhere">
                 {route || "Route not set"}
               </CardDescription>
@@ -488,7 +503,7 @@ function MoveIdTooltip({ moveId }: { moveId: Id<"moves"> }) {
           aria-label={`Move ID ${moveId} — click to copy`}
           // Testing/support affordance with hover-only feedback — hidden on
           // touch where it can't show its tooltip and only eats header width.
-          className="hidden size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
+          className="hidden size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();

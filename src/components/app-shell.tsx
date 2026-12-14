@@ -3,9 +3,8 @@ import Link from "next/link";
 
 import { AccountMenu } from "@/components/account-menu";
 import { BrandMark } from "@/components/brand-mark";
-import { MobileCaptureAction } from "@/components/mobile-capture-action";
+import { MobileCaptureAction, WorkspaceAddMenu } from "@/components/mobile-capture-action";
 import { MoveSwitcher } from "@/components/move-switcher";
-import { ShellQuickCapture } from "@/components/shell-quick-capture";
 import { ShellSectionEyebrow } from "@/components/shell-section-eyebrow";
 import { WorkspaceNav } from "@/components/workspace-nav";
 
@@ -48,11 +47,12 @@ export function AppShell({
             {workspaceEnabled ? <MoveSwitcher /> : null}
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {workspaceEnabled ? <ShellQuickCapture /> : null}
             {workspaceEnabled ? <AccountMenu /> : null}
           </div>
         </div>
       </header>
+
+      {workspaceEnabled ? <WorkspaceAddMenu /> : null}
 
       {/* Desktop left sidebar — fixed below the header, hidden on phone/tablet. */}
       <aside

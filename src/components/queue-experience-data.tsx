@@ -1,4 +1,6 @@
 "use client";
+import { movingParts } from "./landing/moving-content";
+import { movingPrompts, moreMovingPrompts } from "./landing/moving-prompts";
 import { QueueSuggestions } from "@/components/queue-suggestions";
 
 import { useEffect, useRef, useState } from "react";
@@ -122,6 +124,11 @@ export function QueueExperience({
   );
   const params = useSearchParams();
   const page = useUrlPage();
+  // Accept only a known starter. The person can edit it and check the move
+  // and Queue owner before saving with the normal submit button.
+  const idea = params?.get("idea");
+  const starter = idea && [...movingPrompts, ...moreMovingPrompts, ...movingParts]
+    .find(entry => entry.title === idea)?.prompt;
   const suggestionsVisible = params?.get("suggestions") === "1";
   const archivedVisible = suggestionsVisible && params?.get("archived") === "1";
   const activeState = readQueueView(params?.get("state"));
@@ -334,6 +341,7 @@ export function QueueExperience({
         directive,
         idempotencyKey: crypto.randomUUID(),
       });
+      if (idea) updateQueueUrl(url => url.searchParams.delete("idea"), "replace");
       toastSaved("Handoff saved for your AI");
       return true;
     } catch (error) {
@@ -453,6 +461,7 @@ export function QueueExperience({
 
   return (
     <QueueDesk
+      initialDirective={starter || ""}
       items={items}
       selectedState={activeState}
       onStateChange={(state) =>

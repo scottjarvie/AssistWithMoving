@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { FileCheck2 } from "lucide-react";
 
-import { AddToQueueButton } from "@/components/add-to-queue-button";
 import { MoveOperationsNav } from "@/components/move-operations-nav";
 import { MoveWorkspaceHeader } from "@/components/move-workspace-header";
 import { useMoveWorkspace } from "@/components/move-workspace-context";
@@ -25,7 +24,6 @@ export function QueueWorkspacePage() {
       <MoveOperationsNav />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <AddToQueueButton variant="inline" scopedToCurrentMove />
         {moveId ? (
           <Button asChild variant="ghost" size="sm">
             <Link href={moveWorkspacePath(moveId, "ai-review")}>

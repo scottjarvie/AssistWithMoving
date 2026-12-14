@@ -17,6 +17,7 @@ vi.mock("@/components/account-menu", () => ({
   AccountMenu: () => <button type="button">Account menu</button>,
 }));
 vi.mock("@/components/mobile-capture-action", () => ({
+  WorkspaceAddMenu: () => null,
   MobileCaptureAction: () => <button type="button">Add</button>,
 }));
 vi.mock("@/components/workspace-capture", () => ({ WorkspaceCapture: () => null }));
@@ -49,6 +50,7 @@ describe("AppShell responsive workspace header", () => {
       name: "A deliberately long current move title",
     });
 
+    expect(screen.queryByText("Add to Queue")).toBeNull();
     expect(home).toContainElement(wordmark);
     expect(wordmark).toHaveClass("hidden", "sm:inline");
     expect(moveTrigger.parentElement).toHaveClass("min-w-0", "flex-1");

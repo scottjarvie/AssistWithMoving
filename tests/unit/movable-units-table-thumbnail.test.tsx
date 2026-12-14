@@ -52,6 +52,12 @@ it("uses the first photo as the cover and opens the full gallery without opening
     url: `https://example.test/${photoId}/detail`,
   }));
   const { rerender } = render(<MovableUnitsTable {...{ householdId, moveId }} />);
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByText("open")).toBeNull();
+  act(() => screen.getByRole("button", {name: "Select several"}).click());
+  expect(screen.getByRole("checkbox")).toBeVisible();
+  act(() => screen.getByRole("button", {name: "End selection"}).click());
+  expect(screen.queryByRole("checkbox")).toBeNull();
   const buttons = screen.getAllByRole("button", { name: "View photos" });
   await act(async () => {});
   expect(fixture.sign).toHaveBeenCalledExactlyOnceWith({ householdId, moveId, photoIds: ["cover-test"] });

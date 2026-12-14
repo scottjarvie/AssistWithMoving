@@ -143,7 +143,7 @@ describe("QueueDesk", () => {
       screen.getByText("A Queue API key is set up"),
     ).toBeInTheDocument();
     expect(screen.getByText(/cannot tell whether an AI client is currently online/i)).toBeInTheDocument();
-    expect(screen.getByText(/Nothing runs until an AI claims it/i)).toBeInTheDocument();
+    expect(screen.getByText(/for your AI to pick up later/i)).toBeInTheDocument();
 
     await user.type(
       screen.getByLabelText("What should your AI pick up next?"),
@@ -250,7 +250,8 @@ describe("QueueDesk", () => {
       onOwnerScopeChange,
     });
 
-    expect(screen.getAllByText("Alex's Queue")).toHaveLength(2);
+    expect(screen.getByText("Alex's Queue")).toBeVisible();
+    await user.click(screen.getByRole("button", {name: "Filter"}));
     await user.selectOptions(screen.getByLabelText("Queue owner"), "user_2");
     expect(onOwnerScopeChange).toHaveBeenCalledWith("user_2");
   });
@@ -349,7 +350,7 @@ describe("QueueDesk", () => {
     expect(screen.getByLabelText("What should your AI pick up next?")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Save handoff" })).toBeDisabled();
     expect(
-      screen.getByText("Choose one person's Queue before saving a handoff."),
+      screen.getByText("Choose one person's Queue in Filter first."),
     ).toBeInTheDocument();
   });
 

@@ -11,7 +11,7 @@ export function ExpandablePrompt({ prompt }: { prompt: string }) {
       onClick={() => setOpen(!open)}
       className="moving-ladder-prompt block min-h-11 w-full text-left"
     >
-      <span className={open ? undefined : "line-clamp-3"}>{prompt}</span>
+      <span className={open ? undefined : "line-clamp-2"}>{prompt}</span>
     </button>
   );
 }

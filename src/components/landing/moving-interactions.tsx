@@ -7,12 +7,12 @@ import { MovingPromptLadder } from "./moving-prompt-ladder";
 
 export function MovingParts() {
   const [part, setPart] = useState(0);
-  const panel = (i: number) => (
+  const panel = (i: number, phone = false) => (
     <div className="moving-part-panel">
       <MovingDrawing kind={i} />
       <div>
         <p className="moving-tags">{movingParts[i].tags}</p>
-        <h3>{movingParts[i].title}</h3>
+        {!phone && <h2>{movingParts[i].title}</h2>}
         <dl>
           <div>
             <dt>Your AI</dt>
@@ -53,7 +53,7 @@ export function MovingParts() {
       <div className="moving-phone-parts">
         {movingParts.map((p, i) => (
           <div className="moving-fold" key={p.title}>
-            <h3>
+            <h2>
               <button
                 type="button"
                 aria-expanded={part === i}
@@ -63,9 +63,9 @@ export function MovingParts() {
                 {p.title}
                 <span aria-hidden="true">{part === i ? "−" : "+"}</span>
               </button>
-            </h3>
+            </h2>
             <div id={`moving-part-${i}`} hidden={part !== i}>
-              {panel(i)}
+              {panel(i, true)}
             </div>
           </div>
         ))}

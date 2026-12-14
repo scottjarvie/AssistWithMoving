@@ -68,7 +68,10 @@ describe("the /ai page family (Law 24)", () => {
     Element.prototype.scrollIntoView = scroll;
     render(
       <>
-        <details id="other-ways"><summary>Other ways</summary><p>Doors</p></details>
+        <details id="troubleshooting">
+          <summary>Help</summary>
+          <details id="other-ways"><summary>Other ways</summary><p>Doors</p></details>
+        </details>
         <FaqHashOpener />
       </>,
     );
@@ -80,6 +83,7 @@ describe("the /ai page family (Law 24)", () => {
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
     expect(entry.open).toBe(true);
+    expect(document.getElementById("troubleshooting")).toHaveAttribute("open");
 
     await act(async () => {
       window.location.hash = "#%E0%A4%A";

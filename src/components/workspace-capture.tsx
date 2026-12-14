@@ -12,7 +12,6 @@ export function WorkspaceCapture() {
     !moveId ||
     !(
       path === "/app/dashboard" ||
-      path === "/app/moves" ||
       path === `/app/moves/${moveId}` ||
       path === `/app/moves/${moveId}/capture`
     )

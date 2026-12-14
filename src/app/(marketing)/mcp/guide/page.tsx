@@ -163,9 +163,9 @@ const workflowRules = `1. describe_connection when no tools are listed — it sa
 export default function McpPage() {
   return (
     <PublicPageChrome
-      title="Connect an AI you choose to Assist With Moving tools."
-      description="The canonical endpoint uses OAuth sign-in and creates a full-access grant with no end date by default. You can narrow or revoke it in AI connections. Three other doors exist for compatibility, keys, and local use; their catalogs are not the same."
-      primaryAction={{ href: "/ai/start", label: "Start AI setup" }}
+      title="MCP reference"
+      description="Use the OAuth endpoint for sign-in. A scoped API key gives local tools a separate set of permissions."
+      primaryAction={{ href: "/ai", label: "Connect your AI" }}
       secondaryAction={{
         href: "/settings/ai",
         label: "AI connections",
@@ -175,14 +175,7 @@ export default function McpPage() {
       <PublicBand>
         <div className="grid gap-8 lg:grid-cols-[0.75fr_1.25fr]">
           <div className="min-w-0">
-            <h2 className="manifest-title">
-              Paste the address, sign in, <em>review the connection</em>
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              An OAuth-capable AI can connect without the person handling a raw
-              secret. Settings manages the grant, revocation, and the API-key
-              fallback for local or headless tools.
-            </p>
+            <h2 className="manifest-title">OAuth <em>endpoint</em></h2>
           </div>
           <div className="min-w-0">
             <SnippetBlock
@@ -190,16 +183,20 @@ export default function McpPage() {
               text={remoteEndpointUrl}
               buttonLabel="Copy endpoint"
             />
+            <details>
+              <summary className="min-h-11 cursor-pointer py-3">OAuth setup example</summary>
             <SnippetBlock
               title="OAuth-capable clients"
               text={remoteOAuthExample}
               buttonLabel="Copy OAuth setup"
             />
+            </details>
           </div>
         </div>
       </PublicBand>
 
       <PublicBand>
+        <Link href="/api" className="inline-flex min-h-11 items-center text-primary lg:hidden">REST API fallback</Link>
         <h2 className="manifest-title mb-4">
           The <em>details</em>
         </h2>
@@ -369,7 +366,7 @@ function SnippetBlock({
 
 function McpVisual() {
   return (
-    <div className="lg:rounded-md lg:border lg:border-border lg:bg-card lg:p-4">
+    <div className="hidden rounded-md border border-border bg-card p-4 lg:block">
       <div className="flex items-center justify-between border-b border-border pb-3">
         <p className="text-lg font-semibold">Your AI calls tools</p>
       </div>

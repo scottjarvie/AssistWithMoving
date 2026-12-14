@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  useRef,
-  useState,
-  useEffect,
-  type ReactNode,
-} from "react";
+import { useId, useRef, useState, useEffect, type ReactNode } from "react";
 import {
   ArrowDownUp,
   ChevronDown,
@@ -41,13 +36,20 @@ export type ManifestState = ReturnType<typeof useManifest>;
  * Search, filter, order and layout for one list, all kept in the address. Give
  * a second list on the same page its own `prefix`.
  */
-export function useManifest(prefix = "", defaultLayout: "list" | "cards" = "cards") {
+export function useManifest(
+  prefix = "",
+  defaultLayout: "list" | "cards" = "cards",
+) {
   const [query, setQuery] = useUrlState<string>(`${prefix}q`, "");
   const [facet, setFacet] = useUrlState<string>(`${prefix}group`, "");
   const [order, setOrder] = useUrlState<string>(`${prefix}order`, "");
-  const [layout, setLayout] = useUrlState<string>(`${prefix}layout`, defaultLayout, {
-    keepPage: true,
-  });
+  const [layout, setLayout] = useUrlState<string>(
+    `${prefix}layout`,
+    defaultLayout,
+    {
+      keepPage: true,
+    },
+  );
   const reverse = order === "reverse";
   const list = layout === "list";
 
@@ -80,6 +82,8 @@ export function ManifestTools({
   add,
   addLabel,
   extra,
+  filters,
+  filtersActive,
 }: {
   state: ManifestState;
   label: string;
@@ -89,6 +93,8 @@ export function ManifestTools({
   add?: () => void;
   addLabel?: string;
   extra?: ReactNode;
+  filters?: ReactNode;
+  filtersActive?: boolean;
 }) {
   const {
     query,
@@ -104,7 +110,9 @@ export function ManifestTools({
   const [searching, setSearching] = useState(Boolean(query));
   const [filtering, setFiltering] = useState(false);
   const [focusSearch, setFocusSearch] = useState(false);
-  const narrowed = Boolean(facet);
+  const narrowed = filtersActive ?? Boolean(facet);
+  const searchId = useId();
+  const filterId = useId();
   const showSearch = searching || Boolean(query);
   useEffect(() => {
     if (focusSearch && showSearch) input.current?.focus();
@@ -118,6 +126,7 @@ export function ManifestTools({
           size="icon-touch"
           aria-label={`Search ${label}`}
           aria-expanded={showSearch}
+          aria-controls={showSearch ? searchId : undefined}
           onClick={() => {
             if (showSearch) setQuery("");
             setFocusSearch(!showSearch);
@@ -143,6 +152,7 @@ export function ManifestTools({
           variant="outline"
           size="icon-touch"
           aria-expanded={filtering}
+          aria-controls={filtering ? filterId : undefined}
           aria-label={narrowed ? "Filter (active)" : "Filter"}
           className={narrowed ? "ring-2 ring-focus" : ""}
           onClick={() => setFiltering(!filtering)}
@@ -170,11 +180,12 @@ export function ManifestTools({
         )}
         {extra}
       </div>
-      {(showSearch || filtering) && (
+      {(showSearch || (filtering && facets.length > 0)) && (
         <div className="flex gap-2 [&>*]:h-11 [&>*]:min-w-0 [&>*]:flex-1 [&>*]:rounded-lg [&>*]:border [&>*]:border-edge [&>*]:bg-background [&>*]:px-2">
           {showSearch && (
             <input
               ref={input}
+              id={searchId}
               type="search"
               value={query}
               aria-label={`Search ${label}`}
@@ -183,8 +194,9 @@ export function ManifestTools({
               onChange={(event) => setQuery(event.target.value)}
             />
           )}
-          {filtering && (
+          {filtering && facets.length > 0 && (
             <select
+              id={filters ? undefined : filterId}
               aria-label={facetLabel}
               value={facet}
               onChange={(event) => setFacet(event.target.value)}
@@ -195,6 +207,11 @@ export function ManifestTools({
               ))}
             </select>
           )}
+        </div>
+      )}
+      {filtering && filters && (
+        <div id={filterId} className="space-y-2">
+          {filters}
         </div>
       )}
     </div>

@@ -65,7 +65,12 @@ export function ItemsPageContent() {
       {loadingMoves ? (
         <Skeleton className="h-44 rounded-md" />
       ) : moveId ? (
-        <InventoryTable key={moveId} householdId={householdId} moveId={moveId} />
+        <InventoryTable
+          heading="h1"
+          key={moveId}
+          householdId={householdId}
+          moveId={moveId}
+        />
       ) : (
         <NoActiveMove
           title="No active move"

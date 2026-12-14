@@ -92,7 +92,7 @@ export function UpdatesReleaseList({
         </button>
       </div>
 
-      <p className="mb-3 max-w-3xl text-sm leading-6 text-muted-foreground">
+      <p className="sr-only sm:not-sr-only sm:mb-3 sm:max-w-3xl sm:text-sm sm:leading-6 sm:text-muted-foreground">
         {readingMode === "quick"
           ? "Quick read shows one outcome sentence per change."
           : "Learn the changes adds what changed, why it matters, and where to find it."}
@@ -106,52 +106,51 @@ export function UpdatesReleaseList({
 
           return (
             <article
-              // A closed release ends right after its 44px "Read more" row.
-              className={cn("min-w-0 scroll-mt-6 pt-4", releaseOpen ? "pb-5" : "pb-1")}
+              className={cn("min-w-0 scroll-mt-6 pt-1", releaseOpen ? "pb-5" : "pb-3")}
               id={entryId}
               key={`${entry.version}-${entry.releasedAt}`}
             >
               <div
-                className="flex min-w-0 flex-col gap-1"
+                className="flex min-w-0 flex-col"
               >
-                <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3">
                   <a
-                    className="relative font-mono text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-full after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
+                    className="inline-flex min-h-11 min-w-11 items-center font-mono text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     href={`#${entryId}`}
                   >
                     v{entry.version}
                   </a>
                   <time
-                    className="shrink-0 font-mono text-sm text-muted-foreground"
+                    className="mr-auto shrink-0 font-mono text-sm text-muted-foreground"
                     dateTime={entry.releasedAt}
                   >
                     {formatReleaseDate(entry.releasedAt, entry.timezone)}
                   </time>
+                  <button
+                    type="button"
+                    aria-expanded={releaseOpen}
+                    aria-controls={bodyId}
+                    aria-label={`${releaseOpen ? "Show less" : "Read more"} about v${entry.version}`}
+                    onClick={() =>
+                      setOpenReleases((current) => ({
+                        ...current,
+                        [entryId]: !releaseOpen,
+                      }))
+                    }
+                    className="group inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-sm text-sm font-semibold text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex size-7 items-center justify-center rounded-full border border-primary/40 bg-primary/10"
+                    >
+                      <ChevronDown className="size-4 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+                    </span>
+                    <span className="hidden sm:inline">{releaseOpen ? "Show less" : "Read more"}</span>
+                  </button>
                 </div>
-                <h2 className="break-words text-xl font-semibold tracking-normal sm:text-2xl">
+                <h2 className="break-words text-lg font-semibold tracking-normal sm:text-2xl">
                   {entry.title}
                 </h2>
-                <button
-                  type="button"
-                  aria-expanded={releaseOpen}
-                  aria-controls={bodyId}
-                  aria-label={`${releaseOpen ? "Show less" : "Read more"} about v${entry.version}`}
-                  onClick={() =>
-                    setOpenReleases((current) => ({
-                      ...current,
-                      [entryId]: !releaseOpen,
-                    }))
-                  }
-                  className="group inline-flex min-h-11 w-fit items-center gap-2 rounded-sm text-sm font-semibold text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex size-7 items-center justify-center rounded-full border border-primary/40 bg-primary/10"
-                  >
-                    <ChevronDown className="size-4 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" />
-                  </span>
-                  {releaseOpen ? "Show less" : "Read more"}
-                </button>
               </div>
 
               <div id={bodyId} hidden={!releaseOpen}>

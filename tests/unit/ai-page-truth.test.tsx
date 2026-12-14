@@ -58,7 +58,7 @@ describe("AI guidance truth", () => {
       }),
     ).toBeVisible();
     expect(
-      screen.getByText(/Your assistant then opens Assist With Moving so you can sign in/),
+      screen.getByText(/Earlier limits still apply/),
     ).toHaveTextContent(/Connecting grants full access, including future scopes, with no\s+end date by default/);
     expect(screen.getByText("Your connection’s access")).toBeInTheDocument();
     expect(
@@ -102,25 +102,16 @@ describe("AI guidance truth", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("makes the FAQ the backbone: permissions, limits, refusals, status, doors and tools are one question each", () => {
+  it("keeps four common questions and all detailed references reachable", () => {
     const { container } = render(<AiAssistantPage />);
-
-    const questions = [...container.querySelectorAll("#ai-faq-list > details")].map((entry) => [
-      entry.id,
-      entry.querySelector("summary")?.textContent,
+    const entries = container.querySelectorAll("#ai-faq-list > details");
+    expect([...entries].map(entry => entry.id)).toEqual([
+      "which-ai", "permissions", "troubleshooting", "no-connection",
     ]);
-    expect(questions).toEqual([
-      ["which-ai", "Which AI can I use?"],
-      ["permissions", "What can my AI do here, and how do I limit it?"],
-      ["boundaries", "What can’t my AI do?"],
-      ["safety", "How is my move kept safe?"],
-      ["troubleshooting", "My AI lost a tool or got refused. What now?"],
-      ["no-connection", "No connection? Hand the work over by copy and paste"],
-      ["checked", "What works today, and what is unfinished?"],
-      ["other-ways", "Are there other ways to connect?"],
-      ["tools", "What are the AI Tools (MCP)?"],
-      ["for-your-ai", "Is there a version of this page for my AI?"],
-    ]);
+    for (const id of ["boundaries", "safety", "checked", "other-ways", "tools", "for-your-ai"]) {
+      expect(container.querySelector("#ai-faq-list details details#" + id)).not.toBeNull();
+    }
+    expect(container.querySelectorAll("#steps li")).toHaveLength(4);
     // Every FAQ marker is the site's drawn chevron, never the browser triangle.
     for (const summary of container.querySelectorAll("#ai-faq-list summary")) {
       expect(summary).toHaveAttribute("data-marker", "own");
@@ -131,7 +122,7 @@ describe("AI guidance truth", () => {
     render(<AiAssistantPage />);
 
     expect(screen.getAllByText(/describe_connection/).length).toBeGreaterThan(0);
-    expect(screen.getByText("What can’t my AI do?")).toBeVisible();
+    expect(screen.getByText("What can’t my AI do?")).toBeInTheDocument();
     expect(
       screen.getByText(
         /Permanently delete anything, or delete your account/,
@@ -165,7 +156,7 @@ describe("AI guidance truth", () => {
 
     expect(
       screen.getByText(
-        "No connection? Hand the work over by copy and paste",
+        "Can I use my AI without connecting?",
       ),
     ).toBeVisible();
     expect(
@@ -178,17 +169,17 @@ describe("AI guidance truth", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Connect your chosen AI, then review its access.",
+        name: "Sign in to get started",
       }),
     ).toBeVisible();
     expect(
       screen.getByText("https://movingmanifest.com/mcp"),
     ).toBeVisible();
     expect(
-      screen.getByText(/none has completed a\s+full run yet, so the connection is Partial/),
+      screen.getByText(/Support is Partial/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/You do not need a connection at all to hand work over/),
+      screen.getByText(/copy a Queue brief/),
     ).toBeInTheDocument();
   });
 });
