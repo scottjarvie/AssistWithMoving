@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MoveWorkspaceValue } from "@/components/move-workspace-context";
 import type { Id } from "../../convex/_generated/dataModel";
 
+const replace = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({useRouter:()=>({replace})}));
 const featureFlagState = vi.hoisted(() => ({
   enabled: true,
 }));
@@ -196,8 +198,7 @@ describe("move workspace task tabs", () => {
     );
     expect(screen.getByRole("tab", { name: "Saved work" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Readiness" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "People" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Defaults" })).toBeInTheDocument();
+    expect(screen.getByText("Questions")).toBeInTheDocument();
     expect(
       screen.getByText(
         "Answer unresolved move questions before they affect packing, estimates, or packets.",
@@ -228,15 +229,15 @@ describe("move workspace task tabs", () => {
     expect(screen.queryByText("Decision questions surface")).not.toBeInTheDocument();
   });
 
-  it("opens overview defaults when routed to the planning defaults hash", async () => {
+  it("opens Configure defaults when routed to the planning defaults hash", async () => {
     window.history.replaceState(
       null,
       "",
       "/app/moves/move_123#planning-defaults"
     );
 
-    render(<MoveOverviewPage />);
-
+    render(<MoveConfigurePage />);
+    expect(screen.getByRole("tab", { name: "People" })).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: "Defaults" })).toHaveAttribute(
         "data-state",
@@ -420,81 +421,17 @@ describe("move workspace task tabs", () => {
     expect(screen.queryByText("Photo review surface")).not.toBeInTheDocument();
   });
 
-  it("opens load plan on the board instead of stacking resources and AI suggestions", () => {
+  it("renders just one planner and forwards legacy planning links to proposals", async () => {
+    window.history.replaceState(null,"","/app/moves/move_123/load-plan#ai-planning-suggestions");
     render(<LoadPlanWorkspacePage />);
-
-    expect(screen.getByRole("tab", { name: "Board" })).toHaveAttribute(
-      "data-state",
-      "active"
-    );
-    expect(screen.getByRole("tab", { name: "Resources" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "AI suggestions" })).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Assign boxes and zones on the load board before editing resources.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Load board surface")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Transport resources surface")
-    ).not.toBeInTheDocument();
+    expect(screen.getByText("Load board surface")).toBeVisible();
+    await waitFor(()=>expect(replace).toHaveBeenCalledWith("/app/moves/move_123/ai-review#ai-planning-suggestions"));
   });
 
-  it("opens load plan resources when routed to the transport hash", async () => {
-    window.history.replaceState(
-      null,
-      "",
-      "/app/moves/move_123/load-plan#transport-resources"
-    );
-
-    render(<LoadPlanWorkspacePage />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Resources" })).toHaveAttribute(
-        "data-state",
-        "active"
-      )
-    );
-    expect(screen.getByText("Transport resources surface")).toBeInTheDocument();
-    expect(screen.queryByText("Load board surface")).not.toBeInTheDocument();
-  });
-
-  it("opens load plan resources when routed to transport setup subtasks", async () => {
-    window.history.replaceState(
-      null,
-      "",
-      "/app/moves/move_123/load-plan#add-transport-resource"
-    );
-
-    render(<LoadPlanWorkspacePage />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Resources" })).toHaveAttribute(
-        "data-state",
-        "active"
-      )
-    );
-    expect(screen.getByText("Transport resources surface")).toBeInTheDocument();
-    expect(screen.queryByText("Load board surface")).not.toBeInTheDocument();
-  });
-
-  it("opens load plan AI suggestions when routed to the planning hash", async () => {
-    window.history.replaceState(
-      null,
-      "",
-      "/app/moves/move_123/load-plan#ai-planning-suggestions"
-    );
-
-    render(<LoadPlanWorkspacePage />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "AI suggestions" })).toHaveAttribute(
-        "data-state",
-        "active"
-      )
-    );
-    expect(screen.getByText("AI planning surface")).toBeInTheDocument();
-    expect(screen.queryByText("Load board surface")).not.toBeInTheDocument();
+  it("opens load suggestions within AI proposals",async () => {
+    window.history.replaceState(null,"","/app/moves/move_123/ai-review#ai-planning-suggestions");
+    render(<AiReviewWorkspacePage/>);
+    expect(await screen.findByText("AI planning surface")).toBeVisible();
   });
 
   it("opens packets on the builder and keeps claims separate", () => {

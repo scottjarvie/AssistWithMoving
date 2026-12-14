@@ -1,3 +1,4 @@
+import { ExpandablePrompt } from "./expandable-prompt";
 import { MovingIcon } from "@/components/icons/MovingIcon";
 import { PromptLevelPips } from "@/components/tasteKit/TasteKit";
 import { CopyPromptButton } from "./copy-prompt-button";
@@ -17,10 +18,12 @@ export function MovingPromptLadder({
   prompts,
   label,
   titles = true,
+  expandable = false,
 }: {
   prompts: readonly MovingPrompt[];
   label: string;
   titles?: boolean;
+  expandable?: boolean;
 }) {
   return (
     <div>
@@ -44,7 +47,11 @@ export function MovingPromptLadder({
                 {titles ? <strong>{title}</strong> : null}
                 <PromptLevelPips level={level} />
               </div>
-              <div className="moving-ladder-prompt">{prompt}</div>
+              {expandable ? (
+                <ExpandablePrompt prompt={prompt} />
+              ) : (
+                <div className="moving-ladder-prompt">{prompt}</div>
+              )}
             </div>
             <CopyPromptButton prompt={prompt} />
           </li>

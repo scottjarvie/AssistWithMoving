@@ -63,10 +63,6 @@ export default function PrivacyPage() {
             paths, private notes, sensitive photos, values, and serial numbers
             unless the selected packet mode or owner permissions allow them.
           </p>
-          <p>
-            This page is a product privacy overview for launch readiness. Formal
-            legal policy text should be reviewed before broad commercial launch.
-          </p>
           <h2 className="manifest-title text-foreground">
             Privacy questions and requests
           </h2>

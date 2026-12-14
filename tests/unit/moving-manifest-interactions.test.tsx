@@ -155,7 +155,10 @@ describe("Moving manifest controls", () => {
     expect(shortTime(today - 30 * 86400000, today)).not.toMatch(/ago/);
   });
   it("keeps controls out of accordion summaries", () => {
-    const { container } = render(<MovingFaq />);
+    const { container, rerender } = render(<MovingFaq />);
+    expect(container.querySelectorAll("summary")).toHaveLength(4);
+    expect(container.querySelector("a[href='/faq']")).toBeTruthy();
+    rerender(<MovingFaq standalone />);
     expect(container.querySelectorAll("summary").length).toBeGreaterThan(10);
     expect(container.querySelector("summary button")).toBeNull();
   });

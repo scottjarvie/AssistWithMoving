@@ -41,11 +41,11 @@ export type ManifestState = ReturnType<typeof useManifest>;
  * Search, filter, order and layout for one list, all kept in the address. Give
  * a second list on the same page its own `prefix`.
  */
-export function useManifest(prefix = "") {
+export function useManifest(prefix = "", defaultLayout: "list" | "cards" = "cards") {
   const [query, setQuery] = useUrlState<string>(`${prefix}q`, "");
   const [facet, setFacet] = useUrlState<string>(`${prefix}group`, "");
   const [order, setOrder] = useUrlState<string>(`${prefix}order`, "");
-  const [layout, setLayout] = useUrlState<string>(`${prefix}layout`, "", {
+  const [layout, setLayout] = useUrlState<string>(`${prefix}layout`, defaultLayout, {
     keepPage: true,
   });
   const reverse = order === "reverse";
@@ -66,7 +66,7 @@ export function useManifest(prefix = "") {
     reverse,
     setReverse: (next: boolean) => setOrder(next ? "reverse" : ""),
     list,
-    setList: (next: boolean) => setLayout(next ? "list" : ""),
+    setList: (next: boolean) => setLayout(next ? "list" : "cards"),
     filter,
   };
 }

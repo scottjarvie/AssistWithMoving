@@ -1,9 +1,10 @@
 "use client";
 
 import { csvCell, downloadCsv } from "@/lib/csv";
+import { PrintMovePicker, usePrintMove } from "./print-move";
 import Link from "next/link";
 import { useConvexAuth, useQuery } from "convex/react";
-import { ArrowLeft, Download, Printer, ShieldCheck } from "lucide-react";
+import { Download, Printer, ShieldCheck } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -31,14 +32,15 @@ type PcsPacket = NonNullable<
 type PcsItem = PcsPacket["sections"]["hhgItems"][number];
 
 export function PrintablePcsPacket({
-  householdId,
-  moveId,
+  householdId: requestedHousehold,
+  moveId: requestedMove,
   mode = "submission",
 }: {
   householdId?: string;
   moveId?: string;
   mode?: PcsPacketMode;
 }) {
+  const { householdId, moveId, loading: loadingMove } = usePrintMove(requestedHousehold, requestedMove);
   const auth = useConvexAuth();
   const packet = useQuery(
     api.pcsPackets.getForMove,
@@ -52,28 +54,7 @@ export function PrintablePcsPacket({
   );
   const ownerMode = mode === "owner";
 
-  if (!householdId || !moveId) {
-    return (
-      <div className="p-4 sm:p-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>PCS packet</CardTitle>
-            <CardDescription>
-              Select a move from the dashboard before exporting a PCS packet.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline">
-              <Link href="/app/dashboard#documentation-packets">
-                <ArrowLeft aria-hidden="true" />
-                Dashboard
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  if (!householdId || !moveId) return <PrintMovePicker loading={loadingMove} />;
 
   return (
     <div className="p-4 sm:p-6">

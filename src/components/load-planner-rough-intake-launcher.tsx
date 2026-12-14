@@ -46,7 +46,12 @@ export function RoughMovableUnitIntakeLauncher({
   useEffect(() => {
     const anchor = anchorRef.current;
     // Child effects run first: if the intake already took focus, keep it.
-    if (open && focusOnOpen && anchor && !anchor.contains(document.activeElement)) {
+    if (
+      open &&
+      focusOnOpen &&
+      anchor &&
+      !anchor.contains(document.activeElement)
+    ) {
       anchor.focus();
     }
   }, [focusOnOpen, open]);
@@ -59,16 +64,13 @@ export function RoughMovableUnitIntakeLauncher({
         data-rough-intake-anchor=""
         role="region"
         aria-label="Rough unit intake"
-        className="outline-none"
+        className="w-full outline-none"
       >
         <LazyChunkBoundary label="rough unit intake">
           {(attempt) => {
             const RoughMovableUnitIntake = roughIntakeAttempts(attempt);
             return (
-              <RoughMovableUnitIntake
-                {...props}
-                focusOnMount={focusOnOpen}
-              />
+              <RoughMovableUnitIntake {...props} focusOnMount={focusOnOpen} />
             );
           }}
         </LazyChunkBoundary>
@@ -77,36 +79,20 @@ export function RoughMovableUnitIntakeLauncher({
   }
 
   return (
-    <div className="rounded-md bg-muted/40 p-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <ClipboardPaste
-              className="size-4 text-primary"
-              aria-hidden="true"
-            />
-            Rough unit intake
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Paste boxes and large loose pieces first; add exact contents later,
-            or copy the list for your assistant.
-          </p>
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            setFocusOnOpen(true);
-            onOpen();
-          }}
-          onFocus={preloadRoughMovableUnitIntake}
-          onPointerEnter={preloadRoughMovableUnitIntake}
-        >
-          <ClipboardPaste aria-hidden="true" />
-          Paste a rough list
-        </Button>
-      </div>
-    </div>
+    <Button
+      type="button"
+      size="icon-touch"
+      aria-label="Paste a rough list"
+      title="Paste a rough list"
+      variant="outline"
+      onClick={() => {
+        setFocusOnOpen(true);
+        onOpen();
+      }}
+      onFocus={preloadRoughMovableUnitIntake}
+      onPointerEnter={preloadRoughMovableUnitIntake}
+    >
+      <ClipboardPaste aria-hidden="true" />
+    </Button>
   );
 }

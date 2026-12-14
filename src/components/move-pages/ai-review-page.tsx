@@ -1,5 +1,6 @@
 "use client";
 
+import { AiPlanningSuggestions } from "@/components/ai-planning-suggestions";
 import { AiJobMonitor } from "@/components/ai-job-monitor";
 import { AiPhotoIntake } from "@/components/ai-photo-intake";
 import { AiReviewQueue } from "@/components/ai-review-queue";
@@ -14,6 +15,7 @@ import { useHashTab } from "@/components/use-hash-tab";
 import { flagEnabled } from "@/lib/feature-flags";
 
 const aiReviewTabHashes = {
+  "#ai-planning-suggestions": "planning",
   "#ai-photo-intake": "photos",
   "#ai-review-queue": "queue",
   "#ai-text-intake": "text",
@@ -26,6 +28,7 @@ const aiReviewTabs = [
     description:
       "Approve or reject pending AI proposals before they change move data.",
   },
+  { value: "planning", label: "Load & estimates" },
   {
     value: "text",
     label: "Text intake",
@@ -64,6 +67,9 @@ export function AiReviewWorkspacePage() {
 
         <TabsContent value="queue">
           <AiReviewQueue householdId={householdId} moveId={moveId} />
+        </TabsContent>
+        <TabsContent value="planning">
+          <AiPlanningSuggestions householdId={householdId} moveId={moveId} />
         </TabsContent>
         <TabsContent value="text">
           <AiTextIntake householdId={householdId} moveId={moveId} />

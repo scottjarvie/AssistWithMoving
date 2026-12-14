@@ -22,7 +22,7 @@ import {
 } from "@/components/queue-experience";
 import { describeMutationError } from "@/lib/mutation-error";
 import { defaultQueueOwnerScope } from "@/lib/queue-owner-scope";
-import { toastError, toastSaved } from "@/lib/toast";
+import { toast, toastError, toastSaved } from "@/lib/toast";
 
 type QueueListResult = FunctionReturnType<typeof api.queue.listForMove>;
 type CaptureListResult = FunctionReturnType<
@@ -346,8 +346,25 @@ export function QueueExperience({
   }
 
   async function handleCancel(item: QueueDeskItem) {
+    // A manager may archive another person's handoff, but only its owner
+    // can restore it. In that case let Undo cancel before the write.
+    const delegated = item.ownerUserId !== currentUser?._id;
+    if (delegated) {
+      toast("Archiving handoff in 6 seconds", {
+        duration: 6000,
+        closeButton: false,
+        actionButtonStyle: { minWidth: 44, minHeight: 44 },
+        action: { label: "Undo", onClick: () => toastSaved("Handoff kept") },
+        onAutoClose: () => { void archive(item, false); },
+      });
+      return true;
+    }
+    return archive(item, true);
+  }
+
+  async function archive(item: QueueDeskItem, canRestore: boolean) {
     try {
-      await reviewSuggestion({
+      const archived = await reviewSuggestion({
         householdId,
         moveId,
         queueItemId: item.id as Id<"queueItems">,
@@ -355,7 +372,32 @@ export function QueueExperience({
         expectedVersion: item.version ?? 1,
         operationId: crypto.randomUUID(),
       });
-      toastSaved("Handoff archived");
+      if (!canRestore) {
+        toastSaved("Handoff archived");
+        return true;
+      }
+      toast("Handoff archived", {
+        duration: 6000,
+        closeButton: false,
+        actionButtonStyle: { minWidth: 44, minHeight: 44 },
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            try {
+              await reviewSuggestion({
+                householdId, moveId,
+                queueItemId: item.id as Id<"queueItems">,
+                action: "restore",
+                expectedVersion: archived.version,
+                operationId: crypto.randomUUID(),
+              });
+              toastSaved("Handoff restored");
+            } catch (error) {
+              toastError(describeMutationError(error, "Could not restore the handoff."));
+            }
+          },
+        },
+      });
       return true;
     } catch (error) {
       toastError(

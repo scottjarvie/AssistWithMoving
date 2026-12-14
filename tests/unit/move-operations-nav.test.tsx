@@ -25,7 +25,7 @@ describe("MoveOperationsNav", () => {
   it("links the Plan workspace (Layout Studio) from the move operations nav", () => {
     render(<MoveOperationsNav />);
 
-    expect(screen.getByRole("link", { name: "Plan" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Floor plan" })).toHaveAttribute(
       "href",
       "/app/moves/move_123/plan",
     );
@@ -36,7 +36,7 @@ describe("MoveOperationsNav", () => {
 
     const { rerender } = render(<MoveOperationsNav />);
 
-    expect(screen.getByRole("link", { name: "Plan" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Floor plan" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -51,7 +51,7 @@ describe("MoveOperationsNav", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("link", { name: "Plan" })).not.toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Floor plan" })).not.toHaveAttribute(
       "aria-current",
     );
   });

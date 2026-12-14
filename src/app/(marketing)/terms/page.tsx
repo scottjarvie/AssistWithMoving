@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ClipboardList, FileWarning, ShieldAlert, UserCheck } from "lucide-react";
+import { ClipboardList, ShieldAlert, UserCheck } from "lucide-react";
 
 import {
   FeatureGrid,
@@ -29,11 +29,6 @@ const termsCards = [
     copy: "AI suggestions can be useful, but they are estimates and drafts. Human review is required before relying on them.",
     icon: ShieldAlert,
   },
-  {
-    title: "Launch-stage terms",
-    copy: "This page is product-facing terms scaffolding and should be replaced or reviewed before broad commercial launch.",
-    icon: FileWarning,
-  },
 ];
 
 export default function TermsPage() {
@@ -47,9 +42,6 @@ export default function TermsPage() {
       </PublicBand>
       <PublicBand>
         <div className="max-w-4xl space-y-4 text-sm leading-7 text-muted-foreground">
-          <h2 className="manifest-title text-foreground">
-            Practical terms for launch
-          </h2>
           <p>
             Users should verify PCS entitlements, transportation-office
             requirements, mover restrictions, employer reimbursement rules, and

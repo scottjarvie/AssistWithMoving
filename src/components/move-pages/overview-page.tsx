@@ -1,12 +1,13 @@
 "use client";
 
-import { MovePeopleManager } from "@/components/move-people-manager";
+import { MoveOperationsNav } from "@/components/move-operations-nav";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { MoveQuestionsPanel } from "@/components/move-questions-panel";
 import { MovePlanningResultsPanel } from "@/components/move-planning-results-panel";
 import { MoveWorkspaceTabList } from "@/components/move-workspace-tab-list";
 import { MoveWorkspaceHeader } from "@/components/move-workspace-header";
 import { PackingDebtDashboard } from "@/components/packing-debt-dashboard";
-import { PlanningDefaultsPanel } from "@/components/planning-defaults-panel";
 import { useMoveWorkspace } from "@/components/move-workspace-context";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useHashTab } from "@/components/use-hash-tab";
@@ -15,8 +16,6 @@ const overviewTabHashes = {
   "#planning-results": "results",
   "#move-questions": "decisions",
   "#packing-debt": "readiness",
-  "#move-contacts": "people",
-  "#planning-defaults": "defaults",
 } as const;
 
 const overviewTabs = [
@@ -38,30 +37,34 @@ const overviewTabs = [
     description:
       "Review packing debt and move health when you need the big picture.",
   },
-  {
-    value: "people",
-    label: "People",
-    description:
-      "Manage contacts, roles, and responsibility outside the decision list.",
-  },
-  {
-    value: "defaults",
-    label: "Defaults",
-    description:
-      "Set reusable planning rules that steer inventory and AI suggestions.",
-  },
 ];
 
 export function MoveOverviewPage() {
-  const { householdId, moveId, selectedMove } = useMoveWorkspace();
+  const { householdId, moveId } = useMoveWorkspace();
   const [activeTab, setActiveTab] = useHashTab("decisions", overviewTabHashes);
 
+  const router = useRouter();
+  useEffect(() => {
+    function forwardLegacyLink() {
+      const hash = window.location.hash;
+      if (
+        moveId &&
+        (hash === "#move-contacts" || hash === "#planning-defaults")
+      ) {
+        router.replace(`/app/moves/${moveId}/configure${hash}`);
+      }
+    }
+    forwardLegacyLink();
+    window.addEventListener("hashchange", forwardLegacyLink);
+    return () => window.removeEventListener("hashchange", forwardLegacyLink);
+  }, [moveId, router]);
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <MoveWorkspaceHeader
-        title={selectedMove?.title ?? "Move overview"}
-        description="What still needs a decision, who is involved, and the defaults that steer packing, packets, and AI suggestions."
+        title="Questions"
+        description="Review open questions, saved work and packing readiness."
       />
+      <MoveOperationsNav />
       <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4">
         <MoveWorkspaceTabList tabs={overviewTabs} activeValue={activeTab} />
 
@@ -73,12 +76,6 @@ export function MoveOverviewPage() {
         </TabsContent>
         <TabsContent value="readiness">
           <PackingDebtDashboard householdId={householdId} moveId={moveId} />
-        </TabsContent>
-        <TabsContent value="people">
-          <MovePeopleManager householdId={householdId} moveId={moveId} />
-        </TabsContent>
-        <TabsContent value="defaults">
-          <PlanningDefaultsPanel householdId={householdId} moveId={moveId} />
         </TabsContent>
       </Tabs>
     </div>

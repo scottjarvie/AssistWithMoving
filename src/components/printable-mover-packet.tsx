@@ -1,9 +1,10 @@
 "use client";
 
 import { csvCell, downloadCsv } from "@/lib/csv";
+import { PrintMovePicker, usePrintMove } from "./print-move";
 import Link from "next/link";
 import { useConvexAuth, useQuery } from "convex/react";
-import { ArrowLeft, Download, Printer, ShieldCheck } from "lucide-react";
+import { Download, Printer, ShieldCheck } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -30,14 +31,15 @@ type MoverPacket = NonNullable<
 type MoverBox = MoverPacket["sections"]["allBoxes"][number];
 
 export function PrintableMoverPacket({
-  householdId,
-  moveId,
+  householdId: requestedHousehold,
+  moveId: requestedMove,
   mode = "movingCompany",
 }: {
   householdId?: string;
   moveId?: string;
   mode?: MoverPacketMode;
 }) {
+  const { householdId, moveId, loading: loadingMove } = usePrintMove(requestedHousehold, requestedMove);
   const auth = useConvexAuth();
   const packet = useQuery(
     api.moverPackets.getForMove,
@@ -50,28 +52,7 @@ export function PrintableMoverPacket({
       : "skip"
   );
 
-  if (!householdId || !moveId) {
-    return (
-      <div className="p-4 sm:p-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Mover packet</CardTitle>
-            <CardDescription>
-              Select a move before exporting a mover or load crew packet.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline">
-              <Link href="/app/dashboard#documentation-packets">
-                <ArrowLeft aria-hidden="true" />
-                Dashboard
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  if (!householdId || !moveId) return <PrintMovePicker loading={loadingMove} />;
 
   return (
     <div className="p-4 sm:p-6">

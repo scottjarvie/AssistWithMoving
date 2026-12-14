@@ -27,7 +27,7 @@ export function MoveWorkspaceTabList({
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto pb-1">
-        <TabsList className="min-w-max" aria-label={ariaLabel}>
+        <TabsList className="min-w-max min-h-[50px]" aria-label={ariaLabel}>
           {tabs.map((tab) => {
             const hasCount = tab.count !== undefined;
             return (
@@ -35,7 +35,7 @@ export function MoveWorkspaceTabList({
                 key={tab.value}
                 value={tab.value}
                 {...(tab.panelId ? { "aria-controls": tab.panelId } : null)}
-                className={hasCount ? "gap-2" : undefined}
+                className="min-h-11 min-w-11 gap-2 px-3 text-muted-foreground"
                 aria-label={
                   hasCount
                     ? `${tab.label}: ${tab.countLabel ?? tab.count}`
@@ -59,7 +59,7 @@ export function MoveWorkspaceTabList({
         </TabsList>
       </div>
       {activeTab?.description ? (
-        <p className="text-sm text-muted-foreground">{activeTab.description}</p>
+        <p className="sr-only">{activeTab.description}</p>
       ) : null}
     </div>
   );

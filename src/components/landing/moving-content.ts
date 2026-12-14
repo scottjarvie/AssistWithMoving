@@ -9,6 +9,7 @@ export const movingParts: readonly (MovingPrompt & {
 })[] = [
   {
     title: "Start the move",
+    topic: "Places",
     tags: "Moves · Places",
     ai: "Helps frame where, when and why.",
     kept: "Move context, places and saved planning results.",
@@ -27,6 +28,7 @@ export const movingParts: readonly (MovingPrompt & {
   },
   {
     title: "Pack and label",
+    topic: "Pack",
     tags: "Boxes · Items",
     ai: "Suggests box contents and spots duplicates.",
     kept: "Box codes, contents and printable QR labels.",
@@ -45,6 +47,7 @@ export const movingParts: readonly (MovingPrompt & {
   },
   {
     title: "Keep the proof",
+    topic: "Papers",
     tags: "Evidence · Items",
     ai: "Helps organize photos and source checks.",
     kept: "Private photos, condition notes and supporting evidence.",

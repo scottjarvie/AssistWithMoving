@@ -12,8 +12,9 @@ export class StorageFailSoft extends Component<{ children: ReactNode }, { failed
   static getDerivedStateFromError() { return { failed: true }; }
   render() { return this.state.failed ? <p>Storage is temporarily unavailable.</p> : this.props.children; }
 }
-export function StorageMeter({ householdId }: { householdId: Id<"households"> }) {
+export function StorageMeter({ householdId, compact }: { householdId: Id<"households">; compact?: boolean }) {
   const storage = useQuery(api.usageLimits.forHousehold, { householdId });
+  if (compact) return <>{storage?.line ?? "Counting…"}</>;
   return <section className="rounded border p-4 my-4"><h3>Storage</h3><p>{storage?.line ?? "Storage is still being counted."}</p>{storage?.ready && typeof storage.usedBytes === "number" && typeof storage.capBytes === "number" && <progress className="h-1 w-full" aria-label="Storage used" value={Math.min(storage.usedBytes, storage.capBytes)} max={storage.capBytes || 1} />}</section>;
 }
 

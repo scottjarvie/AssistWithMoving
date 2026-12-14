@@ -29,7 +29,7 @@ describe("the /ai page family (Law 24)", () => {
     const tabs = screen.getByRole("navigation", { name: "Your AI" });
     expect(within(tabs).getByRole("link", { name: "Ideas" })).toHaveAttribute("aria-current", "page");
     expect(within(tabs).getByRole("link", { name: "Connect" })).not.toHaveAttribute("aria-current");
-    expect(screen.getByRole("heading", { name: /Things to ask/ })).toBeVisible();
+    expect(screen.getByRole("heading", { name: /Ideas for your AI/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Copy prompt: Find everything marked sell/ })).toBeVisible();
     expect(screen.getByText(/Find everything marked sell/)).toBeVisible();
   });

@@ -187,6 +187,9 @@ export const movingFaqs: Faq[] = [
 ];
 
 export function MovingFaq({ standalone = false }: { standalone?: boolean }) {
+  const questions = standalone ? movingFaqs : movingFaqs.filter((faq, index) =>
+    index < 3 || faq.question === "How much does it cost?"
+  );
   return (
     <section id="faq" aria-label="Frequently Asked Questions" className="py-6">
       {!standalone && (
@@ -198,7 +201,7 @@ export function MovingFaq({ standalone = false }: { standalone?: boolean }) {
         </div>
       )}
       <div id="moving-faq-list" className="manifest-faq">
-        {movingFaqs.map((faq) => (
+        {questions.map((faq) => (
           <details key={faq.question}>
             <summary data-marker="own">{faq.question}</summary>
             <div className="max-w-3xl px-5 pb-5 text-sm leading-7 text-muted-foreground">
@@ -206,10 +209,10 @@ export function MovingFaq({ standalone = false }: { standalone?: boolean }) {
             </div>
           </details>
         ))}
-        <details>
+        {standalone ? <details>
           <summary data-marker="own">How do I change my assistant’s access?</summary>
           <AiAccessFaq />
-        </details>
+        </details> : <Link className="moving-text-button" href="/faq">All questions →</Link>}
       </div>
     </section>
   );

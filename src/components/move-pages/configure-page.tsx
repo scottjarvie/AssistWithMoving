@@ -1,5 +1,7 @@
 "use client";
 
+import { MovePeopleManager } from "@/components/move-people-manager";
+import { PlanningDefaultsPanel } from "@/components/planning-defaults-panel";
 import { useMemo } from "react";
 import { useQuery } from "convex/react";
 
@@ -17,6 +19,8 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useHashTab } from "@/components/use-hash-tab";
 
 const configureTabHashes = {
+  "#move-contacts": "people",
+  "#planning-defaults": "defaults",
   "#start": "start",
   "#end": "end",
   "#transport": "transport",
@@ -113,6 +117,8 @@ export function MoveConfigurePage() {
           ? `${counts.household} members`
           : undefined,
     },
+    {value:"people", label:"People"},
+    {value:"defaults", label:"Defaults"},
   ];
 
   return (
@@ -184,6 +190,12 @@ export function MoveConfigurePage() {
 
         <TabsContent value="household">
           <MoveParticipantsManager householdId={householdId} moveId={moveId} />
+        </TabsContent>
+        <TabsContent value="people">
+          <MovePeopleManager householdId={householdId} moveId={moveId} />
+        </TabsContent>
+        <TabsContent value="defaults">
+          <PlanningDefaultsPanel householdId={householdId} moveId={moveId} />
         </TabsContent>
       </Tabs>
     </div>

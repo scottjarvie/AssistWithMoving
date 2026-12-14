@@ -1,5 +1,6 @@
 "use client";
 
+import { PrintMovePicker, usePrintMove } from "./print-move";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { useState } from "react";
@@ -13,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
-  CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
@@ -32,14 +32,15 @@ import {
 import { moveBoxesPath } from "@/lib/move-links";
 
 export function PrintableBoxLabels({
-  householdId,
-  moveId,
+  householdId: requestedHousehold,
+  moveId: requestedMove,
   layout,
 }: {
   householdId?: string;
   moveId?: string;
   layout?: string;
 }) {
+  const { householdId, moveId, loading: loadingMove } = usePrintMove(requestedHousehold, requestedMove);
   const [origin] = useState(() =>
     typeof window === "undefined" ? "" : window.location.origin
   );
@@ -57,28 +58,7 @@ export function PrintableBoxLabels({
       : "skip"
   );
 
-  if (!householdId || !moveId) {
-    return (
-      <div className="p-4 sm:p-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Box labels</CardTitle>
-            <CardDescription>
-              Select a move from the dashboard before printing labels.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline">
-              <Link href="/app/dashboard">
-                <ArrowLeft aria-hidden="true" />
-                Dashboard
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  if (!householdId || !moveId) return <PrintMovePicker loading={loadingMove} />;
 
   return (
     <div className="p-4 sm:p-6">
@@ -126,7 +106,7 @@ export function PrintableBoxLabels({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div
-            className="flex rounded-md border border-border bg-muted/30 p-1"
+            className="flex flex-wrap rounded-md border border-border bg-muted/30 p-1"
             role="group"
             aria-label="Box label print layout"
           >
@@ -134,7 +114,7 @@ export function PrintableBoxLabels({
               <Button
                 key={option.key}
                 type="button"
-                size="sm"
+                size="touch"
                 variant={option.key === selectedLayout ? "default" : "ghost"}
                 aria-pressed={option.key === selectedLayout}
                 onClick={() => setSelectedLayout(option.key)}
@@ -143,13 +123,13 @@ export function PrintableBoxLabels({
               </Button>
             ))}
           </div>
-          <Button asChild variant="outline">
+          <Button size="touch" asChild variant="outline">
             <Link href={moveBoxesPath(moveId)}>
               <ArrowLeft aria-hidden="true" />
               Boxes
             </Link>
           </Button>
-          <Button type="button" onClick={() => window.print()}>
+          <Button type="button" size="touch" onClick={() => window.print()}>
             <Printer aria-hidden="true" />
             Print
           </Button>

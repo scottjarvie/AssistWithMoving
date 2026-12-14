@@ -12,7 +12,6 @@ import { useMutation, useQuery } from "convex/react";
 import {
   AlertTriangle,
   CheckCircle2,
-  ClipboardCheck,
   CloudOff,
   PackageCheck,
   RefreshCw,
@@ -36,9 +35,7 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -199,7 +196,7 @@ export function MoveDayView({
 
   const lookupInputRef = useRef<HTMLInputElement | null>(null);
   const [lookup, setLookup] = useUrlState<string>("q", "");
-  const [filter, setFilter] = useUrlState<CrewFilter>("show", "ready", {
+  const [filter, setFilter] = useUrlState<CrewFilter>("show", "all", {
     allowed: crewFilters.map((option) => option.key),
   });
   const [moveDayTask, setMoveDayTask] = useHashTab<MoveDayTask>(
@@ -560,7 +557,7 @@ export function MoveDayView({
                   className="h-11 pl-8 text-base sm:text-sm"
                   value={lookup}
                   onChange={(event) => setLookup(event.target.value)}
-                  placeholder="Scan or type a box code, room, destination, or status"
+                  placeholder="Box code or room"
                   aria-label="Move Day box lookup"
                   inputMode="search"
                   autoCapitalize="characters"
@@ -593,7 +590,7 @@ export function MoveDayView({
                         key={option.key}
                         type="button"
                         size="sm"
-                        className="h-10 shrink-0 gap-2"
+                        className="h-11 shrink-0 gap-2"
                         variant={active ? "default" : "outline"}
                         aria-pressed={active}
                         aria-label={`${option.label}: ${crewFilterCounts[option.key]} boxes`}
@@ -799,7 +796,14 @@ export function MoveDayView({
 
     return (
       <div className="py-3 text-sm text-muted-foreground">
-        {emptyMessage}
+        <p>{activeCrewFilter === "ready" && !lookup.trim() ? "None ready yet" : emptyMessage}</p>
+        {displayedChecklistBoxes.length > 0 && (
+          <Button variant="outline" size="touch" className="mt-2" onClick={() => {
+            setLookup("");
+            setFilter("all");
+            switchTask("checklist");
+          }}>Show all {displayedChecklistBoxes.length}</Button>
+        )}
       </div>
     );
   }
@@ -808,19 +812,6 @@ export function MoveDayView({
     <Card id="move-day">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <ClipboardCheck
-                className="size-4 text-primary"
-                aria-hidden="true"
-              />
-              Move Day
-            </CardTitle>
-            <CardDescription>
-              Mobile-first load crew checklist with safe fields, lookup, and
-              real-time status updates.
-            </CardDescription>
-          </div>
           <div className="flex flex-wrap gap-2">
             <Badge variant="secondary">
               {progressPercent}% loaded/delivered
@@ -1135,7 +1126,6 @@ function MoveDayBoxCard({
               <MoveDayStatusButton
                 key={action.boxStatus}
                 action={action}
-                compact
                 disabled={updating || box.status === action.boxStatus}
                 onClick={() =>
                   onSetStatus(
@@ -1216,13 +1206,11 @@ function CachedMoveDayBoxCard({ box }: { box: MoveDayCachedBox }) {
 
 function MoveDayStatusButton({
   action,
-  compact = false,
   disabled,
   labelPrefix,
   onClick,
 }: {
   action: StatusAction;
-  compact?: boolean;
   disabled: boolean;
   labelPrefix?: string;
   onClick: () => void;
@@ -1232,7 +1220,7 @@ function MoveDayStatusButton({
       type="button"
       size="sm"
       aria-label={labelPrefix ? `${labelPrefix} ${action.label}` : action.label}
-      className={cn("h-11 justify-start", compact && "h-9")}
+      className="h-11 justify-start"
       variant={action.variant ?? "default"}
       disabled={disabled}
       onClick={onClick}

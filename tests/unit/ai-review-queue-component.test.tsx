@@ -200,10 +200,10 @@ describe("AiReviewQueue responsive review surface", () => {
         .map((link) => link.getAttribute("href")),
     ).toEqual([
       "/app/moves/move_123/ai-review#ai-photo-intake",
-      "/app/moves/move_123/load-plan#ai-planning-suggestions",
+      "/app/moves/move_123/ai-review#ai-planning-suggestions",
       "/app/moves/move_123/ai-review#ai-text-intake",
       "/app/moves/move_123/ai-review#ai-photo-intake",
-      "/app/moves/move_123/load-plan#ai-planning-suggestions",
+      "/app/moves/move_123/ai-review#ai-planning-suggestions",
       "/app/moves/move_123/ai-review#ai-text-intake",
     ]);
 

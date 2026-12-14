@@ -31,6 +31,7 @@ function inputNumberValue(value: number | undefined) {
 }
 
 export function MovableUnitMobileList({
+  compact,
   householdId,
   moveId,
   resourcesWithZones,
@@ -42,6 +43,7 @@ export function MovableUnitMobileList({
   onAssignUnit,
   onUpdateMeasurements,
 }: {
+  compact?: boolean;
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
   resourcesWithZones: ResourcesWithZones;
@@ -54,13 +56,11 @@ export function MovableUnitMobileList({
   onUpdateMeasurements: (input: MovableUnitMeasurementPatch) => void;
 }) {
   return (
-    <div
-      className="grid min-w-0 gap-2"
-      aria-label="Movable units mobile cards"
-    >
+    <div className="grid min-w-0 gap-2" aria-label="Movable units mobile cards">
       {units.map((unit) => (
         <MovableUnitMobileCard
-          key={unit.id}
+          key={`${unit.id}-${compact}`}
+          compact={compact}
           householdId={householdId}
           moveId={moveId}
           resourcesWithZones={resourcesWithZones}
@@ -78,6 +78,7 @@ export function MovableUnitMobileList({
 }
 
 function MovableUnitMobileCard({
+  compact,
   householdId,
   moveId,
   resourcesWithZones,
@@ -92,6 +93,7 @@ function MovableUnitMobileCard({
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
   resourcesWithZones: ResourcesWithZones;
+  compact?: boolean;
   savingAssignment: boolean;
   savingMeasurements: boolean;
   selected: boolean;
@@ -100,6 +102,7 @@ function MovableUnitMobileCard({
   onAssignUnit: (input: MovableUnitAssignmentInput) => void;
   onUpdateMeasurements: (input: MovableUnitMeasurementPatch) => void;
 }) {
+  const [expanded, setExpanded] = useState(!compact);
   const followUps = visibleMovableUnitFollowUps(unit);
   const openBoxHref =
     unit.kind === "box" && householdId && moveId
@@ -112,106 +115,131 @@ function MovableUnitMobileCard({
       : null;
 
   return (
-    <article className="min-w-0 rounded-md border border-border bg-background/75 p-3 [overflow-wrap:anywhere]">
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant={unit.kind === "box" ? "outline" : "secondary"}>
-              {unit.label}
-            </Badge>
-            <Badge variant="outline">{unit.status}</Badge>
-          </div>
-          <h3 className="mt-1 text-sm font-semibold">{unit.name}</h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {unit.roomLabel} to {unit.destinationLabel}
+    <article className="min-w-0 border-b border-border py-2 [overflow-wrap:anywhere]">
+      <div className="flex items-center">
+        <label className="grid size-11 shrink-0 place-items-center">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={selected}
+            aria-label={`Select ${unit.name}`}
+            onChange={onToggleSelected}
+          />
+        </label>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold">
+            {openBoxHref ? (
+              <Link
+                href={openBoxHref}
+                aria-label={`Open ${unit.label} contents from mobile card`}
+                className="flex min-h-11 items-center gap-2 hover:underline"
+              >
+                <PackageOpen
+                  className="size-4 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                {unit.name}
+              </Link>
+            ) : (
+              unit.name
+            )}
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            {unit.label} · {unit.roomLabel} → {unit.destinationLabel} ·{" "}
+            {unit.weightLabel}
           </p>
         </div>
-        <label className="flex min-h-11 shrink-0 items-center gap-2 text-sm">
-          <input type="checkbox" className="size-4 accent-primary" checked={selected}
-            aria-label={`Select ${unit.name}`} onChange={onToggleSelected} />
-          Use
-        </label>
-        {openBoxHref ? (
-          <Button asChild size="sm" variant="outline">
-            <Link
-              href={openBoxHref}
-              aria-label={`Open ${unit.label} contents from mobile card`}
-            >
-              <PackageOpen aria-hidden="true" />
-              Open box
-            </Link>
-          </Button>
-        ) : null}
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={`Load details for ${unit.name}`}
+          className="min-h-11 min-w-11 max-w-1/3 px-2 text-right text-xs font-medium text-primary"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {unit.assignmentState === "unassigned"
+            ? "Assign"
+            : unit.assignmentLabel}{" "}
+          {expanded ? "▴" : "▾"}
+        </button>
       </div>
-      <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
-        <div className="rounded-md bg-muted/40 p-2">
-          <p className="text-muted-foreground">Weight</p>
-          <p className="mt-1 font-medium">{unit.weightLabel}</p>
-        </div>
-        <div className="rounded-md bg-muted/40 p-2">
-          <p className="text-muted-foreground">Size</p>
-          <p className="mt-1 font-medium">{unit.dimensionsLabel}</p>
-          <p className="mt-1 text-muted-foreground">{unit.volumeLabel}</p>
-        </div>
-        <div className="rounded-md bg-muted/40 p-2">
-          <p className="text-muted-foreground">Load</p>
-          <p className="mt-1 font-medium">{unit.assignmentLabel}</p>
-        </div>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {followUps.length ? (
-          followUps.map((followUp) => (
-            <Badge key={followUp} variant="outline">
-              {followUp}
-            </Badge>
-          ))
-        ) : (
-          <Badge variant="secondary">ready to plan</Badge>
-        )}
-      </div>
-      <details
-        className="mt-2 border-t border-border"
-        aria-label={`Mobile measurement controls for ${unit.name}`}
-      >
-        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">Update measurements</summary>
-        <div className="grid gap-3 pb-3">
-          <MovableUnitWeightEstimateControl
-            key={`${unit.id}:mobile-weight:${unit.editableWeightLb ?? ""}`}
-            ariaPrefix="Mobile "
-            unit={unit}
-            saving={savingMeasurements}
-            onUpdateMeasurements={onUpdateMeasurements}
-          />
-          <MovableUnitDimensionEstimateControl
-            key={`${unit.id}:mobile-dimensions:${unit.dimensionsIn?.lengthIn ?? ""}:${unit.dimensionsIn?.widthIn ?? ""}:${unit.dimensionsIn?.heightIn ?? ""}`}
-            ariaPrefix="Mobile "
-            unit={unit}
-            saving={savingMeasurements}
-            onUpdateMeasurements={onUpdateMeasurements}
-          />
-          <MovableUnitVolumeEstimateControl
-            key={`${unit.id}:mobile-volume:${unit.editableVolumeCuFt ?? ""}`}
-            ariaPrefix="Mobile "
-            unit={unit}
-            saving={savingMeasurements}
-            onUpdateMeasurements={onUpdateMeasurements}
-          />
-        </div>
-      </details>
-      <details
-        className="border-t border-border"
-        aria-label={`Mobile load assignment controls for ${unit.name}`}
-      >
-        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">Update load assignment</summary>
-        <MovableUnitAssignmentControls
-          key={`${unit.id}:mobile-assignment:${unit.assignedResourceId ?? ""}:${unit.assignedZoneId ?? ""}`}
-          ariaPrefix="Mobile "
-          unit={unit}
-          resourcesWithZones={resourcesWithZones}
-          saving={savingAssignment}
-          onAssignUnit={onAssignUnit}
-        />
-      </details>
+      {expanded && (
+        <>
+          <Badge variant="outline">{unit.status}</Badge>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+            <div className="rounded-md bg-muted/40 p-2">
+              <p className="text-muted-foreground">Weight</p>
+              <p className="mt-1 font-medium">{unit.weightLabel}</p>
+            </div>
+            <div className="rounded-md bg-muted/40 p-2">
+              <p className="text-muted-foreground">Size</p>
+              <p className="mt-1 font-medium">{unit.dimensionsLabel}</p>
+              <p className="mt-1 text-muted-foreground">{unit.volumeLabel}</p>
+            </div>
+            <div className="rounded-md bg-muted/40 p-2">
+              <p className="text-muted-foreground">Load</p>
+              <p className="mt-1 font-medium">{unit.assignmentLabel}</p>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {followUps.length ? (
+              followUps.map((followUp) => (
+                <Badge key={followUp} variant="outline">
+                  {followUp}
+                </Badge>
+              ))
+            ) : (
+              <Badge variant="secondary">ready to plan</Badge>
+            )}
+          </div>
+          <details
+            className="mt-2 border-t border-border"
+            aria-label={`Mobile measurement controls for ${unit.name}`}
+          >
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
+              Update measurements
+            </summary>
+            <div className="grid gap-3 pb-3">
+              <MovableUnitWeightEstimateControl
+                key={`${unit.id}:mobile-weight:${unit.editableWeightLb ?? ""}`}
+                ariaPrefix="Mobile "
+                unit={unit}
+                saving={savingMeasurements}
+                onUpdateMeasurements={onUpdateMeasurements}
+              />
+              <MovableUnitDimensionEstimateControl
+                key={`${unit.id}:mobile-dimensions:${unit.dimensionsIn?.lengthIn ?? ""}:${unit.dimensionsIn?.widthIn ?? ""}:${unit.dimensionsIn?.heightIn ?? ""}`}
+                ariaPrefix="Mobile "
+                unit={unit}
+                saving={savingMeasurements}
+                onUpdateMeasurements={onUpdateMeasurements}
+              />
+              <MovableUnitVolumeEstimateControl
+                key={`${unit.id}:mobile-volume:${unit.editableVolumeCuFt ?? ""}`}
+                ariaPrefix="Mobile "
+                unit={unit}
+                saving={savingMeasurements}
+                onUpdateMeasurements={onUpdateMeasurements}
+              />
+            </div>
+          </details>
+          <details
+            className="border-t border-border"
+            aria-label={`Mobile load assignment controls for ${unit.name}`}
+          >
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
+              Update load assignment
+            </summary>
+            <MovableUnitAssignmentControls
+              key={`${unit.id}:mobile-assignment:${unit.assignedResourceId ?? ""}:${unit.assignedZoneId ?? ""}`}
+              ariaPrefix="Mobile "
+              unit={unit}
+              resourcesWithZones={resourcesWithZones}
+              saving={savingAssignment}
+              onAssignUnit={onAssignUnit}
+            />
+          </details>
+        </>
+      )}
     </article>
   );
 }
@@ -253,13 +281,15 @@ export function MovableUnitRow({
   return (
     <tr className="border-t border-border align-top">
       <td className="px-3 py-3">
-        <input
-          type="checkbox"
-          className="size-3.5 accent-primary"
-          checked={selected}
-          aria-label={`Select ${unit.name}`}
-          onChange={onToggleSelected}
-        />
+        <label className="grid size-11 place-items-center">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={selected}
+            aria-label={`Select ${unit.name}`}
+            onChange={onToggleSelected}
+          />
+        </label>
       </td>
       <td className="px-3 py-3">
         <div className="flex min-w-0 flex-col gap-1">

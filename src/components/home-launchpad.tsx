@@ -2,50 +2,16 @@
 
 import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
-import {
-  ChevronRight,
-  ClipboardList,
-  Inbox,
-  PackageCheck,
-  Plug,
-  Plus,
-  Truck,
-  Warehouse,
-  type LucideIcon,
-} from "lucide-react";
-
+import { ChevronRight, Plug, Plus, PackageOpen, Inbox } from "lucide-react";
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import { buildBoxLookupPath } from "@/lib/box-labels";
 import { SectionHeader } from "@/components/ledger/section-header";
 import { useMoveWorkspace } from "@/components/move-workspace-context";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MoveCapture } from "@/components/workspace-capture";
 import { moveWhenLine } from "@/lib/move-timing";
-import { globalNavItems, type GlobalNavItem } from "@/lib/workspace-nav-items";
-
-// The logged-in home is a focused launchpad: the main destinations, the
-// intake Queue, and a standing "connect your AI assistant" entry point for
-// first-timers or anyone who forgot the steps. Deliberately no fabricated
-// stats — only real, in-context data (the active move name).
-const destinationMeta: Record<
-  GlobalNavItem["iconKey"],
-  { icon: LucideIcon; description: string }
-> = {
-  moves: { icon: Truck, description: "Set up and manage each move." },
-  movableUnits: {
-    icon: PackageCheck,
-    description: "Boxes and what they hold.",
-  },
-  items: { icon: ClipboardList, description: "Everything you are tracking." },
-  spacesTransport: {
-    icon: Warehouse,
-    description: "What's in each space and truck.",
-  },
-  queue: {
-    icon: Inbox,
-    description: "Handoffs for your AI.",
-  },
-};
-
 /** "Assisting Scott with moving": the person's first name, when there is one. */
 function Greeting() {
   const { user } = useUser();
@@ -57,15 +23,99 @@ function Greeting() {
   );
 }
 
-const rowClass =
-  "group flex min-h-14 items-center gap-3 py-2 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:rounded-lg sm:px-2";
+function MoveNews() {
+  const { householdId, moveId } = useMoveWorkspace();
+  const args = householdId && moveId ? { householdId, moveId } : "skip";
+  const boxes = useQuery(api.boxes.listForMove, args);
+  const questions = useQuery(api.moveQuestions.summaryForMove, args);
+  const queue = useQuery(api.queue.counts, args);
+  const user = useQuery(api.users.current);
+  if (!moveId || !householdId) return null;
+  if (!boxes || !questions || !queue || !user)
+    return <Skeleton className="h-40" aria-label="Loading move activity" />;
+  const newest = [...boxes]
+    .sort((a, b) => b.box.createdAt - a.box.createdAt)
+    .slice(0, 3);
+  const queuePath = `/app/moves/${moveId}/queue?owner=${user._id}`;
+  const row =
+    "flex min-h-12 items-center justify-between gap-4 py-2 text-sm hover:bg-muted";
+  return (
+    <div className="grid gap-5 sm:grid-cols-2">
+      <section>
+        <SectionHeader
+          id="move-activity"
+          title="What’s waiting"
+          glyph={<Inbox />}
+        />
+        <div className="divide-y">
+          {questions.counts.openPrompts > 0 && (
+            <Link href={`/app/moves/${moveId}/overview`} className={row}>
+              <span>
+                Move questions
+                <span className="block text-muted-foreground">
+                  {questions.topPrompts[0]?.question}
+                </span>
+              </span>
+              <strong>{questions.counts.openPrompts}</strong>
+            </Link>
+          )}
+          {queue.needsYou > 0 && (
+            <Link className={row} href={`${queuePath}&state=needsYou`}>
+              Needs your input <strong>{queue.needsYou}</strong>
+            </Link>
+          )}
+          {queue.done > 0 && (
+            <Link className={row} href={`${queuePath}&state=done`}>
+              Queue answers <strong>{queue.done}</strong>
+            </Link>
+          )}
+          {!questions.counts.openPrompts && !queue.needsYou && !queue.done && (
+            <p className="text-sm text-muted-foreground">
+              No questions or answers waiting.
+            </p>
+          )}
+        </div>
+      </section>
+      <section>
+        <SectionHeader
+          id="latest-boxes"
+          title="Newest boxes"
+          glyph={<PackageOpen />}
+        />
+        <div className="divide-y">
+          {newest.map(({ box }) => (
+            <Link
+              key={box._id}
+              className={row}
+              href={buildBoxLookupPath({ boxId: box._id, moveId, householdId })}
+            >
+              <span className="wrap-anywhere">
+                {box.nickname || box.label || box.room || "Box"}
+              </span>
+              <span className="shrink-0 font-mono text-muted-foreground">
+                {box.code}
+              </span>
+            </Link>
+          ))}
+          {!newest.length && (
+            <p className="text-sm text-muted-foreground">
+              No boxes packed yet.
+            </p>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
 
 export function HomeLaunchpad() {
   const { activeMoves, selectedMove, loadingMoves } = useMoveWorkspace();
 
   const continueMove = selectedMove ?? activeMoves[0];
   const continueRoute = continueMove
-    ? [continueMove.origin, continueMove.destination].filter(Boolean).join(" → ")
+    ? [continueMove.origin, continueMove.destination]
+        .filter(Boolean)
+        .join(" → ")
     : "";
   const continueWhen = continueMove
     ? moveWhenLine(continueMove.dateStart, continueMove.dateEnd)
@@ -130,34 +180,7 @@ export function HomeLaunchpad() {
 
       <MoveCapture />
 
-      <nav aria-label="Main destinations">
-        <div className="grid divide-y divide-border sm:grid-cols-2 sm:gap-x-6 sm:divide-y-0 lg:grid-cols-3">
-          {globalNavItems.map((item) => {
-            const meta = destinationMeta[item.iconKey];
-            const Icon = meta.icon;
-            return (
-              <Link key={item.href} href={item.href} className={rowClass}>
-                <Icon
-                  className="size-5 shrink-0 text-primary"
-                  aria-hidden="true"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-base font-semibold leading-6 tracking-tight">
-                    {item.label}
-                  </span>
-                  <span className="block text-sm leading-5 text-muted-foreground">
-                    {meta.description}
-                  </span>
-                </span>
-                <ChevronRight
-                  className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
-                  aria-hidden="true"
-                />
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
+      {continueMove && <MoveNews />}
 
       {/* Standing entry point to connect an AI assistant. */}
       <section aria-labelledby="launchpad-ai">
