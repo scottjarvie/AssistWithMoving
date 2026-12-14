@@ -13,7 +13,8 @@ type ClerkAdminUser = {
   erased?: boolean;
   public_metadata?: { role?: unknown };
   private_metadata?: { role?: unknown };
-  email_addresses?: Array<{ email_address: string; verification?: { status?: string } }>;
+  primary_email_address_id?: string;
+  email_addresses?: Array<{ id?: string; email_address: string; verification?: { status?: string } }>;
 };
 
 export function permitsLiveAdmin(user: ClerkAdminUser, claimedRole?: unknown) {
@@ -25,7 +26,7 @@ export function permitsLiveAdmin(user: ClerkAdminUser, claimedRole?: unknown) {
       && isConfiguredAdminEmail(address.email_address));
 }
 
-type LiveAdmin = { subject: string; sessionId: string };
+type LiveAdmin = { subject: string; sessionId: string; primaryEmail?: string };
 
 export const { requireAdmin } = createAdminGuard<Pick<ActionCtx, "auth">, LiveAdmin>({
   resolveAdmin: async (ctx) => {
@@ -51,7 +52,11 @@ export const { requireAdmin } = createAdminGuard<Pick<ActionCtx, "auth">, LiveAd
     ]);
     if (clerkUser.id !== identity.subject || !permitsLiveAdmin(clerkUser, identity.role)
         || session.id !== identity.sid || session.user_id !== identity.subject || session.status !== "active") return false;
-    return { isAdmin: true, admin: { subject: identity.subject, sessionId: identity.sid } };
+    const primaryEmail = clerkUser.primary_email_address_id
+      ? clerkUser.email_addresses?.find((address) => address.id === clerkUser.primary_email_address_id
+        && address.verification?.status === "verified")?.email_address
+      : undefined;
+    return { isAdmin: true, admin: { subject: identity.subject, sessionId: identity.sid, primaryEmail } };
   },
   forbidden: () => adminForbidden(),
 });

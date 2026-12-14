@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { adminDailyExpiredBefore } from "./lib/adminCommandCenter/convexGuard";
+import { modelLabel } from "./lib/reportedModel";
 
 export const DAY_MS = 86_400_000;
 export const dayKey = (at: number) => new Date(at).toISOString().slice(0, 10);
@@ -65,16 +66,17 @@ export const snapshotPage = internalMutation({
 });
 
 export const mcpLatencyBuckets = [25, 50, 100, 250, 500, 1000, 2500, 5000, 15000, 60000] as const;
+export const REPORTED_MODEL_PREFIX = "reportedModel_";
+const MAX_MODELS_PER_SHARD = 16;
 
 export const recordMcpCall = internalMutation({
   args: {
     day: v.string(), hour: v.number(), shard: v.number(), tool: v.string(),
     client: v.union(v.literal("registered"), v.literal("dynamic"), v.literal("unknown")),
     outcome: v.union(v.literal("ok"), v.literal("error"), v.literal("refused")),
-    durationMs: v.number(),
+    durationMs: v.number(), reportedModel: v.optional(v.string()),
   },
-  handler: async (ctx, { day, hour, shard, tool, client, outcome, durationMs }) => {
-    // Callers supply registered tool names and a fixed client category, never request data.
+  handler: async (ctx, { day, hour, shard, tool, client, outcome, durationMs, reportedModel }) => {
     if (!/^[a-z_]{1,50}$/.test(tool)) return;
     const metric = "mcp";
     const existing = await ctx.db.query("adminDaily").withIndex("by_day_metric_shard",
@@ -84,6 +86,14 @@ export const recordMcpCall = internalMutation({
     const counters = [`tool_${tool}`, `client_${client}`, `calls_${hour}`, `latency_${bucket}`];
     if (outcome !== "ok") counters.push(`errors_${hour}`, `toolError_${tool}`, `hourError_${tool}_${hour}`);
     if (outcome === "refused") counters.push("refused");
+    const label = modelLabel(reportedModel)?.toLowerCase();
+    if (label) {
+      const key = `${REPORTED_MODEL_PREFIX}${label}`;
+      // Keep the existing daily aggregate bounded even when callers vary their labels.
+      counters.push(Object.hasOwn(values, key) ||
+        Object.keys(values).filter((entry) => entry.startsWith(REPORTED_MODEL_PREFIX)).length < MAX_MODELS_PER_SHARD
+        ? key : "reportedModelOverflow");
+    }
     for (const counter of counters) values[counter] = (values[counter] ?? 0) + 1;
     if (existing) await ctx.db.patch(existing._id, { values });
     else await ctx.db.insert("adminDaily", { day, metric, shard, values });

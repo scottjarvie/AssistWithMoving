@@ -17,6 +17,7 @@
 //
 // NOTE: the proxy logic mirrors src/app/mcp/connect/route.ts; keep them in sync.
 import { siteOriginFromRequest } from "@/lib/mcp-oauth";
+import { REPORTED_MODEL_HEADERS } from "../../../convex/lib/reportedModel";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -109,7 +110,8 @@ export function OPTIONS(): Response {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
       "Access-Control-Allow-Headers":
-        "authorization, content-type, mcp-protocol-version, mcp-method, mcp-name, mcp-client-name, accept",
+        ["authorization", "content-type", "mcp-protocol-version", "mcp-method", "mcp-name", "mcp-client-name",
+          "accept", ...REPORTED_MODEL_HEADERS].join(", "),
       "Access-Control-Expose-Headers":
         "mcp-method, mcp-name, mcp-protocol-version",
       "Access-Control-Max-Age": "86400",

@@ -5,6 +5,7 @@ import { refusalOf, aiRefusal } from "../lib/usageLimits/refusal";
 import { movingToolListResponse, normalizeMovingToolCall } from "../../shared/moving-mcp-tool-names.mjs";
 import { movingConnectorInstructions } from "../lib/mcpConnector/instructions";
 import { connectionOwnerUnavailable } from "../lib/mcpIdentity";
+import { readReportedModel, REPORTED_MODEL_HEADERS } from "../lib/reportedModel";
 /**
  * Stateless dual-era remote MCP endpoint and Moving-native workflow tools.
  *
@@ -394,7 +395,7 @@ async function sha256(value: unknown) {
 async function recordToolTelemetry(
   ctx: ActionCtx, principal: Pick<VerifiedPrincipal, "registrationMethod">,
   tool: (typeof STATELESS_MOVING_TOOL_NAMES)[number], started: number,
-  outcome: "ok" | "error" | "refused",
+  outcome: "ok" | "error" | "refused", reportedModel?: string,
 ) {
   const now = Date.now();
   try {
@@ -407,6 +408,7 @@ async function recordToolTelemetry(
         : principal.registrationMethod === "dynamicClientRegistration" ? "dynamic" : "unknown",
       outcome,
       durationMs: now - started,
+      ...(reportedModel ? { reportedModel } : {}),
     });
   } catch {
     // Monitoring is secondary to serving the tool response.
@@ -648,8 +650,11 @@ export function createMovingServer(
   principal: VerifiedPrincipal,
   grantedScopes: readonly MovingScope[] = movingScopes,
   connectionState?: { status: string; changedAt?: number | null; expiresAt?: number | null },
-  options: { lastUsedAt?: number | null; textOnly?: boolean; telemetry?: boolean } = {},
+  options: { lastUsedAt?: number | null; textOnly?: boolean; telemetry?: boolean; reportedModel?: string } = {},
 ) {
+  const recordCall = (name: (typeof STATELESS_MOVING_TOOL_NAMES)[number], started: number, outcome: "ok" | "error" | "refused") =>
+    recordToolTelemetry(actionCtx, principal, name, started, outcome, options.reportedModel);
+
   function toolResult(data: unknown) {
     return {
       content: [{ type: "text" as const, text: JSON.stringify(data) }],
@@ -709,10 +714,10 @@ export function createMovingServer(
       try {
         outcome = (await handler(input)) as { isError?: boolean };
       } catch (error) {
-        if (options.telemetry) await recordToolTelemetry(actionCtx, principal, name, started, refusalOf(error) ? "refused" : "error");
+        if (options.telemetry) await recordCall(name, started, refusalOf(error) ? "refused" : "error");
         return toolError(error);
       }
-      if (options.telemetry) await recordToolTelemetry(actionCtx, principal, name, started, outcome?.isError ? "error" : "ok");
+      if (options.telemetry) await recordCall(name, started, outcome?.isError ? "error" : "ok");
       if (!outcome?.isError && Date.now() - (options.lastUsedAt ?? 0) > GRANT_USE_DEBOUNCE_MS) {
         try {
           await actionCtx.scheduler.runAfter(0, internal.aiGrants.noteGrantUse, {
@@ -742,7 +747,7 @@ export function createMovingServer(
     return async (input: Input) => {
       const started = Date.now();
       const result = await run(input);
-      if (options.telemetry) await recordToolTelemetry(actionCtx, principal, name, started, "isError" in result && result.isError ? "error" : "ok");
+      if (options.telemetry) await recordCall(name, started, "isError" in result && result.isError ? "error" : "ok");
       return result;
     };
   }
@@ -1639,7 +1644,7 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
       headers: {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Headers":
-          "authorization,content-type,mcp-protocol-version,mcp-method,mcp-name",
+          ["authorization", "content-type", "mcp-protocol-version", "mcp-method", "mcp-name", ...REPORTED_MODEL_HEADERS].join(","),
         "Access-Control-Allow-Methods": "POST,OPTIONS",
       },
     });
@@ -1763,6 +1768,9 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
   }
 
   const normalized = normalizeMovingToolCall(envelope);
+  const reportedModel = normalized?.method === "tools/call"
+    ? readReportedModel(normalized.params?._meta, normalized._meta, request.headers)
+    : undefined;
   if (normalized !== envelope && request.headers.get("mcp-name") === envelope.params.name) {
     const headers = new Headers(request.headers);
     headers.set("mcp-name", normalized.params.name);
@@ -1784,7 +1792,7 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
         },
         grantedScopes,
         connectionState,
-        { lastUsedAt, telemetry: true, textOnly: normalized?.params?._meta?.["movingmanifest.com/textOnly"] === true },
+        { lastUsedAt, telemetry: true, reportedModel, textOnly: normalized?.params?._meta?.["movingmanifest.com/textOnly"] === true },
       ).server,
     {
       legacy: "stateless",
@@ -1804,7 +1812,7 @@ async function handleMcp(actionCtx: ActionCtx, request: Request) {
     const reply = await response.clone().json().catch(() => null);
     if (reply?.error) {
       const tool = STATELESS_MOVING_TOOL_NAMES.find((name) => name === normalized?.params?.name);
-      if (tool) await recordToolTelemetry(actionCtx, identity, tool, started, "refused");
+      if (tool) await recordToolTelemetry(actionCtx, identity, tool, started, "refused", reportedModel);
       reply.error.message = `Missing power ${power}. Only the person can restore it at https://movingmanifest.com/settings/ai.`;
       reply.error.data = { missingPower: power, reason: connectionState?.status ?? "power removed", settings: "https://movingmanifest.com/settings/ai" };
       return new Response(JSON.stringify(reply), { status: response.status, headers: response.headers });

@@ -2,17 +2,18 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { action, internalQuery, type QueryCtx } from "./_generated/server";
-import { dayKey, DAY_MS, mcpLatencyBuckets, snapshotTables } from "./adminDaily";
+import { dayKey, DAY_MS, mcpLatencyBuckets, REPORTED_MODEL_PREFIX, snapshotTables } from "./adminDaily";
 import { isConfiguredAdminEmail } from "./lib/admin";
 import {
   evaluateAdminRoster, maskKeyPrefix, type AdminAiData, type AdminHealthData,
   type AdminHealthSignals, type AdminOverviewData, type AdminSiteExtraStat, type AdminUsageData, type AdminUserRow,
 } from "./lib/adminCommandCenter/contract";
-import { activeProPassForAccount, clerkSubjectDigest, isAccountDeleted, isClerkSubjectDeleted } from "./lib/proPassAccess";
+import { activeProPassForAccount, clerkSubjectDigest, isAccountDeleted, isClerkSubjectDeleted, isVerifiedEmailFor } from "./lib/proPassAccess";
 import { adminForbidden, requireAdmin } from "./lib/liveAdmin";
 import { signAdminProof } from "./lib/adminProof";
+import { modelLabel } from "./lib/reportedModel";
 import { readProPassCounts } from "./proPasses";
-import { DEFAULT_PLAN_STORED_BYTES, effectiveLimits, LIMIT_NAMES } from "./lib/usageLimits/core";
+import { DEFAULT_PLAN_STORED_BYTES, effectiveLimits, LIMIT_NAMES, ownerReady } from "./lib/usageLimits/core";
 
 const view = v.union(v.literal("overview"), v.literal("users"), v.literal("usage"),
   v.literal("ai"), v.literal("health"), v.literal("site"), v.literal("proPasses"), v.literal("operations"));
@@ -24,11 +25,23 @@ const records = [
 ] as const;
 type View = typeof view.type;
 type UsersPage = { users: AdminUserRow[]; nextCursor: string | null; totalCount: number | null };
+type UsageWindow = {
+  recordsByType: { type: string; label: string; total: number; added: number | null; daysReported: number }[];
+  daily: AdminUsageData["daily"];
+};
+export type MovingUsageData = Pick<AdminUsageData, "generatedAt" | "topAccounts" | "failingUploads"> & {
+  dataByPeriod: Record<"7d" | "30d", UsageWindow>;
+  storage: { b2Bytes: number | null; measuredAt: number | null };
+};
+type ModelSummary = {
+  models: { label: string; calls: number }[];
+  otherCalls: number;
+};
 type AdminData = { generatedAt: number; signals: AdminHealthSignals } & (
   | { view: "overview"; data: AdminOverviewData }
   | { view: "users"; data: UsersPage }
-  | { view: "usage"; data: AdminUsageData }
-  | { view: "ai"; data: AdminAiData }
+  | { view: "usage"; data: MovingUsageData }
+  | { view: "ai"; data: AdminAiData; reportedModels: ModelSummary }
   | { view: "health"; data: AdminHealthData }
   | { view: "site"; data: { extras: AdminSiteExtraStat[]; toolCalls: Record<string, number> } }
   | { view: "proPasses"; data: Awaited<ReturnType<typeof readProPassCounts>> }
@@ -82,8 +95,10 @@ export const activeAdmin = internalQuery({
 export const dashboard = action({
   args,
   handler: async (ctx, request): Promise<AdminData> => {
-    await requireAdmin(ctx);
-    return ctx.runQuery(internal.adminCommandCenter.readDashboard, request);
+    const { admin } = await requireAdmin(ctx);
+    return ctx.runQuery(internal.adminCommandCenter.readDashboard, {
+      ...request, viewerPrimaryEmail: admin?.primaryEmail,
+    });
   },
 });
 
@@ -109,6 +124,13 @@ function summarizeMcp(rows: Doc<"adminDaily">[], now: number) {
     tool: `moving_${tool}`, calls, errors: count(rows, `toolError_${tool}`),
   }));
   const calls7d = byTool.reduce((sum, entry) => sum + entry.calls, 0);
+  const modelTotals = byPrefix(REPORTED_MODEL_PREFIX)
+    .filter(([label]) => modelLabel(label))
+    .map(([label, calls]) => ({ label, calls }));
+  const reportedModels = {
+    models: modelTotals.slice(0, 15),
+    otherCalls: count(rows, "reportedModelOverflow") + modelTotals.slice(15).reduce((sum, model) => sum + model.calls, 0),
+  };
   const percentile = (percent: number) => {
     if (!calls7d) return null;
     let cumulative = 0;
@@ -123,7 +145,7 @@ function summarizeMcp(rows: Doc<"adminDaily">[], now: number) {
       sum + Object.entries(row.values).reduce((total, [key, value]) => total + (key.startsWith("calls_") ? value : 0), 0), 0),
   }));
   return {
-    byTool, daily,
+    byTool, daily, reportedModels,
     byClient: byPrefix("client_").map(([client, calls]) => ({ client: `OAuth: ${client}`, calls, lastSeenAt: null })),
     calls24h: totalByHour("calls_"), errors24h: totalByHour("errors_"), calls7d,
     errorRate7d: calls7d ? byTool.reduce((sum, entry) => sum + entry.errors, 0) / calls7d : 0,
@@ -137,26 +159,53 @@ async function accountLabel(user: Doc<"users">) {
   return { id, label: `Account ${id.slice(0, 8)}` };
 }
 
+function usageWindow(rollups: Doc<"adminDaily">[], todayAt: number, days: number): UsageWindow {
+  // Each snapshot's "added" count covers the previous UTC day.
+  const firstSnapshot = dayKey(todayAt - (days - 1) * DAY_MS);
+  const history = records.flatMap(([type, label]) => {
+    const series = rollups.filter((row) => row.metric === type);
+    const latest = series.at(-1);
+    if (!latest) return [];
+    const rows = series.filter((row) => row.day >= firstSnapshot);
+    const points = rows.map((row) => ({ day: dayKey(Date.parse(row.day) - DAY_MS), value: row.values.added }));
+    return [{ type, label, total: latest.values.total, points }];
+  });
+  return {
+    recordsByType: history.map(({ points, ...record }) => ({
+      ...record, added: points.length ? points.reduce((total, point) => total + point.value, 0) : null,
+      daysReported: points.length,
+    })),
+    daily: history.filter(({ type, points }) => points.length && records.slice(0, 4).some(([metric]) => metric === type))
+      .map(({ type, label, points }) => ({ metric: type, label: `New ${label.toLowerCase()}`, points })),
+  };
+}
+
+const MAX_OWNED_HOUSEHOLDS_COUNT = 64;
+
 async function accountDetails(ctx: QueryCtx, user: Doc<"users">, now: number, adminId: Doc<"users">["_id"]) {
   const [identity, counter, override, households, pass, connections, site] = await Promise.all([
     accountLabel(user),
     ctx.db.query("usageCounters").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique(),
     ctx.db.query("usageLimitOverrides").withIndex("by_owner", (q) => q.eq("ownerId", user._id)).unique(),
-    ctx.db.query("households").withIndex("by_owner", (q) => q.eq("ownerUserId", user._id)).take(10),
+    ctx.db.query("households").withIndex("by_owner", (q) => q.eq("ownerUserId", user._id)).take(MAX_OWNED_HOUSEHOLDS_COUNT + 1),
     activeProPassForAccount(ctx, user, now),
     ctx.db.query("aiAccessConnections").withIndex("by_owner_current",
       (q) => q.eq("ownerUserId", user._id).eq("isCurrent", true)).take(100),
     ctx.db.query("usageLimitSettings").withIndex("by_key", (q) => q.eq("key", "site")).unique(),
   ]);
-  const profiles = await Promise.all(households.map((household) =>
+  const profiles = await Promise.all(households.slice(0, 10).map((household) =>
     ctx.db.query("householdBillingProfiles").withIndex("by_household", (q) => q.eq("householdId", household._id)).unique()));
   const plan = user._id === adminId ? "admin" : pass || profiles.some((profile) =>
     profile && profile.tier !== "free") ? "pro" : "free";
+  const householdsLabel = households.length > MAX_OWNED_HOUSEHOLDS_COUNT
+    ? "Owned households (at least)" : "Owned households";
   const row: AdminUserRow = {
     id: identity.id, displayName: identity.label, email: null, plan,
     joinedAt: user.createdAt, lastSeenAt: user.lastSeenAt,
-    recordCount: households.length, recordCounts: { households: households.length },
-    storedBytes: counter?.storedBytes ?? 0,
+    recordCount: households.length,
+    recordCounts: { [householdsLabel]: households.length },
+    // The shared Users formatter shows an em dash for an unavailable measurement.
+    storedBytes: ownerReady(counter, site) ? counter?.storedBytes ?? 0 : Number.NaN,
     quotaBytes: effectiveLimits({ ...site, planStoredBytes: { ...DEFAULT_PLAN_STORED_BYTES, ...site?.planStoredBytes } },
       override, plan === "admin" ? "pro" : plan).limits.storedBytesPerUser,
     aiConnections: connections.length,
@@ -165,7 +214,7 @@ async function accountDetails(ctx: QueryCtx, user: Doc<"users">, now: number, ad
 }
 
 export const readDashboard = internalQuery({
-  args,
+  args: { ...args, viewerPrimaryEmail: v.optional(v.string()) },
   handler: async (ctx, request): Promise<AdminData> => {
     const admin = await requireActiveAdmin(ctx);
     const now = Date.now();
@@ -180,6 +229,8 @@ export const readDashboard = internalQuery({
     const rosterRows = configuredAccounts.filter((user) => user._id !== admin._id && isConfiguredAdminEmail(user.email));
     const roster = evaluateAdminRoster(await Promise.all([admin, ...rosterRows].map(async (user) => ({
       ...await accountLabel(user), source: user._id === admin._id ? "Verified by Clerk" : "Configured Moving account",
+      email: user._id === admin._id ? request.viewerPrimaryEmail
+        : await isVerifiedEmailFor(ctx, user._id, user.email) ? user.email : undefined,
       since: user.createdAt,
     }))));
     const mcp = summarizeMcp(telemetry, now);
@@ -246,18 +297,8 @@ export const readDashboard = internalQuery({
           return { id: row.id, label: row.displayName, storedBytes: row.storedBytes, quotaBytes: row.quotaBytes, recordCount: row.recordCount };
         }));
         return { ...base, view: "usage", data: {
-          generatedAt: now, storage: { convexBytes: 0, b2Bytes: storage ?? 0, quotaBytes: null, dedupeSavedBytes: 0 },
-          recordsByType: records.flatMap(([type, label]) => {
-            const row = latest(type);
-            if (!row) return [];
-            const rows = rollups.filter((entry) => entry.metric === type);
-            return [{ type, label, total: row.values.total, added7d: count(rows.slice(-7), "added"), added30d: count(rows.slice(-30), "added") }];
-          }),
-          daily: records.slice(0, 4).flatMap(([metric, label]) => {
-            const points = rollups.filter((row) => row.metric === metric)
-              .map((row) => ({ day: dayKey(Date.parse(row.day) - DAY_MS), value: row.values.added }));
-            return points.length ? [{ metric, label: `New ${label.toLowerCase()}`, points }] : [];
-          }),
+          generatedAt: now, storage: { b2Bytes: storage, measuredAt: latest("usageCounters")?.values.asOf ?? null },
+          dataByPeriod: { "7d": usageWindow(rollups, now, 7), "30d": usageWindow(rollups, now, 30) },
           topAccounts: topAccounts.filter((user) => user !== null),
           failingUploads: [...failed, ...stuck].map((upload, i) => ({
             id: String(i), accountLabel: "Evidence upload", fileKind: upload.mediaKind,
@@ -272,7 +313,7 @@ export const readDashboard = internalQuery({
           ctx.db.query("aiAccessConnections").withIndex("by_current_kind",
             (q) => q.eq("isCurrent", true).eq("kind", "oauth")).order("desc").take(20),
         ]);
-        return { ...base, view: "ai", data: {
+        return { ...base, view: "ai", reportedModels: mcp.reportedModels, data: {
           generatedAt: now, totals: { calls24h: mcp.calls24h, calls7d: mcp.calls7d, errorRate7d: mcp.errorRate7d,
             refusalRate7d: mcp.refusalRate7d, p50Ms: mcp.p50Ms, p95Ms: mcp.p95Ms },
           byTool: mcp.byTool, byClient: mcp.byClient, daily: mcp.daily, imports: [],

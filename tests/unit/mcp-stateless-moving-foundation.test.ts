@@ -332,7 +332,7 @@ describe("stateless Moving MCP foundation", () => {
         if (audience) token.setAudience(audience);
         return token.sign(privateKey);
       };
-      const call = (token: string) =>
+      const call = (token: string, method = "tools/list", name?: string) =>
         t.fetch("/mcp", {
           method: "POST",
           headers: {
@@ -340,17 +340,21 @@ describe("stateless Moving MCP foundation", () => {
             "content-type": "application/json",
             accept: "application/json, text/event-stream",
             "mcp-protocol-version": "2026-07-28",
-            "mcp-method": "tools/list",
+            "mcp-method": method,
+            "x-ai-model": "Grok 4",
+            ...(name ? { "mcp-name": name } : {}),
           },
           body: JSON.stringify({
             jsonrpc: "2.0",
             id: "oauth-proof",
-            method: "tools/list",
+            method,
             params: {
+              ...(name ? { name, arguments: {} } : {}),
               _meta: {
                 "io.modelcontextprotocol/protocolVersion": "2026-07-28",
                 "io.modelcontextprotocol/clientInfo": { name: "oauth-proof", version: "1" },
                 "io.modelcontextprotocol/clientCapabilities": {},
+                model: "Claude Sonnet 4",
               },
             },
           }),
@@ -375,6 +379,17 @@ describe("stateless Moving MCP foundation", () => {
           // connection description — identity is not authority.
           expect(acceptedBody).toContain("describe_connection");
           expect(acceptedBody).not.toContain("get_move_brief");
+          expect(acceptedBody).not.toMatch(/reportedModel|Claude Sonnet|Grok 4/);
+          expect(await t.run((ctx) => ctx.db.query("adminDaily").collect())).toEqual([]);
+
+          const described = await call(
+            await sign(undefined, Math.floor(Date.now() / 1_000) + 300), "tools/call", "moving_describe_connection",
+          );
+          expect(await described.json()).toMatchObject({ result: { content: expect.any(Array) } });
+          await t.finishAllScheduledFunctions(() => {});
+          expect(await t.run((ctx) => ctx.db.query("adminDaily").collect())).toMatchObject([
+            { metric: "mcp", values: { "reportedModel_claude sonnet 4": 1 } },
+          ]);
 
           const productionShape = await call(
             await sign(undefined, Math.floor(Date.now() / 1_000) + 300),

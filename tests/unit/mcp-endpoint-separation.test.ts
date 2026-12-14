@@ -22,6 +22,7 @@ import { GET as getMcpEndpoint } from "../../src/app/api/mcp/route";
 import { GET as getApiMcpMetadata } from "../../src/app/.well-known/oauth-protected-resource/[[...resource]]/route";
 import { GET as getConnectMetadata } from "../../src/app/.well-known/oauth-protected-resource/mcp/connect/route";
 import { GET as getCanonicalMetadata } from "../../src/app/.well-known/oauth-protected-resource/mcp/route";
+import { OPTIONS as canonicalPreflight } from "../../src/app/mcp/route";
 
 const originalEnv = { ...process.env };
 
@@ -36,6 +37,14 @@ const OAUTH_DOOR = "https://movingmanifest.com/mcp";
 const API_KEY_DOOR = "https://movingmanifest.com/api/mcp";
 
 describe("MCP door separation (canonical OAuth, compatibility OAuth, API key)", () => {
+  it("allows browser clients to send the optional model headers on the canonical door", () => {
+    const preflight = canonicalPreflight();
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("Access-Control-Allow-Headers")?.toLowerCase().split(", ")).toEqual(
+      expect.arrayContaining(["x-ai-model", "x-mcp-model", "x-model"]),
+    );
+  });
+
   it("keeps canonical stateless and persisted compatibility routes distinct", () => {
     const convexHttp = readFileSync("convex/http.ts", "utf8");
     const canonical = readFileSync("convex/httpRoutes/mcp.ts", "utf8");
