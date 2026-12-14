@@ -8,8 +8,8 @@ import {
   useUser,
 } from "@clerk/nextjs";
 import {
-  BookOpen,
   KeyRound,
+  LayoutDashboard,
   LockKeyhole,
   LogOut,
   Settings,
@@ -22,7 +22,7 @@ import { api } from "../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { AppearanceRow } from "@/components/appearance-row";
-import { FamilySurface } from "@/components/family-surface";
+import { SiteLinks, SiteMenu } from "@/components/site-menu";
 import { AccountFeedbackItem } from "@/components/feedback/moving-feedback";
 import { clearMovingAccountClientState } from "@/lib/moving-account-client-state";
 
@@ -54,12 +54,12 @@ export async function stopQueueWatchThenSignOut(
 export function AccountMenu() {
   if (!clerkEnabled) {
     return (
-      <Button asChild size="sm">
-        <Link href="/sign-in" prefetch={false}>
-          <LockKeyhole aria-hidden="true" />
-          Sign in
-        </Link>
-      </Button>
+      <>
+        <Button asChild size="touch">
+          <Link href="/sign-in" prefetch={false}>Sign in</Link>
+        </Button>
+        <SiteMenu />
+      </>
     );
   }
 
@@ -86,17 +86,15 @@ function EnabledAccountMenu() {
     return (
       <>
         <SignInButton mode="modal" fallbackRedirectUrl="/app/moves">
-          <Button size="sm" variant="outline">
-            <LockKeyhole aria-hidden="true" />
-            Sign in
-          </Button>
+          <Button size="touch" variant="outline">Sign in</Button>
         </SignInButton>
-        <SignUpButton mode="modal" fallbackRedirectUrl="/app/moves">
-          <Button size="sm">
-            <UserPlus aria-hidden="true" />
-            Create account
-          </Button>
-        </SignUpButton>
+        <SiteMenu guestActions={
+          <SignUpButton mode="modal" fallbackRedirectUrl="/app/moves">
+            <Button size="touch" variant="ghost" className="col-span-2 justify-start px-2">
+              <UserPlus aria-hidden="true" />Create account
+            </Button>
+          </SignUpButton>
+        } />
       </>
     );
   }
@@ -125,12 +123,29 @@ export function SignedInAccountSurface({ avatarUrl, initial, displayName, email,
     try { await signOut(); } catch { setError(true); }
     finally { locked.current = false; setBusy(false); }
   };
-  return <FamilySurface label="Account menu" title="Account" trigger={avatarUrl ? (
+  const names = displayName?.trim().split(/\s+/) ?? [];
+  const initials = names.length > 1
+    ? (Array.from(names[0])[0] + Array.from(names[names.length - 1])[0]).toUpperCase()
+    : initial;
+  const avatar = avatarUrl ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={avatarUrl} alt="" className="size-8 rounded-full object-cover" />
-  ) : <span className="flex size-8 items-center justify-center rounded-full bg-primary/12 text-sm font-medium text-primary">{initial}</span>}>
-    {close => <AccountContents close={close} verifyAdmin={verifyAdmin} isAdmin={isAdmin} displayName={displayName} email={email} error={error} busy={busy} exit={exit} />}
-  </FamilySurface>;
+  ) : (
+    <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+      {initials}
+    </span>
+  );
+
+  return (
+    <SiteMenu account={{
+      avatar,
+      label: avatarUrl || initials === "?" ? "Account menu" : `Account menu, ${initials}`,
+      content: close => (
+        <AccountContents close={close} verifyAdmin={verifyAdmin} isAdmin={isAdmin}
+          displayName={displayName} email={email} error={error} busy={busy} exit={exit} />
+      ),
+    }} />
+  );
 }
 
 function AccountContents({ close, verifyAdmin, isAdmin, displayName, email, error, busy, exit }: {
@@ -153,11 +168,12 @@ function AccountContents({ close, verifyAdmin, isAdmin, displayName, email, erro
       </div>
       <div className="account-links">
         <Link href="/settings/ai" onClick={close} className="text-primary"><KeyRound aria-hidden="true" />Connect your chosen AI</Link>
-        <Link href="/ai" onClick={close}><BookOpen aria-hidden="true" />AI setup guide</Link>
+        <Link href="/app" prefetch={false} onClick={close}><LayoutDashboard aria-hidden="true" />Open workspace</Link>
         <Link href="/settings" onClick={close}><Settings aria-hidden="true" />Settings</Link>
         <AccountFeedbackItem />
       </div>
       <AppearanceRow />
+      <SiteLinks close={close} collapsible />
       {showAdmin && <div className="account-links account-role"><Link href="/admin" prefetch={false} onClick={close}><ShieldAlert aria-hidden="true" />Admin</Link></div>}
       {error && <div role="alert" className="account-feedback">Could not sign out. <button type="button" onClick={() => void exit()} disabled={busy}>Retry</button></div>}
       <div className="account-exit"><button type="button" onClick={() => void exit()} disabled={busy}><LogOut aria-hidden="true" />{busy ? "Signing out…" : "Sign out"}</button></div>

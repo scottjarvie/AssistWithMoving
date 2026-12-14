@@ -4,6 +4,7 @@ import Link from "next/link";
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowRight } from "lucide-react";
 
+import { PublicNav } from "@/components/public-nav";
 import { Button } from "@/components/ui/button";
 import {
   getPublicSessionVerified,
@@ -24,12 +25,15 @@ function accountProvidersConfigured() {
 }
 
 const signedOut = (
-  <Button asChild size="touch" className="hidden lg:inline-flex">
-    <Link href="/sign-in" prefetch={false}>
-      Sign in
-      <ArrowRight aria-hidden="true" />
-    </Link>
-  </Button>
+  <>
+    <Button asChild size="touch" className="max-sm:px-3">
+      <Link href="/sign-in" prefetch={false}>
+        Sign in
+        <ArrowRight className="hidden sm:block" aria-hidden="true" />
+      </Link>
+    </Button>
+    <PublicNav />
+  </>
 );
 
 export function usePublicSessionVerified() {

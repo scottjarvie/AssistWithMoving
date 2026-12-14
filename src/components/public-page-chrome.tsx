@@ -16,29 +16,11 @@ import {
 import { BrandMark } from "@/components/brand-mark";
 import { FooterFeedbackLink } from "@/components/feedback/footer-feedback-link";
 import { PublicAccount } from "@/components/public-account";
-import { PublicMobileNav } from "@/components/public-nav";
+import { primarySiteLinks } from "@/components/site-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { product } from "@/lib/product";
 import { cn } from "@/lib/utils";
-
-// Primary, informational-leaning links shown inline on desktop.
-const publicNavPrimary = [
-  { href: "/features", label: "Features" },
-  { href: "/ai", label: "Your AI" },
-  { href: "/about", label: "About" },
-  { href: "/faq", label: "FAQ" },
-] as const;
-
-// Secondary links: surfaced in the footer and the mobile "more" group.
-const publicNavSecondary = [
-  { href: "/api", label: "API" },
-  { href: "/mcp/guide", label: "MCP" },
-  { href: "/pcs-moving", label: "PCS moving" },
-  { href: "/claims-inventory", label: "Claims inventory" },
-  { href: "/privacy", label: "Privacy" },
-  { href: "/updates", label: "Updates" },
-] as const;
 
 // The footer groups the same links into short labelled columns (Law 28): a
 // designed footer, not a link dump. Every public link above appears here.
@@ -194,7 +176,7 @@ export function PublicHeader({
         aria-label="Public navigation"
         className="hidden items-center gap-4 lg:flex"
       >
-        {publicNavPrimary.map((item) => (
+        {primarySiteLinks.map((item) => (
           <Link
             key={item.href}
             className="inline-flex min-h-11 min-w-11 items-center justify-center text-sm text-muted-foreground hover:text-foreground"
@@ -206,12 +188,6 @@ export function PublicHeader({
       </nav>
       <div className="flex items-center gap-2">
         <PublicAccount providers={accountProviders} />
-        <div className="lg:hidden">
-          <PublicMobileNav
-            primary={publicNavPrimary}
-            secondary={publicNavSecondary}
-          />
-        </div>
       </div>
     </header>
   );

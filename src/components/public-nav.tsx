@@ -4,43 +4,36 @@ import { lazy, Suspense, useState } from "react";
 import { Menu } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type { NavItem } from "@/components/public-nav-sheet";
 
-// The phone menu (and Radix Dialog behind it) is not part of the first page
-// load. The trigger below renders the same button; pointing at, focusing or
-// pressing it loads the sheet, and a press opens it as soon as it arrives.
-const loadSheet = () => import("@/components/public-nav-sheet");
-const PublicMobileNavSheet = lazy(loadSheet);
+// Keep the popover and appearance controls off the initial guest download.
+const loadMenu = () => import("@/components/site-menu");
+const SiteMenu = lazy(() => loadMenu().then(module => ({ default: module.SiteMenu })));
 
-export function PublicMobileNav({
-  primary,
-  secondary,
-}: {
-  primary: readonly NavItem[];
-  secondary: readonly NavItem[];
-}) {
+export function PublicNav() {
   const [requested, setRequested] = useState(false);
-
   const trigger = (
     <Button
-      variant="outline"
+      variant="ghost"
       size="icon-touch"
+      className="rounded-full site-menu-trigger"
       aria-label="Open navigation menu"
       aria-haspopup="dialog"
       aria-expanded={requested}
-      onPointerEnter={() => void loadSheet()}
-      onFocus={() => void loadSheet()}
-      onTouchStart={() => void loadSheet()}
+      onPointerEnter={() => void loadMenu()}
+      onFocus={() => void loadMenu()}
+      onTouchStart={() => void loadMenu()}
+      onKeyDown={event => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          setRequested(true);
+        }
+      }}
       onClick={() => setRequested(true)}
     >
-      <Menu aria-hidden="true" />
+      <Menu className="size-5" aria-hidden="true" />
     </Button>
   );
 
   if (!requested) return trigger;
-  return (
-    <Suspense fallback={trigger}>
-      <PublicMobileNavSheet primary={primary} secondary={secondary} defaultOpen />
-    </Suspense>
-  );
+  return <Suspense fallback={trigger}><SiteMenu defaultOpen /></Suspense>;
 }

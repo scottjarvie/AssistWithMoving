@@ -307,17 +307,31 @@
 .family-sheet { position: fixed; inset: auto 0 0; z-index: 71; max-height: 88dvh; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 16px 16px 0 0; background: var(--popover); color: var(--popover-foreground); padding-bottom: env(safe-area-inset-bottom); outline: none; }
 .family-sheet-header { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; padding: 8px 12px; border-bottom: 1px solid var(--border); font-weight: 600; }
 .family-sheet-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 12px; }
+.site-menu-trigger:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.account-surface.family-popover { width: 352px; overscroll-behavior: contain; }
+.account-surface .awk-appearance { border-block: 1px solid var(--border); padding-block: 5px; }
+/* The kit positions tips against the viewport. Keep Auto inside the narrower panel. */
+.account-surface .awk-appearance-choices > :last-child .awk-tip {
+  left: auto;
+  right: 0;
+  transform: none;
+  animation: none;
+}
+.account-surface .awk-appearance-choice:hover { color: var(--foreground); }
+.site-links-toggle { width: 100%; margin-top: 4px; cursor: pointer; }
+.account-links a[aria-current] { background: var(--secondary); color: var(--primary); font-weight: 600; }
 .account-band { padding: 8px 10px 10px; }
 .account-identity { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .account-badge { display: inline-block; margin-top: 6px; border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-size: 11px; }
 .account-links { display: grid; gap: 2px; }
-.account-links a, .account-exit button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px; border-radius: var(--radius); font-size: 14px; line-height: 20px; }
-.account-links svg, .account-exit svg { width: 16px; height: 16px; flex-shrink: 0; }
-.account-links a:hover, .account-exit button:hover { background: var(--secondary); }
+.account-links a, .site-links-toggle, .account-exit button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px; border-radius: var(--radius); font-size: 14px; line-height: 20px; }
+.account-links svg, .site-links-toggle svg, .account-exit svg { width: 16px; height: 16px; flex-shrink: 0; }
+.account-links a:hover, .site-links-toggle:hover, .account-exit button:hover { background: var(--secondary); }
 .account-role { border-top: 1px solid var(--border); padding-top: 4px; }
 .account-exit { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
 .account-exit button { width: 100%; text-align: left; }
 .account-exit button:disabled { opacity: .6; }
+.family-popover.account-surface :is(a, button):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .account-feedback { padding: 8px; font-size: 14px; }
 .account-feedback button { min-height: 44px; min-width: 44px; text-decoration: underline; }
 .family-row { height: 56px; max-width: 100%; border-top: 1px solid var(--border); background: var(--background); }
@@ -341,7 +355,7 @@
 .family-roster-grid small { display: block; }
 .family-life { grid-column: 1 / -1; border-top: 1px solid var(--border); }
 .family-entry[href]:hover { background: var(--muted); }
-.family-row a:focus-visible, .family-row .family-entry:focus-visible, .family-popover a:focus-visible, .family-sheet a:focus-visible, .account-surface :is(.account-links, .account-exit) button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.family-row a:focus-visible, .family-row .family-entry:focus-visible, .family-popover a:focus-visible, .family-sheet a:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 @media (max-width: 639px) {
   .family-here, .family-kicker { display: none; }
   .family-row { height: 46px; }

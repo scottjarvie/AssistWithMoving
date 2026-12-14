@@ -69,7 +69,7 @@ export function FamilySurface({ label, title, trigger, children, roster = false,
   // Menu rows call this; while a nested dialog is open it owns the screen.
   const close = () => { if (!nestedOpen) setOpen(false); };
   const changeOpen = (next: boolean) => { if (next || !nested()) setOpen(next); };
-  const button = <Button ref={opener} size="icon-touch" variant="ghost" className={roster ? "family-all" : "rounded-full"} aria-label={label} aria-expanded={open} onKeyDown={event => {
+  const button = <Button ref={opener} size="icon-touch" variant="ghost" className={roster ? "family-all" : "rounded-full site-menu-trigger"} aria-label={label} aria-expanded={open} onKeyDown={event => {
     if (!roster && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); setOpen(true); }
   }} onPointerDown={event => { opener.current = event.currentTarget; }}>{trigger}</Button>;
   const navigateLedger = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -77,7 +77,7 @@ export function FamilySurface({ label, title, trigger, children, roster = false,
     // Keys typed inside a nested dialog are the dialog's, and its controls are
     // not ledger rows.
     if ((event.target as Element).closest?.("dialog") || nested()) return;
-    const targets = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("a[href], button:not(:disabled):not([tabindex='-1'])"))
+    const targets = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(":is(a[href], button):not(:disabled):not([tabindex='-1'])"))
       .filter((target) => !target.closest("dialog"));
     const index = targets.indexOf(document.activeElement as HTMLElement);
     const next = event.key === "Home" ? 0 : event.key === "End" ? targets.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + targets.length) % targets.length;
