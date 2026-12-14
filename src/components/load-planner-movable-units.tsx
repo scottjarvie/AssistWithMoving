@@ -583,7 +583,7 @@ function MovableUnitBulkAssignmentPanel({
               </option>
             ))}
           </select>
-          <label className="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
+          <label className="flex min-h-11 items-center gap-2 text-sm">
             <input
               type="checkbox"
               className="size-3.5 accent-primary"
