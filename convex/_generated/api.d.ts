@@ -161,6 +161,7 @@ import type * as lib_queuePhotoAttach from "../lib/queuePhotoAttach.js";
 import type * as lib_queuePulseProjection from "../lib/queuePulseProjection.js";
 import type * as lib_queueService from "../lib/queueService.js";
 import type * as lib_queueSuggestions from "../lib/queueSuggestions.js";
+import type * as lib_reportedModel from "../lib/reportedModel.js";
 import type * as lib_rest_audit from "../lib/rest/audit.js";
 import type * as lib_rest_core from "../lib/rest/core.js";
 import type * as lib_rest_functionReferences from "../lib/rest/functionReferences.js";
@@ -418,6 +419,7 @@ declare const fullApi: ApiFromModules<{
   "lib/queuePulseProjection": typeof lib_queuePulseProjection;
   "lib/queueService": typeof lib_queueService;
   "lib/queueSuggestions": typeof lib_queueSuggestions;
+  "lib/reportedModel": typeof lib_reportedModel;
   "lib/rest/audit": typeof lib_rest_audit;
   "lib/rest/core": typeof lib_rest_core;
   "lib/rest/functionReferences": typeof lib_rest_functionReferences;

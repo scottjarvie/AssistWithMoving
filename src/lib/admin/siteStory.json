@@ -1,377 +1,377 @@
 {
   "storyVersion": 1,
-  "generatedAt": "2026-12-10T11:21:11.000Z",
+  "generatedAt": "2026-12-14T16:12:47.000Z",
   "site": {
     "name": "Assist With Moving",
     "repo": "scottjarvie/AssistWithMoving"
   },
   "git": {
     "firstCommitAt": "2026-06-08T05:48:12.000Z",
-    "lastCommitAt": "2026-12-10T11:21:11.000Z",
-    "totalCommits": 792,
-    "commits30d": 123,
-    "commits90d": 213
+    "lastCommitAt": "2026-12-14T16:12:47.000Z",
+    "totalCommits": 816,
+    "commits30d": 105,
+    "commits90d": 237
   },
   "shipped": [
     {
+      "date": "2026-12-14",
+      "title": "Removed repeated instructions from Moving pages",
+      "source": "commit",
+      "ref": "#331"
+    },
+    {
+      "date": "2026-12-14",
+      "title": "Simplified lists, the Add menu, and AI setup",
+      "source": "commit",
+      "ref": "#330"
+    },
+    {
+      "date": "2026-12-14",
+      "title": "Put site and account links in one menu",
+      "source": "commit",
+      "ref": "#329"
+    },
+    {
+      "date": "2026-12-14",
+      "title": "Refined Load Plan, Move Day, and the printable move plan",
+      "source": "commit",
+      "ref": "#328"
+    },
+    {
+      "date": "2026-12-13",
+      "title": "Improved Moving screens and controls",
+      "source": "commit",
+      "ref": "#327"
+    },
+    {
+      "date": "2026-12-13",
+      "title": "Fixed stale styles after a deployment",
+      "source": "commit",
+      "ref": "#326"
+    },
+    {
+      "date": "2026-12-13",
+      "title": "Improved layouts across Moving",
+      "source": "commit",
+      "ref": "#325"
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Updated Splinterlands and Research in the Assist With site list",
+      "source": "commit",
+      "ref": "#324"
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Made supported AI assistants easier to find",
+      "source": "commit",
+      "ref": "#323"
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Updated the family navigation to show all 22 sites",
+      "source": "commit",
+      "ref": "#322"
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Redesigned the AI guide with collapsible details",
+      "source": "commit",
+      "ref": "#321"
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Made Queue badges load faster",
+      "source": "commit",
+      "ref": "#320"
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Made the dashboard faster and kept space photo counts current",
+      "source": "commit",
+      "ref": "#319"
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Kept offline Move Day data separate for each account",
+      "source": "commit",
+      "ref": "#318"
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Updated the walkthrough experience",
+      "source": "commit",
+      "ref": "#317"
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Added a packing journal and step-by-step progress",
+      "source": "commit",
+      "ref": "#316"
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Reduced what public pages need to load",
+      "source": "commit",
+      "ref": "#315"
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Refreshed the icons and their motion",
+      "source": "commit",
+      "ref": "#314"
+    },
+    {
+      "date": "2026-12-11",
+      "title": "Clarified what AI can do and what gets shared",
+      "source": "commit",
+      "ref": "#313"
+    },
+    {
+      "date": "2026-12-11",
+      "title": "Added quick capture and Queue updates",
+      "source": "commit",
+      "ref": "#312"
+    },
+    {
+      "date": "2026-12-11",
+      "title": "Added feedback from the site and connected AI",
+      "source": "commit",
+      "ref": "#311"
+    },
+    {
+      "date": "2026-12-11",
+      "title": "Added live walkthrough capture and seven days to recover unused evidence",
+      "source": "commit",
+      "ref": "#310"
+    },
+    {
       "date": "2026-12-10",
-      "title": "Report owner identity in Moving MCP connection checks",
+      "title": "Refined the share viewer, item details, and tables",
+      "source": "commit",
+      "ref": "#309"
+    },
+    {
+      "date": "2026-12-10",
+      "title": "Added the Moving Admin Command Center",
+      "source": "commit",
+      "ref": "#308"
+    },
+    {
+      "date": "2026-12-10",
+      "title": "Let connected AI confirm which account it belongs to",
       "source": "commit",
       "ref": "#307"
     },
     {
       "date": "2026-12-10",
-      "title": "Honor household admin and Pro pass entitlements",
+      "title": "Fixed household admin and Pro Pass access",
       "source": "commit",
       "ref": "#306"
     },
     {
       "date": "2026-12-10",
-      "title": "Add on-demand CPSC recall checks to Moving inventory",
+      "title": "Added on-demand product recall checks to inventory",
       "source": "commit",
       "ref": "#305"
     },
     {
       "date": "2026-12-10",
-      "title": "Split load planner board by responsibility; lazy-load rough-unit intake",
+      "title": "Organized the load planner and made intake load on demand",
       "source": "commit",
       "ref": "#304"
     },
     {
       "date": "2026-12-10",
-      "title": "Pin Moving REST dispatcher and Convex registration parity",
+      "title": "Checked that Moving's API routes match the backend",
       "source": "commit",
       "ref": "#303"
     },
     {
       "date": "2026-12-10",
-      "title": "Sync 50 GB Pro defaults and Pro Pass Kit v1.2.0",
+      "title": "Updated the default Pro storage allowance to 50 GB",
       "source": "commit",
       "ref": "#302"
     },
     {
       "date": "2026-12-10",
-      "title": "Give 1-year friend and tester Pro passes from /admin",
+      "title": "Added one-year Pro Passes for friends and testers",
       "source": "commit",
       "ref": "#297"
     },
     {
       "date": "2026-12-10",
-      "title": "Split Layout Studio workspace and defer optional tools",
+      "title": "Simplified the Layout Studio workspace",
       "source": "commit",
       "ref": "#301"
     },
     {
       "date": "2026-12-10",
-      "title": "docs: add North Star Site Guide aligned to Core Philosophy v1.26.0",
+      "title": "Published the Moving site guide",
       "source": "commit",
       "ref": "#300"
     },
     {
       "date": "2026-12-09",
-      "title": "Rename hyphenated convex/lib modules to unblock Vercel Convex deploy",
+      "title": "Fixed a backend deployment failure",
       "source": "commit",
       "ref": "#299"
     },
     {
       "date": "2026-12-09",
-      "title": "Run Convex evidence rendering in Node.js",
+      "title": "Moved evidence rendering to a more suitable runtime",
       "source": "commit",
       "ref": "#298"
     },
     {
       "date": "2026-12-09",
-      "title": "Fix Clerk CSP reports and compact Moving discovery guides",
+      "title": "Fixed sign-in security reports and shortened discovery guides",
       "source": "commit",
       "ref": "#296"
     },
     {
       "date": "2026-12-09",
-      "title": "Sync the shared Pro Pass and Pro Gates kit",
+      "title": "Updated Pro Passes and shared plan limits",
       "source": "commit",
       "ref": "#294"
     },
     {
       "date": "2026-12-09",
-      "title": "Bound crash-cliff Convex scans; drop Clerk/Convex JS from marketing pages",
+      "title": "Made large backend scans safer and public pages leaner",
       "source": "commit",
       "ref": "#292"
     },
     {
       "date": "2026-12-09",
-      "title": "Extract Moving changelog to static JSON",
+      "title": "Made the Moving changelog easier to load",
       "source": "commit",
       "ref": "#295"
     },
     {
       "date": "2026-12-09",
-      "title": "Ship first-party media uploads and responsive Moving tables",
+      "title": "Added direct media uploads and tables that adapt to screen size",
       "source": "commit",
       "ref": "#293"
     },
     {
       "date": "2026-12-09",
-      "title": "Parse Moving MCP requests once and adopt usage limits v2",
+      "title": "Reduced duplicate AI request work and updated usage limits",
       "source": "commit",
       "ref": "#290"
     },
     {
       "date": "2026-12-08",
-      "title": "Reduce unit test setup and remove unused archives",
+      "title": "Streamlined tests and removed unused archives",
       "source": "commit",
       "ref": "#291"
     },
     {
       "date": "2026-12-04",
-      "title": "Extract Layout Studio pure geometry and helpers to plan-geometry/studio (S15/S16)",
+      "title": "Reorganized Layout Studio geometry code",
       "source": "commit",
       "ref": "#284"
     },
     {
       "date": "2026-12-01",
-      "title": "Include offline_access in MCP OAuth scopes_supported",
+      "title": "Let OAuth clients discover support for staying connected",
       "source": "commit",
       "ref": "#289"
     },
     {
       "date": "2026-11-30",
-      "title": "Expire new AI audio playback links after one minute",
+      "title": "Limited new AI audio playback links to one minute",
       "source": "commit",
       "ref": "#288"
     },
     {
       "date": "2026-11-29",
-      "title": "Vendor shared MCP connector media-read module v1.0.0",
+      "title": "Updated the shared AI media-reading tools",
       "source": "commit",
       "ref": "#287"
     },
     {
       "date": "2026-11-29",
-      "title": "Share loose movable unit matchers and quantity handling",
+      "title": "Made loose items and quantities match consistently",
       "source": "commit",
       "ref": "#286"
     },
     {
       "date": "2026-11-29",
-      "title": "Extract Load Planner intake and follow-up helpers (S17)",
+      "title": "Reorganized load planner intake and follow-up tools",
       "source": "commit",
       "ref": "#285"
     },
     {
       "date": "2026-11-28",
-      "title": "Sync Life audio and usage-limits cores",
+      "title": "Updated shared audio and usage limits",
       "source": "commit",
       "ref": "#283"
     },
     {
       "date": "2026-11-28",
-      "title": "Extract Moving upload plumbing and record structure progress",
+      "title": "Reorganized media uploads and recorded the structural changes",
       "source": "commit",
       "ref": "#282"
     },
     {
       "date": "2026-11-25",
-      "title": "Route fork PR CI to GitHub-hosted runners",
+      "title": "Updated where checks run for outside contributions",
       "source": "commit",
       "ref": "#281"
     },
     {
       "date": "2026-11-25",
-      "title": "Reject unsafe MCP search cursor offsets",
+      "title": "Rejected invalid AI search offsets",
       "source": "commit",
       "ref": "#280"
     },
     {
       "date": "2026-11-25",
-      "title": "Fix older photo covers and unit galleries",
+      "title": "Fixed older photo covers and movable-unit galleries",
       "source": "commit",
       "ref": "#279"
     },
     {
       "date": "2026-11-25",
-      "title": "CODE-08: Skip empty Queue capture history scans",
+      "title": "Skipped unnecessary Queue history reads",
       "source": "commit",
       "ref": "#278"
     },
     {
       "date": "2026-11-24",
-      "title": "Structure pass 2026-11-24: batch 1",
+      "title": "Reorganized Moving code, first batch",
       "source": "commit",
       "ref": "#277"
     },
     {
       "date": "2026-11-24",
-      "title": "Structure pass 2026-11-24: batch 2",
+      "title": "Reorganized Moving code, second batch",
       "source": "commit",
       "ref": "#276"
     },
     {
       "date": "2026-11-24",
-      "title": "Audit fixes 2026-11-24",
+      "title": "Fixed issues found in the November review",
       "source": "commit",
       "ref": "#274"
     },
     {
       "date": "2026-11-20",
-      "title": "Add private, bounded Room History",
+      "title": "Added private Room History",
       "source": "commit",
       "ref": "#270"
     },
     {
       "date": "2026-11-19",
-      "title": "Clarify inventory and movable-unit empty states",
+      "title": "Clarified empty inventory and movable-unit views",
       "source": "commit",
       "ref": "#269"
     },
     {
       "date": "2026-11-18",
-      "title": "Clarify optional AI review and direct permitted saves",
+      "title": "Clarified optional AI review and when an AI can save directly",
       "source": "commit",
       "ref": "#268"
-    },
-    {
-      "date": "2026-11-18",
-      "title": "Refresh the Moving homepage, FAQ and examples",
-      "source": "commit",
-      "ref": "#267"
-    },
-    {
-      "date": "2026-11-18",
-      "title": "Bring Drawn by Hand to the Moving homepage",
-      "source": "commit",
-      "ref": "#266"
-    },
-    {
-      "date": "2026-11-18",
-      "title": "Use the approved Moving mark on the website",
-      "source": "commit",
-      "ref": "#265"
-    },
-    {
-      "date": "2026-11-18",
-      "title": "Search API-key inventory before paginating",
-      "source": "commit",
-      "ref": "#264"
-    },
-    {
-      "date": "2026-11-18",
-      "title": "Refresh the home-screen app icons",
-      "source": "commit",
-      "ref": "#263"
-    },
-    {
-      "date": "2026-11-15",
-      "title": "AGENTS.md: Scott's real account for testing (read-mostly)",
-      "source": "commit",
-      "ref": "#262"
-    },
-    {
-      "date": "2026-11-15",
-      "title": "Run Sandbox against a cloud dev Convex deployment",
-      "source": "commit",
-      "ref": "#261"
-    },
-    {
-      "date": "2026-11-14",
-      "title": "Find older inventory in bounded OAuth searches",
-      "source": "commit",
-      "ref": "#260"
-    },
-    {
-      "date": "2026-11-13",
-      "title": "Fix intermittent grant bootstrap failure in unit tests",
-      "source": "commit",
-      "ref": "#257"
-    },
-    {
-      "date": "2026-11-12",
-      "title": "Add Moving account ledger, phone sheet and compact family row",
-      "source": "commit",
-      "ref": "#258"
-    },
-    {
-      "date": "2026-11-12",
-      "title": "Bump Next to 16.4.6 so Google Fonts kit URLs stop failing builds",
-      "source": "commit",
-      "ref": "#256"
-    },
-    {
-      "date": "2026-11-12",
-      "title": "AI upload routes: batch, inline and pending uploads",
-      "source": "commit",
-      "ref": "#255"
-    },
-    {
-      "date": "2026-11-12",
-      "title": "AWL-0017: storage check manifest",
-      "source": "commit",
-      "ref": "#254"
-    },
-    {
-      "date": "2026-11-12",
-      "title": "AWL-0017: audio backend (wave B1)",
-      "source": "commit",
-      "ref": "#253"
-    },
-    {
-      "date": "2026-11-12",
-      "title": "AWL-0017: storage allowance (wave A)",
-      "source": "commit",
-      "ref": "#252"
-    },
-    {
-      "date": "2026-11-10",
-      "title": "CI: run PR checks on the Mac mini runner",
-      "source": "commit",
-      "ref": "#251"
-    },
-    {
-      "date": "2026-11-09",
-      "title": "AWL-0016: AI suggestions in the Queue; Needs your input is a flag",
-      "source": "commit",
-      "ref": "#249"
-    },
-    {
-      "date": "2026-11-09",
-      "title": "CI: stop rerunning the PR checks on every push to main",
-      "source": "commit",
-      "ref": "#250"
-    },
-    {
-      "date": "2026-11-09",
-      "title": "AWL-0015: hide unchecked labels on unavailable shared packets",
-      "source": "commit",
-      "ref": "#248"
-    },
-    {
-      "date": "2026-11-09",
-      "title": "Verify Convex backend typechecks and Windows test parsing in CI",
-      "source": "commit",
-      "ref": "#245"
-    },
-    {
-      "date": "2026-11-09",
-      "title": "AWL-0015: AI access — full by default, narrow only",
-      "source": "commit",
-      "ref": "#247"
-    },
-    {
-      "date": "2026-11-06",
-      "title": "Tracker: add MOV-0048 for dellwin cleanup leftovers",
-      "source": "commit",
-      "ref": "#246"
-    },
-    {
-      "date": "2026-11-06",
-      "title": "Cloud sessions: install dependencies at session start (ride-along)",
-      "source": "commit",
-      "ref": "#239"
-    },
-    {
-      "date": "2026-11-02",
-      "title": "CI: allow manual runs at an exact commit (workflow_dispatch) (F-ci-dispatch)",
-      "source": "commit",
-      "ref": "#244"
     }
   ],
   "pages": [

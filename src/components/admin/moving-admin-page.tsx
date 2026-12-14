@@ -8,10 +8,11 @@ import { getAdminSessionToken } from "@/lib/admin/session";
 import { AdminLink } from "./admin-link";
 import { OperationsAccessProvider } from "./operations-access";
 import {
-  AdminAiView, AdminGate, AdminHealthView, AdminOverviewView, AdminPageHeader, AdminSection, AdminShell,
-  AdminSiteStoryView, AdminUsageView, AdminUsersView,
+  AdminAiView, AdminEmpty, AdminGate, AdminHealthView, AdminOverviewView, AdminPageHeader, AdminSection, AdminShell,
+  AdminSiteStoryView,
 } from "./commandCenter/AdminCommandCenter";
-import { evaluateHealthLights, runUptimeChecks } from "./commandCenter/contract";
+import { evaluateHealthLights, formatCompactNumber, runUptimeChecks } from "./commandCenter/contract";
+import { MovingUsageReport, MovingUsersReport } from "./moving-admin-reports";
 import story from "@/lib/admin/siteStory.json";
 
 const extraTabs = [{ key: "operations", path: "/admin/operations", label: "Operations" }];
@@ -35,7 +36,7 @@ export async function MovingAdminPage({ view, cursor }: { view: MovingAdminView;
       break;
     case "users":
       content = <>
-        <AdminUsersView users={dashboard.data.users} now={generatedAt} generatedAt={generatedAt} />
+        <MovingUsersReport users={dashboard.data.users} generatedAt={generatedAt} />
         <div className="moving-admin-pagination">
           <p className="acc-footnote">{dashboard.data.totalCount === null ? "Active accounts" : `${dashboard.data.totalCount.toLocaleString()} active accounts at last rollup`}. Search and filters apply to this page.</p>
           {cursor ? <AdminLink href="/admin/users">First page</AdminLink> : null}
@@ -44,15 +45,25 @@ export async function MovingAdminPage({ view, cursor }: { view: MovingAdminView;
       </>;
       break;
     case "usage":
-      content = <>
-        <AdminUsageView data={dashboard.data} />
-        <p className="acc-footnote">B2 bytes come from ready storage counters. This view has no platform-wide Convex byte or deduplication measurements.</p>
-      </>;
+      content = <MovingUsageReport {...dashboard.data} />;
       break;
     case "ai":
       content = <>
         <AdminAiView data={dashboard.data} />
         <p className="acc-footnote">Call telemetry covers the canonical OAuth endpoint after instrumentation. Latencies are histogram estimates. Private client names and authentication material are hidden.</p>
+        <AdminSection title="Self-reported models" aside="Last 7 UTC days">
+          {dashboard.reportedModels?.models.length ? (
+            <ul className="acc-kv">
+              {dashboard.reportedModels.models.map(({ label, calls }) => (
+                <li key={label}><span>{label}</span><span>{formatCompactNumber(calls)} calls</span></li>
+              ))}
+            </ul>
+          ) : <AdminEmpty>No model labels reported yet.</AdminEmpty>}
+          <p className="acc-footnote">Clients supply these labels. Counts cover canonical OAuth calls that reported a model.</p>
+          {dashboard.reportedModels?.otherCalls ? (
+            <p className="acc-footnote">{formatCompactNumber(dashboard.reportedModels.otherCalls)} additional calls reported a label. Detailed counts are capped.</p>
+          ) : null}
+        </AdminSection>
       </>;
       break;
     case "health": {

@@ -1,3 +1,14 @@
+.acc-root {
+  /* Moving's --color-muted is a background token. Use ink for secondary text. */
+  --acc-muted: light-dark(#554f46, #bbb3a6);
+  --acc-faint: light-dark(#645d51, #a8a092);
+  --site-accent-ink: light-dark(#805016, #e2aa65);
+}
+
+.moving-admin-report-note {
+  margin-block: 0.75rem;
+}
+
 .moving-admin-pagination,
 .moving-admin-return {
   display: flex;
