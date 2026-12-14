@@ -344,13 +344,13 @@ export function MovableUnitsPanel({
               >
                 <thead className="bg-muted/35 text-xs text-muted-foreground">
                   <tr>
-                    <th className="w-14 px-3 py-2 font-medium">Use</th>
-                    <th className="px-3 py-2 font-medium">Unit</th>
-                    <th className="px-3 py-2 font-medium">Location</th>
-                    <th className="px-3 py-2 font-medium">Weight</th>
-                    <th className="px-3 py-2 font-medium">Size / volume</th>
-                    <th className="px-3 py-2 font-medium">Load</th>
-                    <th className="px-3 py-2 font-medium">Follow-up</th>
+                    <th className="w-14 px-1.5 py-2 font-medium">Use</th>
+                    <th className="min-w-28 px-1.5 py-2 font-medium">Unit</th>
+                    <th className="min-w-24 px-1.5 py-2 font-medium">Location</th>
+                    <th className="px-1.5 py-2 font-medium">Weight</th>
+                    <th className="px-1.5 py-2 font-medium">Size / volume</th>
+                    <th className="px-1.5 py-2 font-medium">Load</th>
+                    <th className="px-1.5 py-2 font-medium">Follow-up</th>
                   </tr>
                 </thead>
                 <tbody>

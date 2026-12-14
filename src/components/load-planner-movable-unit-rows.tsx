@@ -280,7 +280,7 @@ export function MovableUnitRow({
 
   return (
     <tr className="border-t border-border align-top">
-      <td className="px-3 py-3">
+      <td className="px-1.5 py-3">
         <label className="grid size-11 place-items-center">
           <input
             type="checkbox"
@@ -291,7 +291,7 @@ export function MovableUnitRow({
           />
         </label>
       </td>
-      <td className="px-3 py-3">
+      <td className="px-1.5 py-3">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant={unit.kind === "box" ? "outline" : "secondary"}>
@@ -321,13 +321,13 @@ export function MovableUnitRow({
           ) : null}
         </div>
       </td>
-      <td className="px-3 py-3 text-sm">
+      <td className="px-1.5 py-3 text-sm">
         <div>{unit.roomLabel}</div>
         <div className="mt-1 text-xs text-muted-foreground">
           to {unit.destinationLabel}
         </div>
       </td>
-      <td className="px-3 py-3">
+      <td className="px-1.5 py-3">
         <Badge
           variant={
             unit.missingFields.includes("weight") ? "secondary" : "outline"
@@ -345,7 +345,7 @@ export function MovableUnitRow({
           onUpdateMeasurements={onUpdateMeasurements}
         />
       </td>
-      <td className="px-3 py-3">
+      <td className="px-1.5 py-3">
         <div className="text-sm">{unit.dimensionsLabel}</div>
         <div className="mt-1 text-xs text-muted-foreground">
           {unit.volumeLabel}
@@ -363,7 +363,7 @@ export function MovableUnitRow({
           onUpdateMeasurements={onUpdateMeasurements}
         />
       </td>
-      <td className="px-3 py-3">
+      <td className="px-1.5 py-3">
         <Badge
           variant={
             unit.assignmentState === "unassigned"
@@ -383,7 +383,7 @@ export function MovableUnitRow({
           onAssignUnit={onAssignUnit}
         />
       </td>
-      <td className="px-3 py-3">
+      <td className="px-1.5 py-3">
         {followUps.length ? (
           <div className="flex max-w-sm flex-wrap gap-1">
             {followUps.map((followUp) => (
