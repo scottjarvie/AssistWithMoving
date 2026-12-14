@@ -55,7 +55,6 @@ describe("MoveAreasPanel space edit path", () => {
         moveId={"move_123" as Id<"moves">}
         kind="originRoom"
         title="Start areas"
-        description="Rooms being packed."
       />,
     );
 
@@ -81,7 +80,6 @@ describe("MoveAreasPanel space edit path", () => {
         moveId={"move_123" as Id<"moves">}
         kind="originRoom"
         title="Start areas"
-        description="Rooms being packed."
       />,
     );
 

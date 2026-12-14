@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -217,14 +216,12 @@ export function MoveAreasPanel({
   moveId,
   kind,
   title,
-  description,
 }: {
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
   // originRoom for Start; destinationRoom/yardOutdoor for End.
   kind: SpaceKind;
   title: string;
-  description: string;
 }) {
   const spaces = useQuery(
     api.moveSpaces.listForMove,
@@ -278,13 +275,10 @@ export function MoveAreasPanel({
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <DoorOpen className="size-4 text-primary" aria-hidden="true" />
-              {title}
-            </CardTitle>
-            <CardDescription>{description}</CardDescription>
-          </div>
+          <CardTitle className="flex items-center gap-2">
+            <DoorOpen className="size-4 text-primary" aria-hidden="true" />
+            {title}
+          </CardTitle>
           {spaces ? (
             <Badge variant="secondary">{areas.length} areas</Badge>
           ) : null}

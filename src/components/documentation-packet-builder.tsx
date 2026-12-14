@@ -1131,10 +1131,6 @@ export function DocumentationPacketBuilder({
                 >
                   <div className="rounded-md border border-border p-3">
                     <h3 className="text-sm font-medium">Packet views</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Open the recipient or owner-facing packet pages for this
-                      selected profile.
-                    </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {selectedProfile.type === "pcsMove" &&
                       householdId &&

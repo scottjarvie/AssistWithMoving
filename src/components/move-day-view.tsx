@@ -854,13 +854,7 @@ export function MoveDayView({
             <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]">
               <div className="rounded-md border border-border p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-base font-semibold">Status progress</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Crew movement by box status without the scan checklist in
-                      the way.
-                    </p>
-                  </div>
+                  <h3 className="text-base font-semibold">Status progress</h3>
                   <Badge variant="secondary">
                     {displayedChecklistBoxes.length} boxes
                   </Badge>

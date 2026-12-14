@@ -73,10 +73,7 @@ export function InventoryWorkspacePage() {
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
-      <MoveWorkspaceHeader
-        title="Inventory"
-        description="Browse item records, capture by room, and review disposition or estimate work."
-      />
+      <MoveWorkspaceHeader title="Inventory" />
       <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4">
         <MoveWorkspaceTabList
           tabs={inventoryWorkspaceTabs}
