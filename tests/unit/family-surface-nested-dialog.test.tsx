@@ -37,7 +37,7 @@ const menuOpen = () => screen.queryByRole("link", { name: "Settings" }) !== null
 
 async function openFeedbackFromMenu() {
   render(<SignedInAccountSurface {...identity} isAdmin={false} signOut={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+  fireEvent.click(screen.getByRole("button", { name: "Account menu, AP" }));
   await screen.findByRole("link", { name: "Settings" });
   const trigger = screen.getByRole("button", { name: "Give us feedback" });
   expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
@@ -77,6 +77,21 @@ describe.each([
     expect(dialog).toHaveAttribute("open");
     expect(dialog.isConnected).toBe(true);
     expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("A draft that must survive");
+  });
+
+  it("gives the first Escape to Feedback and the second to the menu", async () => {
+    guard.phone = phone;
+    const { dialog, message } = await openFeedbackFromMenu();
+    // jsdom has no native cancel action. Emulate the browser default only
+    // when the key was not consumed by the parent.
+    expect(fireEvent.keyDown(message, { key: "Escape" })).toBe(true);
+    dialog.close();
+    const feedback = screen.getByRole("button", { name: "Give us feedback" });
+    feedback.focus();
+    expect(menuOpen()).toBe(true);
+    fireEvent.keyDown(feedback, { key: "Escape" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Account menu, AP" })).toHaveFocus());
+    expect(menuOpen()).toBe(false);
   });
 
   it("leaves arrow, Home and End keys inside the dialog alone", async () => {
@@ -125,7 +140,7 @@ describe("without the nested-dialog guard", () => {
 describe("without an open nested dialog", () => {
   it("still dismisses the desktop menu on a document scroll, but not on scrolling inside it", async () => {
     render(<SignedInAccountSurface {...identity} isAdmin={false} signOut={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Account menu, AP" }));
     const settings = await screen.findByRole("link", { name: "Settings" });
     fireEvent.scroll(settings.closest(".family-popover")!);
     expect(menuOpen()).toBe(true);
