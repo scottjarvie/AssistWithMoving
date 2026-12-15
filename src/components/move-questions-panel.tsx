@@ -158,7 +158,7 @@ export function MoveQuestionsPanel({
     questionTasks.find((task) => task.value === activeTask) ?? questionTasks[0];
 
   return (
-    <Card id="move-questions">
+    <Card id="move-questions" className="min-w-0">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -205,7 +205,7 @@ export function MoveQuestionsPanel({
           >
             <div className="overflow-x-auto pb-1">
               <TabsList
-                className="min-w-max min-h-[50px]"
+                className="h-auto min-h-[50px] min-w-max"
                 aria-label="Question review tasks"
               >
                 {questionTasks.map((task) => {
@@ -214,7 +214,7 @@ export function MoveQuestionsPanel({
                     <TabsTrigger
                       key={task.value}
                       value={task.value}
-                      className="min-h-11 gap-2 text-muted-foreground"
+                      className="min-h-11 gap-2 px-3 text-muted-foreground"
                       aria-label={`${task.label}: ${formatQuestionTaskCount(task.value, count)}`}
                     >
                       {task.label}
@@ -317,7 +317,7 @@ export function MoveQuestionsPanel({
                     <Button
                       key={shortcut.anchor}
                       asChild
-                      size="sm"
+                      size="touch"
                       variant="outline"
                     >
                       <Link
@@ -422,7 +422,7 @@ function QuestionMetric({
   return (
     <div
       className={cn(
-        "rounded-md border px-1.5 py-2 sm:p-3",
+        "min-w-0 rounded-md border px-2 py-2 sm:p-3",
         value && severityClasses[severity],
       )}
     >

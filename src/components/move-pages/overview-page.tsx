@@ -59,19 +59,19 @@ export function MoveOverviewPage() {
     return () => window.removeEventListener("hashchange", forwardLegacyLink);
   }, [moveId, router]);
   return (
-    <div className="space-y-6 p-4 sm:p-6">
+    <div className="min-w-0 space-y-6 p-4 sm:p-6">
       <MoveWorkspaceHeader title="Questions" />
       <MoveOperationsNav />
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0 gap-4">
         <MoveWorkspaceTabList tabs={overviewTabs} activeValue={activeTab} />
 
-        <TabsContent value="results">
+        <TabsContent value="results" className="min-w-0">
           <MovePlanningResultsPanel householdId={householdId} moveId={moveId} />
         </TabsContent>
-        <TabsContent value="decisions">
+        <TabsContent value="decisions" className="min-w-0">
           <MoveQuestionsPanel householdId={householdId} moveId={moveId} />
         </TabsContent>
-        <TabsContent value="readiness">
+        <TabsContent value="readiness" className="min-w-0">
           <PackingDebtDashboard householdId={householdId} moveId={moveId} />
         </TabsContent>
       </Tabs>

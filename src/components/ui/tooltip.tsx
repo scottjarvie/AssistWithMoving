@@ -4,6 +4,15 @@ import * as React from "react"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { composeRefs, findSafePortalContainer } from "@/components/ui/portal-container"
+
+type TooltipPortalContextValue = {
+  container: HTMLElement | undefined
+  setTriggerEl: (el: HTMLElement | null) => void
+}
+
+const TooltipPortalContext =
+  React.createContext<TooltipPortalContextValue | null>(null)
 
 function TooltipProvider({
   delayDuration = 150,
@@ -21,27 +30,61 @@ function TooltipProvider({
 function Tooltip({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
+  const [container, setContainer] = React.useState<HTMLElement | undefined>(
+    undefined
+  )
+  const setTriggerEl = React.useCallback((el: HTMLElement | null) => {
+    setContainer((prev) => {
+      const next = findSafePortalContainer(el)
+      return prev === next ? prev : next
+    })
+  }, [])
+  const contextValue = React.useMemo(
+    () => ({ container, setTriggerEl }),
+    [container, setTriggerEl]
+  )
+
   return (
-    <TooltipProvider>
-      <TooltipPrimitive.Root data-slot="tooltip" {...props} />
-    </TooltipProvider>
+    <TooltipPortalContext.Provider value={contextValue}>
+      <TooltipProvider>
+        <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+      </TooltipProvider>
+    </TooltipPortalContext.Provider>
   )
 }
 
 function TooltipTrigger({
+  ref,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+  const portal = React.useContext(TooltipPortalContext)
+  const composedRef = React.useMemo(
+    () => composeRefs(ref, portal?.setTriggerEl),
+    [ref, portal]
+  )
+  return (
+    <TooltipPrimitive.Trigger
+      ref={composedRef}
+      data-slot="tooltip-trigger"
+      {...props}
+    />
+  )
 }
 
 function TooltipContent({
   className,
   sideOffset = 6,
+  container,
   children,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+}: React.ComponentProps<typeof TooltipPrimitive.Content> & {
+  container?: React.ComponentProps<typeof TooltipPrimitive.Portal>["container"]
+}) {
+  const portal = React.useContext(TooltipPortalContext)
+  const resolvedContainer = container ?? portal?.container
+
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={resolvedContainer}>
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         sideOffset={sideOffset}

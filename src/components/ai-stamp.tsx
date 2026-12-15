@@ -1,9 +1,56 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { MovingIcon } from "./icons/MovingIcon";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
+
+/** Canonical 16px knockout Micro-Jack SVG (`JACK_SMALL[16]`). */
+export const MICRO_JACK_16_PATH =
+  "M5 0h6a3 3 0 0 1 3 3v1h.7A1.3 1.3 0 0 1 16 5.3v1.4A1.3 1.3 0 0 1 14.7 8H14v1a3 3 0 0 1-3 3H9v3a1 1 0 0 1-2 0v-3H5a3 3 0 0 1-3-3V8h-.7A1.3 1.3 0 0 1 0 6.7V5.3A1.3 1.3 0 0 1 1.3 4H2V3a3 3 0 0 1 3-3ZM5 3.5v2a1 1 0 0 0 2 0v-2a1 1 0 0 0-2 0ZM9 4v1a1 1 0 0 0 2 0V4a1 1 0 0 0-2 0ZM5.1 8h5.8q.6 0 .5.6Q10.9 11 8 11T4.6 8.6Q4.5 8 5.1 8Z";
+
+let clockNow = 0;
+let clockInterval: number | undefined;
+const clockListeners = new Set<() => void>();
+
+function subscribeClock(listener: () => void) {
+  clockListeners.add(listener);
+  if (clockInterval === undefined && typeof window !== "undefined") {
+    clockNow = Date.now();
+    clockInterval = window.setInterval(() => {
+      clockNow = Date.now();
+      for (const cb of clockListeners) cb();
+    }, 60_000);
+  }
+  return () => {
+    clockListeners.delete(listener);
+    if (clockListeners.size === 0) {
+      if (clockInterval !== undefined && typeof window !== "undefined") {
+        window.clearInterval(clockInterval);
+        clockInterval = undefined;
+      }
+      clockNow = 0;
+    }
+  };
+}
+
+function getClockSnapshot(): number {
+  if (clockNow === 0) {
+    clockNow = Date.now();
+  }
+  return clockNow;
+}
+
+function getServerClockSnapshot(): null {
+  return null;
+}
+
+function useHydrationSafeNow(): number | null {
+  return useSyncExternalStore(
+    subscribeClock,
+    getClockSnapshot,
+    getServerClockSnapshot,
+  );
+}
 
 export function shortTime(time: number, now: number) {
   const minutes = Math.max(0, Math.floor((now - time) / 60000));
@@ -25,18 +72,25 @@ export function AiStamp({ at, source }: { at: number; source: string }) {
   const timer = useRef<number | undefined>(undefined);
   const [tip, setTip] = useState(false);
   const [open, setOpen] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const now = useHydrationSafeNow();
+
   useEffect(() => {
-    const clock = window.setInterval(() => setNow(Date.now()), 60000);
     return () => {
-      window.clearInterval(clock);
       window.clearTimeout(timer.current);
     };
   }, []);
+
   function cancel() {
     window.clearTimeout(timer.current);
     setTip(false);
   }
+
+  const iso = new Date(at).toISOString();
+  const clock = now === null ? null : shortTime(at, now);
+  const accessibleLabel = clock
+    ? `${clock} — AI provenance — ${source}`
+    : `AI provenance — ${source}`;
+
   return (
     <Popover
       open={open}
@@ -50,8 +104,8 @@ export function AiStamp({ at, source }: { at: number; source: string }) {
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="relative inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md px-1 text-xs tabular-nums text-muted-foreground hover:bg-muted"
-              aria-label={`AI provenance · ${source}`}
+              className="relative inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs tabular-nums text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              aria-label={accessibleLabel}
               onPointerDown={(event) => {
                 if (event.pointerType !== "mouse") {
                   cancel();
@@ -63,10 +117,18 @@ export function AiStamp({ at, source }: { at: number; source: string }) {
               onPointerLeave={cancel}
               onClick={cancel}
             >
-              <MovingIcon id="ai-provenance" size={19} />
-              <time dateTime={new Date(at).toISOString()}>
-                {shortTime(at, now)}
-              </time>
+              <svg
+                viewBox="0 0 16 16"
+                width={16}
+                height={16}
+                fill="currentColor"
+                fillRule="evenodd"
+                aria-hidden="true"
+                className="shrink-0"
+              >
+                <path d={MICRO_JACK_16_PATH} />
+              </svg>
+              {clock !== null ? <time dateTime={iso}>{clock}</time> : null}
             </button>
           </PopoverTrigger>
         </TooltipTrigger>
@@ -78,13 +140,16 @@ export function AiStamp({ at, source }: { at: number; source: string }) {
         </TooltipContent>
       </Tooltip>
       <PopoverContent
+        role="dialog"
         aria-label="Record provenance"
         collisionPadding={8}
         className="max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-16px)] overflow-auto text-sm wrap-anywhere"
       >
         <p>{source}</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          {new Date(at).toLocaleString()}
+          <time dateTime={iso}>
+            {now === null ? iso : new Date(at).toLocaleString()}
+          </time>
         </p>
       </PopoverContent>
     </Popover>

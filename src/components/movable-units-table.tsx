@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useState,
   type FormEvent,
@@ -19,7 +20,7 @@ import {
 } from "@/components/photo-thumbnail-page";
 import { type ColumnDef, type RowSelectionState } from "@tanstack/react-table";
 import { MovingIcon } from "./icons/MovingIcon";
-import { ListChecks, PackageOpen, Ruler, Truck } from "lucide-react";
+import { ListChecks, PackageOpen, Ruler, SlidersHorizontal, Truck } from "lucide-react";
 
 import { MoveProgress } from "./move-progress";
 import { ManifestTools, useManifest } from "./manifest-tools";
@@ -292,6 +293,8 @@ export function MovableUnitsTable({
   const statFilter: StatFilter = stat || null;
   const setStatFilter = (next: StatFilter) => setStat(next ?? "");
   const [progress, setProgress] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const mobileFiltersId = useId();
   const tools = useManifest();
   const { query: search, setQuery: setSearch, facet: room } = tools;
   const activeUnitFilterCount = [statFilter, search.trim(), room].filter(
@@ -547,7 +550,7 @@ export function MovableUnitsTable({
           label: "Unit",
           mobile: "primary",
           headClassName: "min-w-[16rem] w-[26%]",
-          cellClassName: "max-w-[28rem] whitespace-normal",
+          cellClassName: "min-w-[16rem] max-w-[28rem] whitespace-normal",
         },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} label="Unit" />
@@ -792,46 +795,83 @@ export function MovableUnitsTable({
           }
         />
         {!loading ? (
-          <ChipStrip
-            label="Unit filters"
-            clear={
-              visibleUnits.length > 0
-                ? {
-                    count: activeUnitFilterCount,
-                    onClear: () => {
-                      setSearch("");
-                      tools.setFacet("");
-                      setStatFilter(null);
-                    },
-                  }
-                : undefined
-            }
-          >
-            <Badge variant="secondary">{summary.total} units</Badge>
-            <StatChip
-              label={`${summary.boxes} boxes`}
-              active={statFilter === "boxes"}
-              onClick={() => toggleStatFilter("boxes")}
-            />
-            <StatChip
-              label={`${summary.looseItems} loose`}
-              active={statFilter === "loose"}
-              onClick={() => toggleStatFilter("loose")}
-            />
-            <StatChip
-              label={`${summary.unassigned} unassigned`}
-              active={statFilter === "unassigned"}
-              tone={summary.unassigned ? "destructive" : "default"}
-              onClick={() => toggleStatFilter("unassigned")}
-            />
-            {summary.missingWeight ? (
-              <StatChip
-                label={`${summary.missingWeight} missing weight`}
-                active={statFilter === "missingWeight"}
-                onClick={() => toggleStatFilter("missingWeight")}
-              />
-            ) : null}
-          </ChipStrip>
+          <>
+            <div className="mt-2 flex items-center justify-between gap-2 sm:hidden">
+              <Button
+                type="button"
+                variant={activeUnitFilterCount > 0 ? "secondary" : "outline"}
+                size="touch"
+                aria-expanded={mobileFiltersOpen}
+                aria-controls={mobileFiltersId}
+                onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                className="gap-2"
+              >
+                <SlidersHorizontal className="size-4" aria-hidden="true" />
+                <span>Filters</span>
+                {activeUnitFilterCount > 0 ? (
+                  <Badge
+                    variant="default"
+                    className="h-5 min-w-5 px-1.5 tabular-nums"
+                  >
+                    {activeUnitFilterCount}
+                  </Badge>
+                ) : null}
+              </Button>
+              <Badge variant="secondary" className="tabular-nums">
+                {summary.total} units
+              </Badge>
+            </div>
+            <div
+              id={mobileFiltersId}
+              className={cn(
+                "mt-2",
+                mobileFiltersOpen ? "block" : "hidden sm:block",
+              )}
+            >
+              <ChipStrip
+                label="Unit filters"
+                clear={
+                  visibleUnits.length > 0
+                    ? {
+                        count: activeUnitFilterCount,
+                        onClear: () => {
+                          setSearch("");
+                          tools.setFacet("");
+                          setStatFilter(null);
+                        },
+                      }
+                    : undefined
+                }
+              >
+                <Badge variant="secondary" className="hidden sm:inline-flex">
+                  {summary.total} units
+                </Badge>
+                <StatChip
+                  label={`${summary.boxes} boxes`}
+                  active={statFilter === "boxes"}
+                  onClick={() => toggleStatFilter("boxes")}
+                />
+                <StatChip
+                  label={`${summary.looseItems} loose`}
+                  active={statFilter === "loose"}
+                  onClick={() => toggleStatFilter("loose")}
+                />
+                <StatChip
+                  label={`${summary.unassigned} unassigned`}
+                  active={statFilter === "unassigned"}
+                  tone={summary.unassigned ? "destructive" : "default"}
+                  onClick={() => toggleStatFilter("unassigned")}
+                />
+                {summary.missingWeight ? (
+                  <StatChip
+                    label={`${summary.missingWeight} missing weight`}
+                    active={statFilter === "missingWeight"}
+                    onClick={() => toggleStatFilter("missingWeight")}
+                  />
+                ) : null}
+              </ChipStrip>
+            </div>
+          </>
         ) : null}
       </div>
       {message ? (

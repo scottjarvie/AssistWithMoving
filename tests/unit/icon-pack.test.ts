@@ -23,7 +23,7 @@ describe("Assist Icon Pack v2 subset", () => {
   it("check:icons passes: v2.0.0, checksums, subset ids, fresh output, contrast, no pack imports", () => {
     const run = spawnSync(process.execPath, ["scripts/icon-pack.mjs"], { encoding: "utf8" });
     expect(run.status, run.stderr || run.stdout).toBe(0);
-    expect(run.stdout).toMatch(/^ok icon pack v2\.0\.0: 10 moving subset glyphs/m);
+    expect(run.stdout).toMatch(/^ok icon pack v2\.0\.0: 9 moving subset glyphs/m);
   });
 
   it("the synced copy matches its checksum record", () => {

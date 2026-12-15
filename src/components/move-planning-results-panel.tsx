@@ -45,7 +45,7 @@ export function MovePlanningResultsPanel({
     (r) => kindLabels[r.kind],
   );
   return (
-    <Card id="planning-results">
+    <Card id="planning-results" className="min-w-0">
       <CardHeader>
         <CardTitle>Saved move work</CardTitle>
         <CardDescription>
@@ -67,7 +67,7 @@ export function MovePlanningResultsPanel({
               facets={Object.values(kindLabels)}
               extra={
                 <Link
-                  className="grid size-11 place-items-center rounded-lg bg-primary text-xl text-primary-foreground"
+                  className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary text-xl text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   aria-label="Capture quote"
                   href={`/app/moves/${moveId}/capture`}
                 >
@@ -85,8 +85,8 @@ export function MovePlanningResultsPanel({
               aria-label="Saved move work"
               className={
                 tools.list
-                  ? "mt-3 grid"
-                  : "mt-2 grid sm:gap-x-4 xl:grid-cols-2"
+                  ? "mt-3 grid min-w-0"
+                  : "mt-2 grid min-w-0 sm:gap-x-4 xl:grid-cols-2"
               }
             >
               {records.map((record) => {
