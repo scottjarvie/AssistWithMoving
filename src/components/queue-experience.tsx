@@ -3,10 +3,10 @@
 import { AiStamp } from "./ai-stamp";
 import {
   ManifestTools,
-  QuickLook,
   useManifest,
   type ManifestState,
 } from "./manifest-tools";
+import { RecordRow } from "./record-row";
 import { StepPager } from "./step-pager";
 import { KeepLookingNotice } from "./read-ahead";
 import { PastEndNotice, UrlPager } from "./url-pager";
@@ -297,8 +297,9 @@ function QueueItemCard({
   const byAi = item.addedBy && item.addedBy !== "person";
 
   return (
-    <article className="relative w-full border-b border-border py-3 pr-12 text-left sm:rounded-xl sm:border sm:bg-card sm:pl-3 sm:hover:border-primary">
-      <div className="flex items-start gap-3">
+    <RecordRow
+      title={item.directive}
+      icon={
         <span
           className={cn(
             "flex size-8 shrink-0 items-center justify-center rounded-lg border",
@@ -318,66 +319,86 @@ function QueueItemCard({
           />
           <span className="sr-only">{presentation.label}</span>
         </span>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold leading-5 text-foreground sm:text-base sm:leading-6">
-            <button
-              type="button"
-              className="min-h-11 text-left wrap-anywhere after:absolute after:inset-0"
-              onClick={() => onOpen(item)}
-            >
-              <span className="line-clamp-2">{item.directive}</span>
-            </button>
-          </h3>
+      }
+      primary={byAi ? undefined : <When at={queueOrderTime(item)} />}
+      secondary={[
+        item.failure ? (
+          <span className="font-medium text-destructive">
+            {item.failure.message}
+          </span>
+        ) : (
+          primaryDetail
+        ),
+        view === "everything" ? (
+          <span className="font-medium text-foreground">
+            {presentation.label}
+          </span>
+        ) : null,
+        needsInput && view !== "needsYou" ? (
+          <Badge variant="secondary">Needs your input</Badge>
+        ) : null,
+        item.source === "capture" ? "Capture" : "Handoff",
+        item.ownerLabel,
+        item.state === "working" && item.claimLabel ? (
+          <span className="font-medium text-sky-700 dark:text-sky-300">
+            Claimed by {item.claimLabel}
+          </span>
+        ) : null,
+      ]}
+      trailing={
+        byAi ? (
+          <AiStamp
+            at={item.createdAt}
+            source={`${item.addedBy === "ai_suggestion" ? "From AI suggestion" : "Added by your AI"} · ${item.addedByLabel ?? "Your AI"}`}
+          />
+        ) : undefined
+      }
+      // The directive alone names the button, as it always has.
+      open={{ onOpen: () => onOpen(item), label: item.directive }}
+      fields={[
+        { label: "State", value: presentation.label },
+        {
+          label: "Source",
+          value: item.source === "capture" ? "Capture" : "Handoff",
+        },
+        ...(item.ownerLabel ? [{ label: "Owner", value: item.ownerLabel }] : []),
+        ...(item.fromRecord
+          ? [
+              {
+                label: "From",
+                value: item.fromRecord.label ?? item.fromRecord.type,
+              },
+            ]
+          : []),
+        { label: "Saved", value: formatWhen(item.createdAt) },
+      ]}
+      peek={
+        <>
           {primaryDetail ? (
-            <p className="mt-0.5 line-clamp-2 text-sm leading-5 text-muted-foreground wrap-anywhere">
-              {primaryDetail}
-            </p>
+            <p className="text-foreground">{primaryDetail}</p>
           ) : null}
           {item.failure ? (
-            <p className="mt-0.5 text-xs font-medium text-destructive wrap-anywhere">
+            <p className="font-medium text-destructive">
               {item.failure.message}
               {item.failure.retryable ? " Your AI may try again." : ""}
             </p>
           ) : null}
-          <div className="mt-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            {view === "everything" ? (
-              <span className="font-medium text-foreground">
-                {presentation.label}
-              </span>
-            ) : null}
-            {needsInput && view !== "needsYou" ? (
-              <Badge variant="secondary">Needs your input</Badge>
-            ) : null}
-            <span>{item.source === "capture" ? "Capture" : "Handoff"}</span>
-            {item.ownerLabel ? (
-              <span className="wrap-anywhere">{item.ownerLabel}</span>
-            ) : null}
-            {item.state === "working" && item.claimLabel ? (
-              <span className="font-medium text-sky-700 wrap-anywhere dark:text-sky-300">
-                Claimed by {item.claimLabel}
-              </span>
-            ) : null}
-            {byAi ? (
-              <span className="relative z-10 -my-2.5">
-                <AiStamp
-                  at={item.createdAt}
-                  source={`${item.addedBy === "ai_suggestion" ? "From AI suggestion" : "Added by your AI"} · ${item.addedByLabel ?? "Your AI"}`}
-                />
-              </span>
-            ) : (
-              <When at={queueOrderTime(item)} />
-            )}
-          </div>
-          <QuickLook className="top-2">
-            <p>{item.summary || item.directive}</p>
-            {item.fromRecord && (
-              <p>{item.fromRecord.label ?? item.fromRecord.type}</p>
-            )}
-            <p>Saved {formatWhen(item.createdAt)}</p>
-          </QuickLook>
-        </div>
-      </div>
-    </article>
+          {item.summary && item.summary !== item.directive ? (
+            <p>{item.summary}</p>
+          ) : null}
+        </>
+      }
+      provenance={
+        byAi ? (
+          <p className="text-xs">
+            {item.addedBy === "ai_suggestion"
+              ? "From AI suggestion"
+              : "Added by your AI"}{" "}
+            · {item.addedByLabel ?? "Your AI"} · {formatWhen(item.createdAt)}
+          </p>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -1087,10 +1108,10 @@ export function QueueDesk({
               </div>
             ) : pageItems.length ? (
               <div
+                role="list"
+                aria-label="Queue items"
                 className={
-                  tools.list
-                    ? "manifest-list grid"
-                    : "grid sm:gap-3 xl:grid-cols-2"
+                  tools.list ? "grid" : "grid sm:gap-x-4 xl:grid-cols-2"
                 }
               >
                 {pageItems.map((item) => (

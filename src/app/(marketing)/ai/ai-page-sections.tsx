@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { ChevronDown, Code2 } from "lucide-react";
 
 import { CopyTextButton } from "@/components/copy-text-button";
+import { McpAddress } from "@/components/mcp-address";
 import { PackingRoute } from "@/components/packing-route";
 import { IconDisclosure } from "@/components/ui/icon-disclosure";
 
@@ -71,8 +72,7 @@ export function AiHeroVisual() {
 }
 
 /**
- * The one connect card: the instruction, the address with an inline copy
- * icon, one line about what happens next, and the technical details behind a
+ * The one connect card: the instruction, the address on one line with Copy, one line about what happens next, and the technical details behind a
  * code icon (never "endpoint", never two cards saying the same thing).
  */
 export function ConnectCard({
@@ -95,18 +95,7 @@ export function ConnectCard({
       >
         Paste this address into your assistant
       </h2>
-      <div className="mt-3 flex min-w-0 items-center gap-2 rounded-md border border-border bg-background py-1 pl-3 pr-1">
-        <span className="min-w-0 flex-1 break-all font-mono text-sm font-semibold">
-          {address}
-        </span>
-        <CopyTextButton
-          text={address}
-          label="Copy address"
-          ariaLabel="Copy the Moving connection address"
-          iconOnly
-          className="border-0 bg-transparent shadow-none"
-        />
-      </div>
+      <McpAddress address={address} className="mt-3" />
       <p className="mt-3 max-w-[68ch] text-sm leading-6 text-muted-foreground">
         {note}
       </p>

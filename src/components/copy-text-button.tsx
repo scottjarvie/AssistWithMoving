@@ -11,6 +11,7 @@ export function CopyTextButton({
   ariaLabel,
   className,
   iconOnly = false,
+  describedBy,
 }: {
   text: string;
   label?: string;
@@ -22,6 +23,8 @@ export function CopyTextButton({
    * label stays the accessible name and the hover title.
    */
   iconOnly?: boolean | "phone";
+  /** Points at what is being copied, so a short visible label stays its name. */
+  describedBy?: string;
 }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
@@ -53,6 +56,9 @@ export function CopyTextButton({
     );
   }
 
+  const shown =
+    state === "copied" ? "Copied" : state === "failed" ? "Select text" : label;
+
   return (
     <span
       className={cn(
@@ -65,7 +71,13 @@ export function CopyTextButton({
         variant="outline"
         size="sm"
         onClick={copyText}
-        aria-label={ariaLabel ?? label}
+        // The name is always set (never left to a live region inside the
+        // button, which browsers skip). With visible words it follows them
+        // ("Copy" → "Copied" / "Select text"), so it matches what is shown.
+        aria-label={
+          iconOnly === true || state === "idle" ? (ariaLabel ?? label) : shown
+        }
+        aria-describedby={describedBy}
         title={iconOnly ? (ariaLabel ?? label) : undefined}
         className={cn(
           "min-w-0 max-w-full px-3 whitespace-normal",
@@ -88,7 +100,6 @@ export function CopyTextButton({
           </svg>
         ) : null}
         <span
-          role={state === "idle" ? undefined : "status"}
           className={
             iconOnly === true
               ? "sr-only"
@@ -97,13 +108,15 @@ export function CopyTextButton({
                 : undefined
           }
         >
-          {state === "copied"
-            ? "Copied"
-            : state === "failed"
-              ? "Select text"
-              : label}
+          {shown}
         </span>
       </Button>
+      {/* Announces the result outside the button, so the button keeps its name. */}
+      {state === "idle" ? null : (
+        <span role="status" className="sr-only">
+          {shown}
+        </span>
+      )}
     </span>
   );
 }

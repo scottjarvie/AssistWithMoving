@@ -8,6 +8,7 @@ import {
   PublicPageChrome,
 } from "@/components/public-page-chrome";
 import { CopyTextButton } from "@/components/copy-text-button";
+import { AddressLine, McpAddress, SnippetLines } from "@/components/mcp-address";
 import { Badge } from "@/components/ui/badge";
 import { FaqItem, FaqList } from "../../ai/ai-page-sections";
 
@@ -183,11 +184,10 @@ export default function McpPage() {
             <h2 className="manifest-title">OAuth <em>endpoint</em></h2>
           </div>
           <div className="min-w-0">
-            <SnippetBlock
-              title="Canonical MCP endpoint"
-              text={remoteEndpointUrl}
-              buttonLabel="Copy endpoint"
-            />
+            <div className="mt-4 first:mt-0">
+              <p className="mb-3 text-sm font-medium">Canonical MCP endpoint</p>
+              <McpAddress address={remoteEndpointUrl} />
+            </div>
             <details>
               <summary className="min-h-11 cursor-pointer py-3">OAuth setup example</summary>
             <SnippetBlock
@@ -220,7 +220,7 @@ export default function McpPage() {
               {mcpCards.map((card) => (
                 <div key={card.title}>
                   <dt className="font-medium text-foreground">{card.title}</dt>
-                  <dd>{card.copy}</dd>
+                  <dd>{keepAddressesWhole(card.copy)}</dd>
                 </div>
               ))}
             </dl>
@@ -299,9 +299,7 @@ export default function McpPage() {
               {doors.map((door) => (
                 <li key={door.name} className="py-3">
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="break-all font-mono text-xs text-foreground">
-                      {door.name}
-                    </span>
+                    <AddressLine address={door.name} />
                     <Badge variant="outline">{door.role}</Badge>
                   </span>
                   <span className="mt-1 block">{door.copy}</span>
@@ -342,6 +340,19 @@ export default function McpPage() {
   );
 }
 
+/** Addresses inside prose never break across lines. */
+function keepAddressesWhole(text: string) {
+  return text.split(/(https:\/\/\S+)/).map((part, index) =>
+    index % 2 ? (
+      <span key={index} className="whitespace-nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 function SnippetBlock({
   title,
   text,
@@ -363,7 +374,7 @@ function SnippetBlock({
         />
       </div>
       <pre className="overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-muted/35 p-3 font-mono text-xs leading-5 text-muted-foreground">
-        {text}
+        <SnippetLines text={text} />
       </pre>
     </div>
   );

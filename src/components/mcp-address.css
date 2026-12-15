@@ -1,0 +1,58 @@
+/* One-line connection address, sized from its own box. */
+.mcp-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.mcp-address-field {
+  /* The address measures itself against this box (not the viewport). */
+  container-type: inline-size;
+  flex: 1 1 15rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background-color: var(--background);
+}
+.mcp-address-text {
+  display: block;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  /* Monospace characters advance 0.6em, so N characters take 0.6N em; this
+     fills at most 94% of the box, never above --address-max. */
+  --address-max: 1rem;
+  font-size: clamp(
+    0.5rem,
+    calc(94cqi / (var(--address-chars, 30) * 0.6)),
+    var(--address-max)
+  );
+  font-weight: 600;
+  line-height: 1.75rem;
+  white-space: nowrap;
+  color: var(--foreground);
+}
+.mcp-address-text--small {
+  --address-max: 0.75rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+}
+/* A box of its own for an address inside a list row; it takes the whole
+   line, so a badge beside it wraps beneath instead of squeezing it. */
+.mcp-address-line {
+  container-type: inline-size;
+  display: block;
+  flex: 1 1 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+/* An address inside a code snippet keeps the snippet's own colour. */
+.mcp-address-line--quiet .mcp-address-text {
+  color: inherit;
+}
+.mcp-address > span {
+  flex: 0 0 auto;
+}

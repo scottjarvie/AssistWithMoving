@@ -3,14 +3,12 @@
 import { useId, useRef, useState, useEffect, type ReactNode } from "react";
 import {
   ArrowDownUp,
-  ChevronDown,
   LayoutGrid,
   List,
   Plus,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { useUrlState } from "./url-state";
 
@@ -215,43 +213,5 @@ export function ManifestTools({
         </div>
       )}
     </div>
-  );
-}
-
-/**
- * More about a row, without leaving it. The chevron is pinned to the row's
- * corner (the row must be `relative`), so a closed row spends no line on it
- * (Taste Law 32); `className` moves the pin.
- */
-export function QuickLook({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <details
-      data-row-open-ignore
-      className="group/quick pointer-events-none text-sm"
-    >
-      <summary
-        data-marker="own"
-        aria-label="Quick look"
-        title="Quick look"
-        className={cn(
-          "pointer-events-auto absolute top-1 right-1 z-10 grid size-11 cursor-pointer list-none place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground",
-          className,
-        )}
-      >
-        <ChevronDown
-          className="size-4 transition-transform group-open/quick:rotate-180 motion-reduce:transition-none"
-          aria-hidden="true"
-        />
-      </summary>
-      <div className="pointer-events-auto relative mt-2 space-y-2 border-t border-border py-2 wrap-anywhere text-muted-foreground">
-        {children}
-      </div>
-    </details>
   );
 }

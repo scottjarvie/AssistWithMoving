@@ -3,8 +3,9 @@
 import { useQuery } from "convex/react";
 import Link from "next/link";
 import { AiStamp } from "./ai-stamp";
-import { ManifestTools, QuickLook, useManifest } from "./manifest-tools";
-import { ExternalLink } from "lucide-react";
+import { ManifestTools, useManifest } from "./manifest-tools";
+import { RecordRow } from "./record-row";
+import { ExternalLink, FileText } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -74,78 +75,126 @@ export function MovePlanningResultsPanel({
                 </Link>
               }
             />
+            {!records.length && (
+              <p role="status" className="mt-3">
+                No matching records.
+              </p>
+            )}
             <div
+              role="list"
+              aria-label="Saved move work"
               className={
                 tools.list
-                  ? "manifest-list mt-3 grid gap-2"
-                  : "mt-2 grid sm:gap-3 xl:grid-cols-2"
+                  ? "mt-3 grid"
+                  : "mt-2 grid sm:gap-x-4 xl:grid-cols-2"
               }
             >
-              {!records.length && <p role="status">No matching records.</p>}
-              {records.map((record) => (
-                <article
-                  key={record.planningRecordId}
-                  className="relative min-w-0 border-b border-border py-3 pr-12 wrap-anywhere sm:rounded-lg sm:border sm:pl-3"
-                >
-                  <p className="font-medium leading-5">{record.title}</p>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    <span>{kindLabels[record.kind]}</span>
-                    <Badge
-                      variant={
-                        record.status === "confirmed" ? "default" : "outline"
-                      }
-                    >
-                      {record.status}
-                    </Badge>
-                    <AiStamp
-                      source={`Your AI via MCP · version ${record.version}`}
-                      at={record.provenance.updatedAt}
-                    />
-                  </div>
-                  <p className="text-sm leading-6 text-muted-foreground">
-                    {record.summary}
-                  </p>
-                  {record.source?.url ? (
-                    <a
-                      href={record.source.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline"
-                    >
-                      {record.source.publisher ??
-                        record.source.title ??
-                        "Open source"}
-                      <ExternalLink className="size-3" aria-hidden="true" />
-                    </a>
-                  ) : null}
-                    <QuickLook>
-                      <p>
-                        Version {record.version} · {record.status}
+              {records.map((record) => {
+                const stampSource = `Your AI via MCP · version ${record.version}`;
+                const estimate = record.estimate
+                  ? `${[
+                      record.estimate.currency,
+                      record.estimate.value ??
+                        [record.estimate.low, record.estimate.high]
+                          .filter((v) => v != null)
+                          .join(" – "),
+                      record.estimate.unit,
+                    ]
+                      .filter((v) => v != null)
+                      .join(" ")} ${record.estimate.assumptions.join(" · ")}`
+                  : null;
+                return (
+                  <RecordRow
+                    key={record.planningRecordId}
+                    title={record.title}
+                    icon={<FileText className="size-4" aria-hidden="true" />}
+                    primary={record.status}
+                    secondary={[
+                      kindLabels[record.kind],
+                      record.source?.url ? (
+                        <a
+                          href={record.source.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-medium text-primary hover:underline"
+                        >
+                          {record.source.publisher ??
+                            record.source.title ??
+                            "Open source"}
+                          <ExternalLink
+                            className="ml-1 inline size-3"
+                            aria-hidden="true"
+                          />
+                        </a>
+                      ) : null,
+                    ]}
+                    trailing={
+                      <AiStamp
+                        source={stampSource}
+                        at={record.provenance.updatedAt}
+                      />
+                    }
+                    fields={[
+                      { label: "Kind", value: kindLabels[record.kind] },
+                      {
+                        label: "Status",
+                        value: (
+                          <Badge
+                            variant={
+                              record.status === "confirmed"
+                                ? "default"
+                                : "outline"
+                            }
+                          >
+                            {record.status}
+                          </Badge>
+                        ),
+                      },
+                      { label: "Version", value: String(record.version) },
+                      ...(estimate
+                        ? [{ label: "Estimate", value: estimate }]
+                        : []),
+                    ]}
+                    peek={
+                      <>
+                        <p>{record.summary}</p>
+                        {record.details || record.rationale || record.body ? (
+                          <p>
+                            {record.details || record.rationale || record.body}
+                          </p>
+                        ) : null}
+                        {record.source?.url ? (
+                          <a
+                            href={record.source.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-11 items-center gap-1 font-medium text-primary hover:underline"
+                          >
+                            {record.source.title ??
+                              record.source.publisher ??
+                              "Open source"}
+                            <ExternalLink className="size-3" aria-hidden="true" />
+                          </a>
+                        ) : null}
+                      </>
+                    }
+                    provenance={
+                      <p className="text-xs">
+                        Saved by {stampSource} ·{" "}
+                        <time
+                          dateTime={new Date(
+                            record.provenance.updatedAt,
+                          ).toISOString()}
+                        >
+                          {new Date(
+                            record.provenance.updatedAt,
+                          ).toLocaleString()}
+                        </time>
                       </p>
-                      <p>
-                        {record.details ||
-                          record.rationale ||
-                          record.body ||
-                          record.summary}
-                      </p>
-                      {record.estimate && (
-                        <p>
-                          {[
-                            record.estimate.currency,
-                            record.estimate.value ??
-                              [record.estimate.low, record.estimate.high]
-                                .filter((v) => v != null)
-                                .join(" – "),
-                            record.estimate.unit,
-                          ]
-                            .filter((v) => v != null)
-                            .join(" ")}{" "}
-                          {record.estimate.assumptions.join(" · ")}
-                        </p>
-                      )}
-                    </QuickLook>
-                </article>
-              ))}
+                    }
+                  />
+                );
+              })}
             </div>
           </>
         ) : (
