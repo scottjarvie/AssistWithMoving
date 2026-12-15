@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "convex/react";
 import {
   AlertTriangle,
+  ArrowUpRight,
   CheckCircle2,
   ClipboardList,
   ImagePlus,
@@ -106,7 +107,7 @@ export function PackingDebtDashboard({
     readinessTasks[0];
 
   return (
-    <Card id="packing-debt">
+    <Card id="packing-debt" className="min-w-0">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -161,7 +162,7 @@ export function PackingDebtDashboard({
           >
             <div className="overflow-x-auto pb-1 [scroll-padding-inline:12px]">
               <TabsList
-                className="min-w-max"
+                className="h-auto min-h-[50px] min-w-max"
                 aria-label="Readiness review tasks"
               >
                 {readinessTasks.map((task) => {
@@ -197,28 +198,34 @@ export function PackingDebtDashboard({
               {activeReadinessTask.description}
             </p>
 
-            <TabsContent value="actions">
+            <TabsContent value="actions" className="min-w-0">
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
                 {summary.topActions.map((metric) => (
                   <Link
                     key={metric.key}
                     href={moveWorkspaceAnchorPath(moveId, metric.anchor)}
                     className={cn(
-                      "flex min-h-24 flex-col justify-between rounded-md border p-3 transition-colors hover:bg-muted/70 focus-visible:-outline-offset-2",
+                      "flex min-h-24 min-w-0 flex-col justify-between rounded-md border p-3 transition-colors hover:bg-muted/70 focus-visible:-outline-offset-2",
                       severityClasses[metric.severity],
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="text-sm font-medium text-foreground">
+                      <span className="min-w-0 break-words text-sm font-medium text-foreground">
                         {metric.label}
                       </span>
-                      <span className="text-3xl font-bold leading-none tabular-nums">
+                      <span className="shrink-0 text-3xl font-bold leading-none tabular-nums">
                         {metric.count}
                       </span>
                     </div>
-                    <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
-                      {metric.help}
-                    </p>
+                    <div className="mt-2 flex items-end justify-between gap-2">
+                      <p className="min-w-0 line-clamp-2 text-xs text-muted-foreground">
+                        {metric.help}
+                      </p>
+                      <ArrowUpRight
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    </div>
                   </Link>
                 ))}
               </div>
@@ -266,7 +273,7 @@ export function PackingDebtDashboard({
               </div>
             </TabsContent>
 
-            <TabsContent value="shortcuts">
+            <TabsContent value="shortcuts" className="min-w-0">
               <div className="rounded-md border border-border p-3">
                 <p className="text-sm font-medium">Go fix readiness inputs</p>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -278,7 +285,7 @@ export function PackingDebtDashboard({
                     <Button
                       key={shortcut.anchor}
                       asChild
-                      size="sm"
+                      size="touch"
                       variant="outline"
                     >
                       <Link
@@ -339,15 +346,15 @@ function SignalGroup({
           <Link
             key={metric.key}
             href={moveWorkspaceAnchorPath(moveId, metric.anchor)}
-            className="flex min-h-11 items-center justify-between gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:-outline-offset-2"
+            className="flex min-h-11 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted focus-visible:-outline-offset-2"
           >
-            <span className="min-w-0 truncate text-muted-foreground">
+            <span className="min-w-0 leading-snug text-muted-foreground">
               {metric.label}
             </span>
             <Badge
               variant={metric.count ? "secondary" : "outline"}
               className={cn(
-                "tabular-nums",
+                "shrink-0 tabular-nums",
                 metric.count ? severityClasses[metric.severity] : "",
               )}
             >

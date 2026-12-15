@@ -177,4 +177,25 @@ describe("PackingDebtDashboard task tabs", () => {
     );
     expect(screen.queryByText("Load readiness")).not.toBeInTheDocument();
   });
+
+  it("keeps readiness tabs, area links, and shortcut buttons at >= 44px touch targets without label truncation", async () => {
+    const user = userEvent.setup();
+    renderPackingDebtDashboard();
+
+    const tablist = screen.getByRole("tablist", { name: "Readiness review tasks" });
+    expect(tablist.className).toContain("h-auto");
+    expect(tablist.className).toContain("min-h-[50px]");
+    for (const tab of screen.getAllByRole("tab")) {
+      expect(tab.className).toContain("min-h-11");
+    }
+
+    await user.click(screen.getByRole("tab", { name: "Areas: 3 groups" }));
+    const unboxedLink = screen.getByRole("link", { name: /Unboxed items/i });
+    expect(unboxedLink.className).toContain("min-h-11");
+    expect(unboxedLink.querySelector(".truncate")).toBeNull();
+
+    await user.click(screen.getByRole("tab", { name: "Shortcuts: 4 links" }));
+    const inventoryShortcut = screen.getByRole("link", { name: "Inventory" });
+    expect(inventoryShortcut.className).toContain("min-h-11");
+  });
 });

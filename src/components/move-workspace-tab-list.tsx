@@ -27,7 +27,7 @@ export function MoveWorkspaceTabList({
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto pb-1">
-        <TabsList className="min-w-max min-h-[50px]" aria-label={ariaLabel}>
+        <TabsList className="h-auto min-h-[50px] min-w-max" aria-label={ariaLabel}>
           {tabs.map((tab) => {
             const hasCount = tab.count !== undefined;
             return (

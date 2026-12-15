@@ -4,33 +4,90 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { composeRefs, findSafePortalContainer } from "@/components/ui/portal-container"
+
+type PopoverPortalContextValue = {
+  container: HTMLElement | undefined
+  setTriggerEl: (el: HTMLElement | null) => void
+}
+
+const PopoverPortalContext =
+  React.createContext<PopoverPortalContextValue | null>(null)
 
 function Popover({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
+  const [container, setContainer] = React.useState<HTMLElement | undefined>(
+    undefined
+  )
+  const setTriggerEl = React.useCallback((el: HTMLElement | null) => {
+    setContainer((prev) => {
+      const next = findSafePortalContainer(el)
+      return prev === next ? prev : next
+    })
+  }, [])
+  const contextValue = React.useMemo(
+    () => ({ container, setTriggerEl }),
+    [container, setTriggerEl]
+  )
+
+  return (
+    <PopoverPortalContext.Provider value={contextValue}>
+      <PopoverPrimitive.Root data-slot="popover" {...props} />
+    </PopoverPortalContext.Provider>
+  )
 }
 
 function PopoverTrigger({
+  ref,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
+  const portal = React.useContext(PopoverPortalContext)
+  const composedRef = React.useMemo(
+    () => composeRefs(ref, portal?.setTriggerEl),
+    [ref, portal]
+  )
+  return (
+    <PopoverPrimitive.Trigger
+      ref={composedRef}
+      data-slot="popover-trigger"
+      {...props}
+    />
+  )
 }
 
 function PopoverAnchor({
+  ref,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
-  return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
+  const portal = React.useContext(PopoverPortalContext)
+  const composedRef = React.useMemo(
+    () => composeRefs(ref, portal?.setTriggerEl),
+    [ref, portal]
+  )
+  return (
+    <PopoverPrimitive.Anchor
+      ref={composedRef}
+      data-slot="popover-anchor"
+      {...props}
+    />
+  )
 }
 
 function PopoverContent({
   className,
   align = "center",
   sideOffset = 4,
+  container,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+}: React.ComponentProps<typeof PopoverPrimitive.Content> & {
+  container?: React.ComponentProps<typeof PopoverPrimitive.Portal>["container"]
+}) {
+  const portal = React.useContext(PopoverPortalContext)
+  const resolvedContainer = container ?? portal?.container
+
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={resolvedContainer}>
       <PopoverPrimitive.Content
         data-slot="popover-content"
         align={align}
