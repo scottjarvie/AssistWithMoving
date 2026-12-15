@@ -8,7 +8,7 @@ import {
   PublicPageChrome,
 } from "@/components/public-page-chrome";
 import { CopyTextButton } from "@/components/copy-text-button";
-import { AddressLine, McpAddress } from "@/components/mcp-address";
+import { AddressLine, McpAddress, SnippetLines } from "@/components/mcp-address";
 import { Badge } from "@/components/ui/badge";
 import { FaqItem, FaqList } from "../../ai/ai-page-sections";
 
@@ -374,7 +374,7 @@ function SnippetBlock({
         />
       </div>
       <pre className="overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-muted/35 p-3 font-mono text-xs leading-5 text-muted-foreground">
-        {text}
+        <SnippetLines text={text} />
       </pre>
     </div>
   );

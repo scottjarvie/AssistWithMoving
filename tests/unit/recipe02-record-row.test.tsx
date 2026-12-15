@@ -24,7 +24,7 @@ import {
   setInputModalityForTest,
   useKeyboardReveal,
 } from "@/components/keyboard-reveal";
-import { AddressLine, McpAddress } from "@/components/mcp-address";
+import { AddressLine, McpAddress, SnippetLines } from "@/components/mcp-address";
 import { RecordRow, pressTogglesPeek } from "@/components/record-row";
 
 const root = path.resolve(__dirname, "../..");
@@ -65,11 +65,13 @@ describe("Recipe 02 · compact two-line record row", () => {
     expect(title).toContain("white-space: nowrap");
     expect(title).toContain("text-overflow: ellipsis");
     expect(title).toContain("font-weight: 600");
-    // Audit R1 #3: the primary figure keeps its whole width — no cap, no ellipsis.
+    // Audit R1 #3: the primary figure is never cut — no ellipsis, no clipping.
+    // Audit R2 #2: it is capped at the text column, so it wraps beneath the
+    // title rather than pushing into the provenance and chevron column.
     const primary = rule(css("record-row.css"), ".record-row-primary");
-    expect(primary).toContain("flex-shrink: 0");
-    expect(primary).toContain("white-space: nowrap");
-    expect(primary).not.toMatch(/max-width|text-overflow|overflow:/);
+    expect(primary).toContain("flex: 0 0 auto");
+    expect(primary).toContain("max-width: 100%");
+    expect(primary).not.toMatch(/text-overflow|overflow:/);
     // Audit R1 #4: the title hugs its words, so the gap is row background.
     expect(title).toContain("flex: 0 1 auto");
     expect(title).toContain("min-width: 24px");
@@ -133,6 +135,45 @@ describe("Recipe 02 · compact two-line record row", () => {
     expect(chevron).toHaveAttribute("aria-expanded", "true");
     await user.click(within(item).getByText("12 items"));
     expect(chevron).toHaveAttribute("aria-expanded", "false");
+  });
+
+  // Audit R2 #2: at 320px a 16px icon, "Sep 28, 9:30 PM" and a prior-year AI
+  // stamp overlapped the provenance button by 19px. Line 1 now wraps.
+  it("wraps line 1 so a long primary figure never reaches the trailing controls", () => {
+    const sheet = css("record-row.css");
+    const line = rule(sheet, ".record-row-line");
+    expect(line).toContain("flex-wrap: wrap");
+    expect(line).toContain("gap: 2px 12px");
+    expect(line).toContain("min-width: 0");
+    expect(line).toContain("max-width: 100%");
+    const wrap = rule(sheet, ".record-row-title-wrap");
+    expect(wrap).toContain("flex: 1 1 0");
+    expect(wrap).toContain("min-width: 24px");
+    expect(wrap).toContain("max-width: 100%");
+    // The title inside still hugs its words.
+    expect(rule(sheet, ".record-row-title")).toContain("flex: 0 1 auto");
+    // The text column (which holds line 1) can shrink, and the controls never do.
+    expect(rule(sheet, ".record-row-text")).toContain("min-width: 0");
+    expect(rule(sheet, ".record-row-controls")).toMatch(/flex-shrink: 0|flex: 0 0 auto/);
+
+    render(
+      <Row
+        title="Garage"
+        primary="Sep 28, 9:30 PM"
+        trailing={<button type="button">AI · Dec 2025</button>}
+      />,
+    );
+    const item = screen.getByRole("listitem");
+    const primaryNode = within(item).getByText("Sep 28, 9:30 PM");
+    const lineNode = primaryNode.parentElement!;
+    expect(lineNode).toHaveClass("record-row-line");
+    // Title wrap then primary, both on line 1; the trailing button is outside it.
+    expect(lineNode.children[0]).toHaveClass("record-row-title-wrap");
+    expect(lineNode.children[0]).toHaveTextContent("Garage");
+    expect(lineNode.children[1]).toBe(primaryNode);
+    const stamp = within(item).getByRole("button", { name: "AI · Dec 2025" });
+    expect(lineNode.contains(stamp)).toBe(false);
+    expect(stamp.closest(".record-row-controls")).not.toBeNull();
   });
 
   it("links to the full page by href, and the title opens the record without Peek", async () => {
@@ -267,14 +308,17 @@ describe("Recipe 02 · compact two-line record row", () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     render(<Row title="Li" open={{ onOpen }} />);
-    const line = screen.getByRole("button", { name: "Open Li" }).parentElement!;
-    expect(line).toHaveClass("record-row-line");
-    await user.click(line);
+    // Audit R2 #2: the gap beside the title belongs to its wrap on line 1.
+    const wrap = screen.getByRole("button", { name: "Open Li" }).parentElement!;
+    expect(wrap).toHaveClass("record-row-title-wrap");
+    expect(wrap.parentElement).toHaveClass("record-row-line");
+    const chevron = screen.getByRole("button", { name: "Peek" });
+    await user.click(wrap);
     expect(onOpen).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Peek" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    expect(chevron).toHaveAttribute("aria-expanded", "true");
+    await user.click(wrap.parentElement!);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(chevron).toHaveAttribute("aria-expanded", "false");
   });
 
   it("closes the Peek you last touched on Escape, then the next one (audit R1 #6)", async () => {
@@ -455,6 +499,62 @@ describe("one-line /mcp address", () => {
       expect(source, page).toContain("<AddressLine address={door.name} />");
       expect(source, page).not.toMatch(/break-all[^>]*>\s*\{door\.name\}/);
     }
+  });
+
+  // Audit R2 #1: at 320px the snippet split /api/mcp after "/api/" and the
+  // settings URL in two. Every address in a snippet now gets its own line.
+  it("keeps each address in a /mcp guide snippet whole on one fitted line", () => {
+    const apiKeySnippet = `It serves a different catalog from the canonical door.
+POST https://movingmanifest.com/api/mcp
+Authorization: Bearer mmk_replace_with_a_scoped_api_key`;
+    const oauthSnippet = `Paste this MCP URL:
+https://movingmanifest.com/mcp
+
+The client discovers the authorization server from:
+/.well-known/oauth-protected-resource/mcp
+
+Narrow access, choose an end date, or revoke it at https://movingmanifest.com/settings/ai.`;
+    const { container } = render(
+      <pre>
+        <SnippetLines text={apiKeySnippet} />
+        <SnippetLines text={oauthSnippet} />
+      </pre>,
+    );
+    const addresses = [
+      "https://movingmanifest.com/api/mcp",
+      "https://movingmanifest.com/mcp",
+      "/.well-known/oauth-protected-resource/mcp",
+      "https://movingmanifest.com/settings/ai.",
+    ];
+    const lines = [...container.querySelectorAll("[data-address-line] code")];
+    expect(lines.map((line) => line.textContent)).toEqual(addresses);
+    for (const code of lines) {
+      const text = code.textContent!;
+      expect(code).toHaveClass("mcp-address-text");
+      expect(code.parentElement).toHaveClass("mcp-address-line", "mcp-address-line--quiet");
+      expect((code as HTMLElement).style.getPropertyValue("--address-chars")).toBe(
+        String(text.length),
+      );
+      // The /mcp guide answer box at 320px: 320 - 2×16 page - 2×20 answer
+      // - 2×12 snippet padding = 224px; at 390px, 294px. 8px to 12px type.
+      for (const box of [224, 294]) {
+        const px = Math.min(12, Math.max(8, (0.94 * box) / (text.length * 0.6)));
+        expect(text.length * 0.6 * px, `${text} in ${box}px`).toBeLessThanOrEqual(box);
+      }
+    }
+    // The words around an address stay ordinary wrapping text.
+    expect(screen.getByText("POST")).toHaveClass("block");
+    expect(
+      screen.getByText("Narrow access, choose an end date, or revoke it at"),
+    ).toHaveClass("block");
+    expect(screen.getByText(/Authorization: Bearer/)).not.toHaveAttribute("data-address-line");
+
+    const guide = readFileSync(path.join(root, "src/app/(marketing)/mcp/guide/page.tsx"), "utf8");
+    expect(guide).toContain("<SnippetLines text={text} />");
+    expect(guide).toMatch(/<CopyTextButton\s+text=\{text\}/);
+    expect(rule(css("mcp-address.css"), ".mcp-address-line--quiet .mcp-address-text")).toContain(
+      "color: inherit",
+    );
   });
 
   const address = "https://movingmanifest.com/mcp";

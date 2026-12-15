@@ -259,7 +259,7 @@ export function RecordRow({
         {icon ? <span className="record-row-icon">{icon}</span> : null}
         <div className="record-row-text">
           <div className="record-row-line">
-            {titleNode}
+            <span className="record-row-title-wrap">{titleNode}</span>
             {primary !== undefined && primary !== null && primary !== "" ? (
               <span className="record-row-primary">{primary}</span>
             ) : null}

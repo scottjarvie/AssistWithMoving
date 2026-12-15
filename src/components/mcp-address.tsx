@@ -70,3 +70,33 @@ export function AddressLine({
     </span>
   );
 }
+
+/** A whole address in a snippet: a URL, or a line that is only a path. */
+const snippetAddress = /(https:\/\/\S+|^\/\S+$)/;
+
+/**
+ * Snippet text, one block per line. Each address gets a box-fitted line of
+ * its own (AddressLine), so it never splits at a slash on a 320px phone; the
+ * words around it wrap as ordinary text. Copy still takes the plain text.
+ */
+export function SnippetLines({ text }: { text: string }) {
+  return text.split("\n").flatMap((line, lineIndex) => {
+    if (line === "") {
+      return [<span key={lineIndex} className="block min-h-5" />];
+    }
+    const parts = line.split(snippetAddress).filter((part) => part !== "");
+    return parts.map((part, partIndex) =>
+      snippetAddress.test(part) ? (
+        <AddressLine
+          key={`${lineIndex}-${partIndex}`}
+          address={part}
+          className="mcp-address-line--quiet"
+        />
+      ) : (
+        <span key={`${lineIndex}-${partIndex}`} className="block">
+          {part.trimEnd()}
+        </span>
+      ),
+    );
+  });
+}

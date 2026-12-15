@@ -49,6 +49,10 @@
   min-width: 0;
   max-width: 100%;
 }
+/* An address inside a code snippet keeps the snippet's own colour. */
+.mcp-address-line--quiet .mcp-address-text {
+  color: inherit;
+}
 .mcp-address > span {
   flex: 0 0 auto;
 }

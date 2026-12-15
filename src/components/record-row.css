@@ -38,14 +38,28 @@
   min-width: 0;
 }
 
-/* Line 1: the clamped title and the primary figure, which never shrinks.
+/* Line 1: the clamped title and the primary figure, wrapping onto two
+   lines when they cannot share one.
    The title hugs its words, so the space between it and the figure is row
    background (a press there opens Peek, never the record). */
 .record-row-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: 2px 12px;
   min-width: 0;
+  max-width: 100%;
+}
+/* The title's share of line 1. It takes the room the primary figure leaves;
+   the title inside stays as wide as its words, so the rest of this wrap is
+   row background. When even 24px of title will not fit beside the figure,
+   the figure wraps beneath instead of pushing into the controls. */
+.record-row-title-wrap {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  min-width: 24px;
+  max-width: 100%;
 }
 .record-row-title {
   display: block;
@@ -75,15 +89,17 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-/* Dates, timestamps and ranges stay whole: the title gives way instead. */
+/* Dates, timestamps and ranges stay whole (never an ellipsis): the title
+   gives way, then the figure wraps to its own line. It is never wider than
+   the text column, so it can never reach the trailing controls. */
 .record-row-primary {
-  flex-shrink: 0;
-  flex-grow: 0;
+  flex: 0 0 auto;
   margin-inline-start: auto;
+  max-width: 100%;
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.25rem;
-  white-space: nowrap;
+  white-space: normal;
   color: var(--muted-foreground);
 }
 
