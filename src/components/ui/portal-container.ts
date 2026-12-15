@@ -15,21 +15,37 @@ function trapsFixedPosition(el: HTMLElement): boolean {
   ) {
     const style = window.getComputedStyle(current);
     const transform = style.transform || style.getPropertyValue("transform");
+    const translate = style.translate || style.getPropertyValue("translate");
+    const rotate = style.rotate || style.getPropertyValue("rotate");
+    const scale = style.scale || style.getPropertyValue("scale");
     const filter = style.filter || style.getPropertyValue("filter");
+    const backdropFilter =
+      style.backdropFilter || style.getPropertyValue("backdrop-filter");
     const perspective =
       style.perspective || style.getPropertyValue("perspective");
     const contain = style.contain || style.getPropertyValue("contain");
     const containerType =
       style.containerType || style.getPropertyValue("container-type");
+    const willChange =
+      style.willChange || style.getPropertyValue("will-change");
 
     if (
       (transform && transform !== "none") ||
+      (translate && translate !== "none") ||
+      (rotate && rotate !== "none") ||
+      (scale && scale !== "none") ||
       (filter && filter !== "none") ||
+      (backdropFilter && backdropFilter !== "none") ||
       (perspective && perspective !== "none") ||
       (contain &&
         contain !== "none" &&
         /\b(layout|paint|strict|content)\b/.test(contain)) ||
-      (containerType && containerType !== "normal" && containerType !== "none")
+      (containerType && containerType !== "normal" && containerType !== "none") ||
+      (willChange &&
+        willChange !== "auto" &&
+        /\b(transform|translate|rotate|scale|filter|backdrop-filter|perspective|contain)\b/.test(
+          willChange,
+        ))
     ) {
       return true;
     }

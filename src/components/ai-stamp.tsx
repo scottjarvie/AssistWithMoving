@@ -70,6 +70,7 @@ export function shortTime(time: number, now: number) {
 
 export function AiStamp({ at, source }: { at: number; source: string }) {
   const timer = useRef<number | undefined>(undefined);
+  const suppressTipRef = useRef(false);
   const [tip, setTip] = useState(false);
   const [open, setOpen] = useState(false);
   const now = useHydrationSafeNow();
@@ -95,11 +96,21 @@ export function AiStamp({ at, source }: { at: number; source: string }) {
     <Popover
       open={open}
       onOpenChange={(value) => {
+        if (!value) suppressTipRef.current = true;
         cancel();
         setOpen(value);
       }}
     >
-      <Tooltip open={!open && tip} onOpenChange={setTip}>
+      <Tooltip
+        open={!open && tip}
+        onOpenChange={(next) => {
+          if (next && (open || suppressTipRef.current)) {
+            setTip(false);
+            return;
+          }
+          setTip(next);
+        }}
+      >
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
             <button
@@ -114,7 +125,13 @@ export function AiStamp({ at, source }: { at: number; source: string }) {
               }}
               onPointerCancel={cancel}
               onPointerUp={cancel}
-              onPointerLeave={cancel}
+              onPointerLeave={() => {
+                suppressTipRef.current = false;
+                cancel();
+              }}
+              onBlur={() => {
+                suppressTipRef.current = false;
+              }}
               onClick={cancel}
             >
               <svg
@@ -143,6 +160,10 @@ export function AiStamp({ at, source }: { at: number; source: string }) {
         role="dialog"
         aria-label="Record provenance"
         collisionPadding={8}
+        onEscapeKeyDown={() => {
+          suppressTipRef.current = true;
+          cancel();
+        }}
         className="max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-16px)] overflow-auto text-sm wrap-anywhere"
       >
         <p>{source}</p>

@@ -137,4 +137,59 @@ describe("AiStamp (Micro-Jack 16px, hydration-safe clock, WCAG 2.5.3, landmark p
       main.remove();
     }
   });
+
+  it.each([
+    ["translate", "0 120px"],
+    ["rotate", "1deg"],
+    ["scale", "1.01"],
+  ] as const)(
+    "skips landmarks trapped by individual CSS %s transforms",
+    (prop, value) => {
+      const main = document.createElement("main");
+      const trappedWrapper = document.createElement("div");
+      trappedWrapper.style.setProperty(prop, value);
+      const aside = document.createElement("aside");
+      const trigger = document.createElement("button");
+
+      aside.appendChild(trigger);
+      trappedWrapper.appendChild(aside);
+      main.appendChild(trappedWrapper);
+      document.body.appendChild(main);
+
+      try {
+        expect(findSafePortalContainer(trigger)).toBe(main);
+      } finally {
+        main.remove();
+      }
+    },
+  );
+
+  it("closes the pinned popover on one Escape without reopening the tooltip and preserves focus", async () => {
+    const user = userEvent.setup();
+    const base = Date.UTC(2026, 11, 15, 12, 0, 0);
+
+    render(
+      <main>
+        <AiStamp at={base} source="Your AI via MCP · version 4" />
+        <button type="button">Next control</button>
+      </main>,
+    );
+
+    const trigger = screen.getByRole("button", {
+      name: /AI provenance — Your AI via MCP · version 4/,
+    });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("dialog", { name: "Record provenance" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Record provenance" })).toBeNull();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    // Moving focus away and back re-enables keyboard tooltip cleanly.
+    await user.tab();
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(trigger);
+  });
 });
