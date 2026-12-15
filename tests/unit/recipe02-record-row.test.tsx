@@ -24,7 +24,7 @@ import {
   setInputModalityForTest,
   useKeyboardReveal,
 } from "@/components/keyboard-reveal";
-import { McpAddress } from "@/components/mcp-address";
+import { AddressLine, McpAddress } from "@/components/mcp-address";
 import { RecordRow, pressTogglesPeek } from "@/components/record-row";
 
 const root = path.resolve(__dirname, "../..");
@@ -64,11 +64,21 @@ describe("Recipe 02 · compact two-line record row", () => {
     const title = rule(css("record-row.css"), ".record-row-title");
     expect(title).toContain("white-space: nowrap");
     expect(title).toContain("text-overflow: ellipsis");
-    expect(title).toContain("min-width: 0");
     expect(title).toContain("font-weight: 600");
+    // Audit R1 #3: the primary figure keeps its whole width — no cap, no ellipsis.
     const primary = rule(css("record-row.css"), ".record-row-primary");
-    expect(primary).toContain("flex: 0 0 auto");
-    expect(primary).toContain("max-width: 45%");
+    expect(primary).toContain("flex-shrink: 0");
+    expect(primary).toContain("white-space: nowrap");
+    expect(primary).not.toMatch(/max-width|text-overflow|overflow:/);
+    // Audit R1 #4: the title hugs its words, so the gap is row background.
+    expect(title).toContain("flex: 0 1 auto");
+    expect(title).toContain("min-width: 24px");
+    expect(title).toContain("max-width: 100%");
+    expect(title).toContain("display: block");
+    expect(rule(css("record-row.css"), ".record-row-title--action")).toContain(
+      "min-height: 24px",
+    );
+    expect(primary).toContain("margin-inline-start: auto");
     const fact = rule(css("record-row.css"), ".record-row-fact");
     expect(fact).toContain("min-width: 0");
     expect(fact).toContain("flex: 0 1 auto");
@@ -253,6 +263,45 @@ describe("Recipe 02 · compact two-line record row", () => {
     expect(chevron).toHaveFocus();
   });
 
+  it("opens Peek, not the record, from the gap between a short title and the primary figure", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    render(<Row title="Li" open={{ onOpen }} />);
+    const line = screen.getByRole("button", { name: "Open Li" }).parentElement!;
+    expect(line).toHaveClass("record-row-line");
+    await user.click(line);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Peek" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("closes the Peek you last touched on Escape, then the next one (audit R1 #6)", async () => {
+    const user = userEvent.setup();
+    render(
+      <div role="list">
+        <RecordRow title="First" peek={<p>First body</p>} />
+        <RecordRow title="Second" peek={<p>Second body</p>} />
+      </div>,
+    );
+    const [first, second] = screen.getAllByRole("button", { name: "Peek" });
+    await user.click(first);
+    await user.click(second);
+    // Read the first Peek: a press on its static text.
+    await user.click(screen.getByText("First body"));
+    await user.keyboard("{Escape}");
+    expect(first).toHaveAttribute("aria-expanded", "false");
+    expect(first).toHaveFocus();
+    expect(second).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(second).toHaveAttribute("aria-expanded", "false");
+    expect(second).toHaveFocus();
+    // Nothing left open: Escape is a no-op.
+    await user.keyboard("{Escape}");
+    expect(second).toHaveFocus();
+  });
+
   it("leaves other rows alone on Escape", async () => {
     const user = userEvent.setup();
     render(
@@ -371,6 +420,43 @@ describe("filter and saved-view strips", () => {
 });
 
 describe("one-line /mcp address", () => {
+  // Audit R1 #1: every listed door fits one line at 320px and 390px.
+  it("fits every listed address to its own box by its character count", () => {
+    const sheet = css("mcp-address.css");
+    const text = rule(sheet, ".mcp-address-text");
+    expect(text).toContain("white-space: nowrap");
+    expect(text).toMatch(/calc\(94cqi \/ \(var\(--address-chars, 30\) \* 0\.6\)\)/);
+    const line = rule(sheet, ".mcp-address-line");
+    expect(line).toContain("container-type: inline-size");
+    expect(line).toContain("flex: 1 1 100%");
+    expect(line).toContain("min-width: 0");
+
+    const doors = [
+      "https://movingmanifest.com/mcp",
+      "https://movingmanifest.com/mcp/connect",
+      "https://movingmanifest.com/api/mcp",
+      "assistwithmoving-mcp",
+    ];
+    for (const door of doors) {
+      const { unmount } = render(<AddressLine address={door} />);
+      const code = screen.getByText(door);
+      expect(code.style.getPropertyValue("--address-chars")).toBe(String(door.length));
+      unmount();
+      // The /ai FAQ leaves 320 - 2×16 page - 2×20 answer = 248px; /mcp/guide more.
+      for (const viewport of [320, 390]) {
+        const box = viewport - 72;
+        const px = Math.min(12, Math.max(8, (0.94 * box) / (door.length * 0.6)));
+        expect(door.length * 0.6 * px, `${door} at ${viewport}px`).toBeLessThanOrEqual(box);
+      }
+    }
+
+    for (const page of ["src/app/(marketing)/ai/page.tsx", "src/app/(marketing)/mcp/guide/page.tsx"]) {
+      const source = readFileSync(path.join(root, page), "utf8");
+      expect(source, page).toContain("<AddressLine address={door.name} />");
+      expect(source, page).not.toMatch(/break-all[^>]*>\s*\{door\.name\}/);
+    }
+  });
+
   const address = "https://movingmanifest.com/mcp";
 
   it("sizes the address from its own box so it stays one line from 320px", () => {
@@ -380,9 +466,11 @@ describe("one-line /mcp address", () => {
     expect(field).toContain("min-width: 0");
     const text = rule(sheet, ".mcp-address-text");
     expect(text).toContain("white-space: nowrap");
-    const size = text.match(/font-size: clamp\(([\d.]+)rem, ([\d.]+)cqi, ([\d.]+)rem\)/);
-    expect(size).not.toBeNull();
-    const [min, cqi, max] = size!.slice(1).map(Number);
+    // clamp(0.5rem, 94cqi / (chars × 0.6), --address-max: 1rem)
+    expect(text).toContain("--address-max: 1rem");
+    expect(text).toMatch(/clamp\(\s*0\.5rem,\s*calc\(94cqi \/ \(var\(--address-chars, 30\) \* 0\.6\)\),\s*var\(--address-max\)\s*\)/);
+    const [min, max] = [0.5, 1];
+    const cqi = 94 / (address.length * 0.6);
     // Copy wraps beneath on a narrow box, so the field spans the row.
     expect(rule(sheet, ".mcp-address")).toContain("flex-wrap: wrap");
 
@@ -413,7 +501,12 @@ describe("one-line /mcp address", () => {
     expect(copy).toHaveAccessibleDescription(address);
     await user.click(copy);
     expect(writeText).toHaveBeenCalledWith(address);
+    // Audit R1 #2: the name is set explicitly (never left to a live region
+    // inside the button, which Chromium skips) and follows the visible word.
     const copied = await screen.findByRole("button", { name: "Copied" });
     expect(copied).toHaveTextContent("Copied");
+    expect(copied).toHaveAttribute("aria-label", "Copied");
+    expect(within(copied).queryByRole("status")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Copied");
   });
 });

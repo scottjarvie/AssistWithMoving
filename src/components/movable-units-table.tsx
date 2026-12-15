@@ -19,7 +19,7 @@ import {
 } from "@/components/photo-thumbnail-page";
 import { type ColumnDef, type RowSelectionState } from "@tanstack/react-table";
 import { MovingIcon } from "./icons/MovingIcon";
-import { ListChecks, PackageOpen, Truck } from "lucide-react";
+import { ListChecks, PackageOpen, Ruler, Truck } from "lucide-react";
 
 import { MoveProgress } from "./move-progress";
 import { ManifestTools, useManifest } from "./manifest-tools";
@@ -1299,11 +1299,9 @@ function MovableUnitCard({
   moveId: Id<"moves"> | null;
 }) {
   const followUps = visibleFollowUps(unit);
+  // Weight, dimensions and volume are Peek fields; density reads beside them.
   const knownFacts = [
-    unit.missingFields.includes("weight") ? null : unit.weightLabel,
     unit.densityLbPerCuFt === undefined ? null : unit.densityLabel,
-    unit.missingFields.includes("dimensions") ? null : unit.dimensionsLabel,
-    unit.missingFields.includes("volume") ? null : unit.volumeLabel,
   ].filter((fact): fact is string => Boolean(fact));
 
   return (
@@ -1324,6 +1322,19 @@ function MovableUnitCard({
         unit.status !== "open" ? unit.status : null,
       ]}
       open={onOpen ? { onOpen } : undefined}
+      trailing={
+        followUps.some(isSizeFollowUp) ? (
+          <button
+            type="button"
+            className="record-row-chevron"
+            aria-label={`Add weight or size — ${unit.name}`}
+            title="Add weight or size"
+            onClick={() => onEditSize(unit)}
+          >
+            <Ruler aria-hidden="true" className="size-4" />
+          </button>
+        ) : undefined
+      }
       select={
         selecting
           ? {
@@ -1346,11 +1357,28 @@ function MovableUnitCard({
         ...(unit.status !== "open"
           ? [{ label: "Status", value: unit.status }]
           : []),
+        {
+          label: "Weight",
+          value: unit.missingFields.includes("weight")
+            ? "Not recorded"
+            : unit.weightLabel,
+        },
+        {
+          label: "Dimensions",
+          value: unit.missingFields.includes("dimensions")
+            ? "Not recorded"
+            : unit.dimensionsLabel,
+        },
+        {
+          label: "Volume",
+          value: unit.missingFields.includes("volume")
+            ? "Not recorded"
+            : unit.volumeLabel,
+        },
       ]}
       peek={
         <>
-          {/* What is known, then the load state. Missing measurements are said
-              once — as the "add …" chips below, which open the editor. */}
+          {/* Density, then the load state. */}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             {knownFacts.length ? (
               <span className="font-medium text-foreground">
@@ -1363,24 +1391,15 @@ function MovableUnitCard({
               className="h-auto max-w-full whitespace-normal break-words text-left"
             />
           </div>
+          {/* Peek is read-only: follow-ups are facts here; the size editor
+              opens from the row's own button or the record's page. */}
           {followUps.length ? (
             <div className="flex flex-wrap gap-1.5">
-              {followUps.map((followUp) =>
-                isSizeFollowUp(followUp) ? (
-                  <EditSizeButton
-                    key={followUp}
-                    unit={unit}
-                    onEditSize={onEditSize}
-                    className="no-underline"
-                  >
-                    <Badge variant="outline">{followUp}</Badge>
-                  </EditSizeButton>
-                ) : (
-                  <Badge key={followUp} variant="outline">
-                    {followUp}
-                  </Badge>
-                ),
-              )}
+              {followUps.map((followUp) => (
+                <Badge key={followUp} variant="outline">
+                  {followUp}
+                </Badge>
+              ))}
             </div>
           ) : null}
         </>

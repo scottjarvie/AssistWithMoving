@@ -76,7 +76,32 @@ export function pressTogglesPeek(target: EventTarget | null, row: Element | null
   return !ignored || !row.contains(ignored);
 }
 
-let lastOpened: symbol | null = null;
+/**
+ * Open Peeks, most recently opened or touched last. Escape closes the one
+ * that holds focus, otherwise the top of this stack, one Peek per press.
+ */
+type OpenPeek = { token: symbol; row: () => HTMLElement | null };
+const openPeeks: OpenPeek[] = [];
+
+function forgetPeek(token: symbol) {
+  const index = openPeeks.findIndex((entry) => entry.token === token);
+  if (index >= 0) openPeeks.splice(index, 1);
+}
+
+function raisePeek(entry: OpenPeek) {
+  forgetPeek(entry.token);
+  openPeeks.push(entry);
+}
+
+/** The Peek an Escape press belongs to. */
+export function escapeTarget(active: Element | null): symbol | null {
+  if (active && active !== document.body) {
+    for (let index = openPeeks.length - 1; index >= 0; index--) {
+      if (openPeeks[index].row()?.contains(active)) return openPeeks[index].token;
+    }
+  }
+  return openPeeks.at(-1)?.token ?? null;
+}
 
 export function RecordRow({
   title,
@@ -121,7 +146,6 @@ export function RecordRow({
   const [peekOpen, setPeekOpen] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const chevron = useRef<HTMLButtonElement>(null);
-  const token = useRef<symbol>(Symbol("record-row"));
   const id = useId();
   const titleId = `${id}-title`;
   const peekId = `${id}-peek`;
@@ -129,10 +153,20 @@ export function RecordRow({
     (fact) => fact !== null && fact !== undefined && fact !== false && fact !== "",
   );
 
+  const entry = useRef<OpenPeek>({
+    token: Symbol("record-row"),
+    row: () => row.current,
+  });
+
+  // Read synchronously by `touch`, which can run before React re-renders
+  // (focus returning to the chevron right after a close).
+  const openNow = useRef(false);
+
   const toggle = useCallback((next: boolean) => {
+    openNow.current = next;
     setPeekOpen(next);
-    if (next) lastOpened = token.current;
-    else if (lastOpened === token.current) lastOpened = null;
+    if (next) raisePeek(entry.current);
+    else forgetPeek(entry.current.token);
   }, []);
 
   useEffect(() => {
@@ -142,9 +176,7 @@ export function RecordRow({
       const element = row.current;
       if (!element) return;
       const active = document.activeElement;
-      const focusInRow = active instanceof Element && element.contains(active);
-      const focusNowhere = !active || active === document.body;
-      if (!focusInRow && !(focusNowhere && lastOpened === token.current)) return;
+      if (escapeTarget(active) !== entry.current.token) return;
       if (active instanceof Element && active.matches(TYPING_SELECTOR)) return;
       if (document.querySelector(NEARER_LAYER_SELECTOR)) return;
       // A disclosure open inside the row closes before the Peek does.
@@ -156,6 +188,7 @@ export function RecordRow({
         disclosure.querySelector<HTMLElement>("summary")?.focus();
         return;
       }
+      // Claim the press so no other open Peek also closes on it.
       event.preventDefault();
       toggle(false);
       chevron.current?.focus();
@@ -164,12 +197,15 @@ export function RecordRow({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [peekOpen, toggle]);
 
-  useEffect(
-    () => () => {
-      if (lastOpened === token.current) lastOpened = null;
-    },
-    [],
-  );
+  useEffect(() => {
+    const current = entry.current;
+    return () => forgetPeek(current.token);
+  }, []);
+
+  // Touching or focusing an open Peek's row makes it the one Escape closes.
+  const touch = () => {
+    if (openNow.current) raisePeek(entry.current);
+  };
 
   function onRowClick(event: MouseEvent<HTMLDivElement>) {
     if (!pressTogglesPeek(event.target, row.current)) return;
@@ -216,6 +252,8 @@ export function RecordRow({
       data-peek-open={peekOpen ? "" : undefined}
       className={cn("record-row", className)}
       onClick={onRowClick}
+      onPointerDown={touch}
+      onFocus={touch}
     >
       <div className="record-row-head">
         {icon ? <span className="record-row-icon">{icon}</span> : null}

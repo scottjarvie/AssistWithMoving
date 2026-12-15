@@ -19,6 +19,7 @@
 import siteBrief from "../../../../shared/moving-site-brief.json";
 import connectionPolicy from "../../../../shared/ai-connection-policy.json";
 import Link from "next/link";
+import { AddressLine } from "@/components/mcp-address";
 import type { Metadata } from "next";
 import {
   ArrowRight,
@@ -425,9 +426,7 @@ export default function AiAssistantPage() {
                   {connectionDoors.map((door) => (
                     <li key={door.name}>
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="break-all font-mono text-xs text-foreground">
-                          {door.name}
-                        </span>
+                        <AddressLine address={door.name} />
                         <Badge variant="outline">{door.role}</Badge>
                       </span>
                       <span className="mt-1 block">{door.copy}</span>

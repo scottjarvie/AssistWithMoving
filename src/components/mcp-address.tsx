@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 import { CopyTextButton } from "./copy-text-button";
 import "./mcp-address.css";
@@ -23,7 +23,12 @@ export function McpAddress({
   return (
     <div className={cn("mcp-address", className)} data-mcp-address="">
       <div className="mcp-address-field">
-        <code id={addressId} className="mcp-address-text" translate="no">
+        <code
+          id={addressId}
+          className="mcp-address-text"
+          style={addressChars(address)}
+          translate="no"
+        >
           {address}
         </code>
       </div>
@@ -34,5 +39,34 @@ export function McpAddress({
         className="mcp-address-copy min-h-11"
       />
     </div>
+  );
+}
+
+/** How many characters the address has, so the type fits its own box. */
+function addressChars(address: string) {
+  return { "--address-chars": address.length } as CSSProperties;
+}
+
+/**
+ * An address in running content (a list of doors): the same one unbroken,
+ * box-fitted line as McpAddress, without the Copy button, up to text-xs.
+ */
+export function AddressLine({
+  address,
+  className,
+}: {
+  address: string;
+  className?: string;
+}) {
+  return (
+    <span className={cn("mcp-address-line", className)} data-address-line="">
+      <code
+        className="mcp-address-text mcp-address-text--small"
+        style={addressChars(address)}
+        translate="no"
+      >
+        {address}
+      </code>
+    </span>
   );
 }

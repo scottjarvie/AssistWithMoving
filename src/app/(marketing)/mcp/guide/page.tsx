@@ -8,7 +8,7 @@ import {
   PublicPageChrome,
 } from "@/components/public-page-chrome";
 import { CopyTextButton } from "@/components/copy-text-button";
-import { McpAddress } from "@/components/mcp-address";
+import { AddressLine, McpAddress } from "@/components/mcp-address";
 import { Badge } from "@/components/ui/badge";
 import { FaqItem, FaqList } from "../../ai/ai-page-sections";
 
@@ -220,7 +220,7 @@ export default function McpPage() {
               {mcpCards.map((card) => (
                 <div key={card.title}>
                   <dt className="font-medium text-foreground">{card.title}</dt>
-                  <dd>{card.copy}</dd>
+                  <dd>{keepAddressesWhole(card.copy)}</dd>
                 </div>
               ))}
             </dl>
@@ -299,9 +299,7 @@ export default function McpPage() {
               {doors.map((door) => (
                 <li key={door.name} className="py-3">
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="break-all font-mono text-xs text-foreground">
-                      {door.name}
-                    </span>
+                    <AddressLine address={door.name} />
                     <Badge variant="outline">{door.role}</Badge>
                   </span>
                   <span className="mt-1 block">{door.copy}</span>
@@ -339,6 +337,19 @@ export default function McpPage() {
         </FaqList>
       </PublicBand>
     </PublicPageChrome>
+  );
+}
+
+/** Addresses inside prose never break across lines. */
+function keepAddressesWhole(text: string) {
+  return text.split(/(https:\/\/\S+)/).map((part, index) =>
+    index % 2 ? (
+      <span key={index} className="whitespace-nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
   );
 }
 
