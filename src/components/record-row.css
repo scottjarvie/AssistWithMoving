@@ -1,0 +1,295 @@
+/* Recipe 02 · compact two-line record rows with a read-only Peek. */
+
+.record-row {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  border-bottom: 1px solid var(--border);
+  cursor: default;
+}
+.record-row:hover {
+  background-color: color-mix(in oklab, var(--muted) 45%, transparent);
+}
+.record-row[data-peek-open] {
+  background-color: color-mix(in oklab, var(--muted) 35%, transparent);
+}
+
+.record-row-head {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  min-height: 3.5rem;
+  padding-block: 0.375rem;
+  padding-inline-start: 0.25rem;
+}
+
+.record-row-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+
+.record-row-text {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+/* Line 1: the clamped title and the primary figure, which never shrinks. */
+.record-row-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.record-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+}
+.record-row-title--action {
+  min-height: 1.5rem;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+.record-row-title--action:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.record-row-title--action:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.record-row-primary {
+  flex: 0 0 auto;
+  max-width: 45%;
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+
+/* Line 2: secondary facts give way evenly; none of them pushes the row. */
+.record-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  color: var(--muted-foreground);
+}
+.record-row-fact {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record-row-fact + .record-row-fact::before {
+  content: "·";
+  margin-inline-end: 0.375rem;
+}
+.record-row-fact > [data-slot="badge"] {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A measured 8px gap before the trailing controls; each target is >= 24px. */
+.record-row-controls {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline-start: 0.5rem;
+}
+.record-row-trailing {
+  display: inline-flex;
+  align-items: center;
+}
+.record-row-select {
+  display: grid;
+  width: 2rem;
+  height: 2.75rem;
+  place-items: center;
+  cursor: pointer;
+}
+.record-row-chevron {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: 0.5rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.record-row-chevron:hover {
+  background-color: var(--muted);
+  color: var(--foreground);
+}
+.record-row-chevron:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.record-row-chevron[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .record-row-chevron svg {
+    transition: transform 0.15s ease-out;
+  }
+}
+
+/* Peek: read-only, untruncated. */
+.record-row-peek {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.25rem 0.75rem 0.75rem 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+  cursor: auto;
+}
+.record-row-peek-title {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.record-row-peek-fields {
+  display: grid;
+  gap: 0.25rem 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+}
+.record-row-peek-fields dt {
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+.record-row-peek-fields dd {
+  color: var(--foreground);
+}
+.record-row-peek-body {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.record-row-peek-provenance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.record-row-peek-open {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+  font-weight: 500;
+  color: var(--primary);
+  cursor: pointer;
+}
+.record-row-peek-open:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.record-row-peek-open:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+/* Filter and saved-view strips. */
+.chip-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.chip-strip-rail {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 0.25rem;
+  scroll-padding-inline: 1.5rem;
+  white-space: nowrap;
+}
+.chip-strip-rail > * {
+  flex-shrink: 0;
+}
+@media (min-width: 40rem) {
+  .chip-strip-rail[data-wrap-from="sm"] {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+@media (min-width: 48rem) {
+  .chip-strip-rail[data-wrap-from="md"] {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+.chip-strip-clear {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--foreground);
+  cursor: pointer;
+}
+.chip-strip-clear:hover {
+  background-color: var(--muted);
+}
+.chip-strip-clear:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.chip-strip-count {
+  min-width: 1.25rem;
+  padding-inline: 0.375rem;
+  border-radius: 0.25rem;
+  background-color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+/* Links in the meta line stay 24px targets, clipped inside their fact. */
+.record-row-fact > a {
+  display: inline-block;
+  max-width: 100%;
+  min-height: 1.5rem;
+  overflow: hidden;
+  line-height: 1.5rem;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}

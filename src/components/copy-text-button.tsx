@@ -11,6 +11,7 @@ export function CopyTextButton({
   ariaLabel,
   className,
   iconOnly = false,
+  describedBy,
 }: {
   text: string;
   label?: string;
@@ -22,6 +23,8 @@ export function CopyTextButton({
    * label stays the accessible name and the hover title.
    */
   iconOnly?: boolean | "phone";
+  /** Points at what is being copied, so a short visible label stays its name. */
+  describedBy?: string;
 }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
@@ -65,7 +68,12 @@ export function CopyTextButton({
         variant="outline"
         size="sm"
         onClick={copyText}
-        aria-label={ariaLabel ?? label}
+        // With visible words, the name follows them once the state changes
+        // ("Copied", "Select text"), so it always matches what is shown.
+        aria-label={
+          iconOnly === true || state === "idle" ? (ariaLabel ?? label) : undefined
+        }
+        aria-describedby={describedBy}
         title={iconOnly ? (ariaLabel ?? label) : undefined}
         className={cn(
           "min-w-0 max-w-full px-3 whitespace-normal",

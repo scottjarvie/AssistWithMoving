@@ -328,8 +328,8 @@ describe("QueueDesk", () => {
     expect(screen.queryByText("Handoff number 26")).not.toBeInTheDocument();
 
     rerender(<QueueDesk {...props} page={2} />);
-    // The row and its quick look.
-    expect(screen.getAllByText("Handoff number 26")).toHaveLength(2);
+    // The row only: its Peek mounts when asked for.
+    expect(screen.getAllByText("Handoff number 26")).toHaveLength(1);
     expect(screen.getByText("26–30 of 30")).toBeInTheDocument();
 
     // Older handoffs are unread and nobody counted them: say only what shows.

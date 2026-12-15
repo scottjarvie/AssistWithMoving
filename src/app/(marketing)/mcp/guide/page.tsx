@@ -8,6 +8,7 @@ import {
   PublicPageChrome,
 } from "@/components/public-page-chrome";
 import { CopyTextButton } from "@/components/copy-text-button";
+import { McpAddress } from "@/components/mcp-address";
 import { Badge } from "@/components/ui/badge";
 import { FaqItem, FaqList } from "../../ai/ai-page-sections";
 
@@ -183,11 +184,10 @@ export default function McpPage() {
             <h2 className="manifest-title">OAuth <em>endpoint</em></h2>
           </div>
           <div className="min-w-0">
-            <SnippetBlock
-              title="Canonical MCP endpoint"
-              text={remoteEndpointUrl}
-              buttonLabel="Copy endpoint"
-            />
+            <div className="mt-4 first:mt-0">
+              <p className="mb-3 text-sm font-medium">Canonical MCP endpoint</p>
+              <McpAddress address={remoteEndpointUrl} />
+            </div>
             <details>
               <summary className="min-h-11 cursor-pointer py-3">OAuth setup example</summary>
             <SnippetBlock

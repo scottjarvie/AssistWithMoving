@@ -22,7 +22,9 @@ import { MovingIcon } from "./icons/MovingIcon";
 import { ListChecks, PackageOpen, Truck } from "lucide-react";
 
 import { MoveProgress } from "./move-progress";
-import { ManifestTools, QuickLook, useManifest } from "./manifest-tools";
+import { ManifestTools, useManifest } from "./manifest-tools";
+import { RecordRow } from "./record-row";
+import { ChipStrip } from "./chip-strip";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { MovableUnitsIllustration } from "@/components/movable-units-illustration";
@@ -292,6 +294,9 @@ export function MovableUnitsTable({
   const [progress, setProgress] = useState(false);
   const tools = useManifest();
   const { query: search, setQuery: setSearch, facet: room } = tools;
+  const activeUnitFilterCount = [statFilter, search.trim(), room].filter(
+    Boolean,
+  ).length;
 
   const resourceNamesById = useMemo(
     () =>
@@ -786,46 +791,48 @@ export function MovableUnitsTable({
             )
           }
         />
-        <div className="flex items-center gap-1.5 overflow-x-auto px-1 py-1 whitespace-nowrap [&>*]:shrink-0">
-          {!loading ? (
-            <>
-              <Badge variant="secondary">{summary.total} units</Badge>
+        {!loading ? (
+          <ChipStrip
+            label="Unit filters"
+            clear={
+              visibleUnits.length > 0
+                ? {
+                    count: activeUnitFilterCount,
+                    onClear: () => {
+                      setSearch("");
+                      tools.setFacet("");
+                      setStatFilter(null);
+                    },
+                  }
+                : undefined
+            }
+          >
+            <Badge variant="secondary">{summary.total} units</Badge>
+            <StatChip
+              label={`${summary.boxes} boxes`}
+              active={statFilter === "boxes"}
+              onClick={() => toggleStatFilter("boxes")}
+            />
+            <StatChip
+              label={`${summary.looseItems} loose`}
+              active={statFilter === "loose"}
+              onClick={() => toggleStatFilter("loose")}
+            />
+            <StatChip
+              label={`${summary.unassigned} unassigned`}
+              active={statFilter === "unassigned"}
+              tone={summary.unassigned ? "destructive" : "default"}
+              onClick={() => toggleStatFilter("unassigned")}
+            />
+            {summary.missingWeight ? (
               <StatChip
-                label={`${summary.boxes} boxes`}
-                active={statFilter === "boxes"}
-                onClick={() => toggleStatFilter("boxes")}
+                label={`${summary.missingWeight} missing weight`}
+                active={statFilter === "missingWeight"}
+                onClick={() => toggleStatFilter("missingWeight")}
               />
-              <StatChip
-                label={`${summary.looseItems} loose`}
-                active={statFilter === "loose"}
-                onClick={() => toggleStatFilter("loose")}
-              />
-              <StatChip
-                label={`${summary.unassigned} unassigned`}
-                active={statFilter === "unassigned"}
-                tone={summary.unassigned ? "destructive" : "default"}
-                onClick={() => toggleStatFilter("unassigned")}
-              />
-              {summary.missingWeight ? (
-                <StatChip
-                  label={`${summary.missingWeight} missing weight`}
-                  active={statFilter === "missingWeight"}
-                  onClick={() => toggleStatFilter("missingWeight")}
-                />
-              ) : null}
-              {statFilter && visibleUnits.length > 0 ? (
-                <Button
-                  type="button"
-                  size="touch"
-                  variant="ghost"
-                  onClick={() => setStatFilter(null)}
-                >
-                  Clear filter
-                </Button>
-              ) : null}
-            </>
-          ) : null}
-        </div>
+            ) : null}
+          </ChipStrip>
+        ) : null}
       </div>
       {message ? (
         <p
@@ -1300,99 +1307,85 @@ function MovableUnitCard({
   ].filter((fact): fact is string => Boolean(fact));
 
   return (
-    <div
-      role="listitem"
-      className={cn(
-        "relative min-w-0 py-2",
-        onOpen && "transition-colors hover:bg-muted/40",
-      )}
-    >
-      {/* Opens detail (box → its page, loose item → the sheet) from anywhere but
-          the photo, the checkbox and quick look, which sit beside or above it. */}
-      {onOpen ? (
-        <button
-          type="button"
-          aria-label={`Open ${unit.name}`}
-          onClick={onOpen}
-          className={cn(
-            "absolute inset-y-0 left-0 cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-ring",
-            selecting ? "right-24" : "right-12",
-          )}
-        />
-      ) : null}
-      <div className="flex min-h-14 min-w-0 items-center gap-2 pr-12">
+    <RecordRow
+      title={unit.name}
+      icon={
         <UnitThumbnail
           householdId={householdId}
           moveId={moveId}
           targetId={unit.recordId}
           kind={unit.kind}
         />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium leading-snug wrap-anywhere">
-            {unit.name}
-          </p>
-          <p className="text-xs text-muted-foreground wrap-anywhere">
-            {unit.label} · {unit.roomLabel}
-            {unit.status !== "open" && <> · {unit.status}</>}
-          </p>
-        </div>
-        {selecting && (
-          <label
-            className="relative flex size-11 shrink-0 items-center justify-center"
-            aria-label={`Select ${unit.name}`}
-          >
-            <Checkbox
-              checked={selected}
-              onCheckedChange={(checked) => onSelectedChange(checked === true)}
+      }
+      primary={unit.itemCountLabel}
+      secondary={[
+        unit.label,
+        unit.roomLabel,
+        unit.status !== "open" ? unit.status : null,
+      ]}
+      open={onOpen ? { onOpen } : undefined}
+      select={
+        selecting
+          ? {
+              checked: selected,
+              onChange: onSelectedChange,
+              label: `Select ${unit.name}`,
+            }
+          : undefined
+      }
+      fields={[
+        { label: "Code", value: unit.label },
+        {
+          label: "Room",
+          value: `${unit.roomLabel} → ${unit.destinationLabel}`,
+        },
+        {
+          label: "Contents",
+          value: `${unit.itemCountLabel} · ${unit.weightSourceLabel}`,
+        },
+        ...(unit.status !== "open"
+          ? [{ label: "Status", value: unit.status }]
+          : []),
+      ]}
+      peek={
+        <>
+          {/* What is known, then the load state. Missing measurements are said
+              once — as the "add …" chips below, which open the editor. */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            {knownFacts.length ? (
+              <span className="font-medium text-foreground">
+                {knownFacts.join(" · ")}
+              </span>
+            ) : null}
+            <AssignmentBadge
+              state={unit.assignmentState}
+              label={unit.assignmentLabel}
+              className="h-auto max-w-full whitespace-normal break-words text-left"
             />
-          </label>
-        )}
-      </div>
-
-      <QuickLook className="top-3.5 right-0">
-        <p>
-          {unit.roomLabel} → {unit.destinationLabel}
-        </p>
-        <p>
-          {unit.itemCountLabel} · {unit.weightSourceLabel}
-        </p>
-        {/* One line of what is known, then the load state. Missing measurements
-          are said once — as the "add …" chips below, which open the editor. */}
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          {knownFacts.length ? (
-            <span className="font-medium text-foreground">
-              {knownFacts.join(" · ")}
-            </span>
-          ) : null}
-          <AssignmentBadge
-            state={unit.assignmentState}
-            label={unit.assignmentLabel}
-            className="h-auto max-w-full whitespace-normal break-words text-left"
-          />
-        </div>
-
-        {followUps.length ? (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {followUps.map((followUp) =>
-              isSizeFollowUp(followUp) ? (
-                <EditSizeButton
-                  key={followUp}
-                  unit={unit}
-                  onEditSize={onEditSize}
-                  className="no-underline"
-                >
-                  <Badge variant="outline">{followUp}</Badge>
-                </EditSizeButton>
-              ) : (
-                <Badge key={followUp} variant="outline">
-                  {followUp}
-                </Badge>
-              ),
-            )}
           </div>
-        ) : null}
-      </QuickLook>
-    </div>
+          {followUps.length ? (
+            <div className="flex flex-wrap gap-1.5">
+              {followUps.map((followUp) =>
+                isSizeFollowUp(followUp) ? (
+                  <EditSizeButton
+                    key={followUp}
+                    unit={unit}
+                    onEditSize={onEditSize}
+                    className="no-underline"
+                  >
+                    <Badge variant="outline">{followUp}</Badge>
+                  </EditSizeButton>
+                ) : (
+                  <Badge key={followUp} variant="outline">
+                    {followUp}
+                  </Badge>
+                ),
+              )}
+            </div>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 

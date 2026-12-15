@@ -1,6 +1,7 @@
 "use client";
 
-import { ManifestTools, QuickLook, useManifest } from "./manifest-tools";
+import { ManifestTools, useManifest } from "./manifest-tools";
+import { RecordRow } from "./record-row";
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "convex/react";
@@ -269,14 +270,14 @@ export function MoveQuestionsPanel({
                   </Button>
                 }
               />
+              {!prompts.length && <p role="status">No matching questions.</p>}
               <div
+                role="list"
+                aria-label="Questions"
                 className={
-                  tools.list
-                    ? "manifest-list grid gap-2"
-                    : "grid gap-3 lg:grid-cols-2"
+                  tools.list ? "grid" : "grid lg:grid-cols-2 lg:gap-x-4"
                 }
               >
-                {!prompts.length && <p role="status">No matching questions.</p>}
                 {prompts.map((prompt) => (
                   <QuestionPromptCard
                     key={prompt.key}
@@ -350,6 +351,12 @@ export function MoveQuestionsPanel({
   );
 }
 
+const severityLabels: Record<MoveQuestionSeverity, string> = {
+  critical: "Critical level",
+  warning: "Warning level",
+  info: "Info level",
+};
+
 function QuestionPromptCard({
   prompt,
   href,
@@ -357,34 +364,36 @@ function QuestionPromptCard({
   prompt: MoveQuestionPrompt;
   href: string;
 }) {
+  const SeverityIcon = prompt.severity === "info" ? CircleHelp : AlertTriangle;
   return (
-    <article
-      className={cn(
-        "relative rounded-lg border p-3 transition-colors hover:bg-muted/70",
-        severityClasses[prompt.severity],
-      )}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 pr-11">
-            <Link
-              href={href}
-              className="inline-flex min-h-11 min-w-11 items-center text-sm font-semibold after:absolute after:inset-0"
-            >
-              {prompt.title}
-            </Link>
-            <Badge variant="outline">{categoryLabels[prompt.category]}</Badge>
-            <span className="text-sm font-semibold tabular-nums">
-              {prompt.count.toLocaleString("en-US")}
-            </span>
-          </div>
-          <p className="mt-1 pr-11 text-sm leading-6 text-foreground">
-            {prompt.question}
-          </p>
-          <QuickLook>{prompt.detail}</QuickLook>
-        </div>
-      </div>
-    </article>
+    <RecordRow
+      title={prompt.title}
+      icon={
+        <span
+          className={cn(
+            "grid size-8 place-items-center rounded-md border",
+            severityClasses[prompt.severity],
+          )}
+        >
+          <SeverityIcon className="size-4" aria-hidden="true" />
+          <span className="sr-only">{severityLabels[prompt.severity]}</span>
+        </span>
+      }
+      primary={prompt.count.toLocaleString("en-US")}
+      secondary={[categoryLabels[prompt.category], prompt.question]}
+      open={{ href }}
+      fields={[
+        { label: "Area", value: categoryLabels[prompt.category] },
+        { label: "Records", value: prompt.count.toLocaleString("en-US") },
+        { label: "Level", value: severityLabels[prompt.severity] },
+      ]}
+      peek={
+        <>
+          <p className="text-foreground">{prompt.question}</p>
+          {prompt.detail ? <p>{prompt.detail}</p> : null}
+        </>
+      }
+    />
   );
 }
 

@@ -3,8 +3,9 @@
 import { type FormEvent, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { ManifestTools, QuickLook, useManifest } from "../manifest-tools";
-import { Camera, DoorOpen, Plus } from "lucide-react";
+import { ManifestTools, useManifest } from "../manifest-tools";
+import { RecordRow } from "../record-row";
+import { DoorOpen, Plus } from "lucide-react";
 
 import { api } from "../../../convex/_generated/api";
 import { MoveWorkspaceTabList } from "@/components/move-workspace-tab-list";
@@ -200,59 +201,68 @@ export function SpacesWorkspacePage() {
                       {kindLabels[group.kind]}
                     </h3>
                     <div
+                      role="list"
+                      aria-label={kindLabels[group.kind]}
                       className={
                         tools.list
-                          ? "manifest-list grid gap-2"
-                          : "grid sm:gap-2 md:grid-cols-2 xl:grid-cols-3"
+                          ? "grid"
+                          : "grid sm:gap-x-4 md:grid-cols-2 xl:grid-cols-3"
                       }
                     >
                       {group.spaces.map((space) => (
-                        <div
+                        <RecordRow
                           key={space._id}
-                          className="relative min-w-0 border-b border-border py-3 pr-12 sm:rounded-lg sm:border sm:pl-3"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="font-medium wrap-anywhere">
-                                {space.name}
-                              </p>
-                              <p className="mt-1 line-clamp-2 whitespace-normal break-words text-xs leading-5 text-muted-foreground">
-                                {[space.floorLevel, space.notes]
-                                  .filter(Boolean)
-                                  .join(" - ") || "No details yet"}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                            <Badge
-                              variant={
-                                space.photoCount ? "secondary" : "outline"
-                              }
-                            >
-                              <Camera
-                                className="mr-1 size-3"
-                                aria-hidden="true"
-                              />
-                              {space.photoCount}{" "}
-                              {space.photoCount === 1 ? "photo" : "photos"}
-                            </Badge>
-                            {space.status !== "active" ? (
-                              <Badge variant="outline">{space.status}</Badge>
-                            ) : null}
-                            {space.transportResourceId ? (
-                              <Badge variant="outline">resource linked</Badge>
-                            ) : null}
-                            {space.transportZoneId ? (
-                              <Badge variant="outline">zone linked</Badge>
-                            ) : null}
-                          </div>
-                          <QuickLook>
-                            <p>
-                              {space.name} · {kindLabels[space.kind]}
-                            </p>
-                            <p>{space.notes || "No room notes yet."}</p>
-                          </QuickLook>
-                        </div>
+                          title={space.name}
+                          icon={
+                            <DoorOpen
+                              className="size-4 text-primary"
+                              aria-hidden="true"
+                            />
+                          }
+                          primary={`${space.photoCount} ${
+                            space.photoCount === 1 ? "photo" : "photos"
+                          }`}
+                          secondary={[
+                            space.floorLevel,
+                            space.status !== "active" ? space.status : null,
+                            space.transportResourceId ? "resource linked" : null,
+                            space.transportZoneId ? "zone linked" : null,
+                            space.notes ||
+                              (space.floorLevel ? null : "No details yet"),
+                          ]}
+                          fields={[
+                            { label: "Kind", value: kindLabels[space.kind] },
+                            ...(space.floorLevel
+                              ? [{ label: "Floor", value: space.floorLevel }]
+                              : []),
+                            {
+                              label: "Photos",
+                              value: String(space.photoCount),
+                            },
+                            ...(space.status !== "active"
+                              ? [{ label: "Status", value: space.status }]
+                              : []),
+                            ...(space.transportResourceId ||
+                            space.transportZoneId
+                              ? [
+                                  {
+                                    label: "Transport",
+                                    value: [
+                                      space.transportResourceId
+                                        ? "Resource linked"
+                                        : null,
+                                      space.transportZoneId
+                                        ? "Zone linked"
+                                        : null,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" · "),
+                                  },
+                                ]
+                              : []),
+                          ]}
+                          peek={<p>{space.notes || "No room notes yet."}</p>}
+                        />
                       ))}
                     </div>
                   </section>

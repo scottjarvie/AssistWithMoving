@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 import { AiStartActions } from "@/components/ai-start-actions";
-import { CopyTextButton } from "@/components/copy-text-button";
+import { McpAddress } from "@/components/mcp-address";
 import { PublicFooter, PublicHeader } from "@/components/public-page-chrome";
 export const metadata: Metadata = {
   title: "Set up your chosen AI",
@@ -28,17 +28,7 @@ export default function AiStartPage() {
           access in AI connections.
         </p>
         <AiStartActions />
-        <div className="flex min-w-0 items-center gap-2 rounded-md border border-edge py-1 pl-3 pr-1">
-          <pre className="min-w-0 flex-1 overflow-x-auto whitespace-pre-wrap break-words font-mono text-sm font-semibold">
-            {remoteMcpEndpoint}
-          </pre>
-          <CopyTextButton
-            text={remoteMcpEndpoint}
-            label="Copy address"
-            ariaLabel="Copy the Moving connection address"
-            iconOnly
-          />
-        </div>
+        <McpAddress address={remoteMcpEndpoint} />
         <Link
           href="/ai#steps"
           className="inline-flex min-h-11 items-center font-medium text-primary"

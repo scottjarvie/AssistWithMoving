@@ -15,14 +15,12 @@ import {
   useRecordCover,
 } from "@/components/photo-thumbnail-page";
 import {
-  ChevronRight,
   ClipboardList,
   Columns3,
   ImageOff,
   Package,
   PackagePlus,
   PanelRightOpen,
-  RotateCcw,
   Ellipsis,
   Truck,
 } from "lucide-react";
@@ -33,6 +31,8 @@ import { BulkInventoryIntake } from "@/components/bulk-inventory-intake";
 import { CpscRecallSheet } from "@/components/cpsc-recall-sheet";
 import { ItemDetailSheet } from "@/components/item-detail-sheet";
 import { ManifestTools, useManifest } from "./manifest-tools";
+import { RecordRow } from "./record-row";
+import { ChipStrip, ClearFiltersButton } from "./chip-strip";
 import { MoveWorkspaceTabList } from "@/components/move-workspace-tab-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -370,13 +370,6 @@ function InventoryIndicators({
 }
 
 // A short "code · room · category" line under the item name.
-function itemMetaLine(item: InventoryItem): string {
-  return [item.code, item.room, item.category]
-    .map((part) => part?.trim())
-    .filter((part): part is string => Boolean(part))
-    .join(" · ");
-}
-
 // The item's cover photo (44px), or an icon fallback. Mirrors the Spaces &
 // Transport EntryThumbnail so the two lists look the same. Only the visible page
 // of rows mounts (DataTable paginates), so this fetches few URLs at a time.
@@ -410,10 +403,9 @@ function ItemThumbnail({
   );
 }
 
-// Compact, tappable item row (mirrors the Spaces & Transport list): thumbnail +
-// name + one meta line + status/disposition badges. The whole row opens the
-// detail sheet, where editing now lives — keeping the list short. A small
-// selection checkbox stays for batch actions.
+// Recipe 02 item row: thumbnail, the clamped name with its quantity, one meta
+// line. The name opens the detail sheet, where editing lives; the chevron or a
+// press on the row opens a read-only Peek. The tick box stays for batch actions.
 function InventoryItemCard({
   item,
   selected,
@@ -429,59 +421,60 @@ function InventoryItemCard({
   householdId: Id<"households"> | null;
   moveId: Id<"moves"> | null;
 }) {
-  const meta = itemMetaLine(item);
+  const facts = [item.code, item.room, item.category]
+    .map((part) => part?.trim())
+    .filter((part): part is string => Boolean(part));
 
   return (
-    <div
-      role="listitem"
-      className="relative flex min-w-0 items-center gap-2.5 rounded-md border border-border bg-card p-2 transition-colors hover:bg-muted/40"
-    >
-      {/* The row opens from anywhere but its checkbox, which stays a separate
-          control beside this one rather than inside it. */}
-      <button
-        type="button"
-        aria-label={`Open ${item.name}`}
-        onClick={onOpenDetails}
-        className="absolute inset-y-0 left-14 right-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-ring"
-      />
-      <label
-        className="flex min-h-11 min-w-11 items-center justify-center"
-        aria-label={`Select ${item.name}`}
-      >
-        <Checkbox
-          checked={selected}
-          onCheckedChange={(checked) => onSelectedChange(checked === true)}
+    <RecordRow
+      title={item.name}
+      icon={
+        <ItemThumbnail
+          householdId={householdId}
+          moveId={moveId}
+          itemId={item._id}
         />
-      </label>
-      <ItemThumbnail
-        householdId={householdId}
-        moveId={moveId}
-        itemId={item._id}
-      />
-      <div className="min-w-0 flex-1">
-        <p className="line-clamp-1 break-words text-sm font-medium leading-snug">
-          {item.name}
-        </p>
-        {meta ? (
-          <p className="truncate text-xs text-muted-foreground">{meta}</p>
-        ) : null}
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <div className="hidden flex-col items-end gap-1 xs:flex sm:flex">
-          <StatusBadge status={item.status} />
-          <DispositionBadge disposition={item.disposition} />
-        </div>
-        {item.needsReview ? (
-          <Badge variant="outline" className="hidden sm:inline-flex">
-            Review
-          </Badge>
-        ) : null}
-        <ChevronRight
-          className="size-4 shrink-0 text-muted-foreground"
-          aria-hidden
-        />
-      </div>
-    </div>
+      }
+      primary={item.quantity > 1 ? `${item.quantity} qty` : undefined}
+      secondary={[
+        ...facts,
+        item.needsReview ? "Needs review" : null,
+      ]}
+      open={{ onOpen: onOpenDetails }}
+      select={{
+        checked: selected,
+        onChange: onSelectedChange,
+        label: `Select ${item.name}`,
+      }}
+      fields={[
+        ...(item.code ? [{ label: "Code", value: item.code }] : []),
+        ...(item.room ? [{ label: "Room", value: item.room }] : []),
+        ...(item.destinationRoom
+          ? [{ label: "Destination", value: item.destinationRoom }]
+          : []),
+        ...(item.category
+          ? [
+              {
+                label: "Category",
+                value: [item.category, item.subcategory]
+                  .filter(Boolean)
+                  .join(" · "),
+              },
+            ]
+          : []),
+        { label: "Quantity", value: String(item.quantity) },
+      ]}
+      peek={
+        <>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge status={item.status} />
+            <DispositionBadge disposition={item.disposition} />
+            {item.needsReview ? <Badge variant="outline">Review</Badge> : null}
+          </div>
+          {item.description ? <p>{item.description}</p> : null}
+        </>
+      }
+    />
   );
 }
 
@@ -1106,6 +1099,13 @@ export function InventoryTable({
     dispositionGroup !== "all" ||
     columnFilters.length > 0;
 
+  const activeBrowseFilterCount = [
+    search.trim().length > 0,
+    ownerFilter !== "all",
+    savedFilter !== "all",
+    dispositionGroup !== "all",
+  ].filter(Boolean).length + columnFilters.length;
+
   function clearBrowseFilters() {
     setSearch("");
     setOwnerFilter("all");
@@ -1203,11 +1203,7 @@ export function InventoryTable({
                     <>
                       {/* Primary disposition facet — the headline slice. Counts come
                   from the server facets and stay stable while a chip is active. */}
-                      <div
-                        role="group"
-                        aria-label="Disposition filter"
-                        className="flex gap-2 overflow-x-auto p-1 [scroll-padding-inline:12px]"
-                      >
+                      <ChipStrip label="Disposition filter">
                         {dispositionGroupChips.map((chip) => {
                           const active = dispositionGroup === chip.key;
                           return (
@@ -1221,12 +1217,6 @@ export function InventoryTable({
                               }`}
                               aria-pressed={active}
                               onClick={() => setDispositionGroup(chip.key)}
-                              onFocus={(event) =>
-                                event.currentTarget.scrollIntoView?.({
-                                  block: "nearest",
-                                  inline: "nearest",
-                                })
-                              }
                             >
                               <span className="truncate font-medium">
                                 {chip.label}
@@ -1243,7 +1233,7 @@ export function InventoryTable({
                             </button>
                           );
                         })}
-                      </div>
+                      </ChipStrip>
 
                       <section
                         aria-labelledby="inventory-filter-heading"
@@ -1370,15 +1360,12 @@ export function InventoryTable({
                     <CpscRecallSheet />
                   </div>
                 </div>
-                {hasActiveBrowseFilters && sortedItems.length > 0 && (
-                  <Button
-                    type="button"
-                    size="touch"
-                    variant="ghost"
-                    onClick={clearBrowseFilters}
-                  >
-                    <RotateCcw aria-hidden="true" /> Clear filters
-                  </Button>
+                {activeBrowseFilterCount > 0 && sortedItems.length > 0 && (
+                  <ClearFiltersButton
+                    count={activeBrowseFilterCount}
+                    onClear={clearBrowseFilters}
+                    label="Clear filters"
+                  />
                 )}
 
                 <DataTable

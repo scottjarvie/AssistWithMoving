@@ -21,9 +21,10 @@ describe("AI guidance truth", () => {
     expect(
       screen.getAllByRole("heading", { name: "Paste this address into your assistant" }),
     ).toHaveLength(1);
-    expect(
-      screen.getByRole("button", { name: "Copy the Moving connection address" }),
-    ).toBeVisible();
+    // Copy's name is its visible word (WCAG 2.5.3); the address describes it.
+    const copy = screen.getByRole("button", { name: "Copy" });
+    expect(copy).toBeVisible();
+    expect(copy).toHaveAccessibleDescription("https://movingmanifest.com/mcp");
     expect(screen.getByRole("button", { name: "Technical details" })).toHaveAttribute(
       "aria-expanded",
       "false",
