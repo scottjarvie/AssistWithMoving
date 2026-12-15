@@ -1,7 +1,7 @@
 import { insertItemPhoto, patchItemPhoto } from "./lib/spacePhotoCount";
 import { adminProofArgs, signAdminProof } from "./lib/adminProof";
 import { adminForbidden, requireAdmin } from "./lib/liveAdmin";
-import { requireAiUploadSession, requireOrdinaryAiUploadCommit, checkAiUploadFile, uploadAuthorizationValidator, uploadBinding, type UploadAuthorization } from "./lib/aiUploadSession";
+import { requireAiUploadSession, hasVerifiedRelayTransfer, requireOrdinaryAiUploadCommit, checkAiUploadFile, uploadAuthorizationValidator, uploadBinding, type UploadAuthorization } from "./lib/aiUploadSession";
 import { effectiveFileCap } from "./lib/aiUploadCaps";
 import { validateAudioContainer, invalidAudioFileError, audioVideoTrackError, voiceNoteTooLongError } from "./lib/media/audio";
 import { transportLimits, voiceNoteMaxSeconds } from "../shared/media-limits.mjs";
@@ -187,7 +187,7 @@ function contentTypesMatch(actual: string, expected: string): boolean {
   return base(actual) === base(expected);
 }
 
-function b2Client() {
+export function b2Client() {
   const config = requireB2Config();
 
   return new S3Client({
@@ -236,7 +236,7 @@ function uploadObjectKey({
   )}`;
 }
 
-async function assertPhotoTargets(
+export async function assertPhotoTargets(
   ctx: Pick<QueryCtx, "db">,
   args: {
     moveId: Doc<"moves">["_id"];
@@ -285,6 +285,14 @@ async function assertPhotoTargets(
 
 // Read-only preparation preserves stop-on-error before later sources are read;
 // admission and completion still recheck targets before storing anything.
+export async function assertAiRoom(ctx: QueryCtx | MutationCtx, moveId: Id<"moves">, room?: string) {
+  if (!room?.trim()) return;
+  const spaces = await ctx.db.query("moveSpaces").withIndex("by_move_status", q => q.eq("moveId", moveId).eq("status", "active")).collect();
+  if (!spaces.some(space => [space.name, ...space.aliases].includes(room.trim()))) {
+    throw new ConvexError({ code: "TARGET_NOT_FOUND", message: "Choose an active room in this move." });
+  }
+}
+
 export const checkUploadTargets = internalQuery({ args: { moveId: v.id("moves"), itemId: v.optional(v.id("items")), boxId: v.optional(v.id("boxes")), spaceId: v.optional(v.id("moveSpaces")), transportResourceId: v.optional(v.id("transportResources")), transportZoneId: v.optional(v.id("transportZones")) }, handler: async (ctx, args) => { await assertPhotoTargets(ctx, args); return null; } });
 
 async function assertMoveInHousehold(
@@ -838,6 +846,8 @@ type FinalizeUploadArgs = {
   width?: number;
   height?: number;
   originalHash?: string;
+  uploadTransport?: string;
+  uploadClient?: string;
   caption?: string;
   photoType?: Doc<"itemPhotos">["photoType"];
   privacyLevel?: Doc<"itemPhotos">["privacyLevel"];
@@ -969,6 +979,8 @@ async function runFinalizeUpload(
       width: args.width,
       height: args.height,
       originalHash: args.originalHash,
+      uploadTransport: args.uploadTransport,
+      uploadClient: args.uploadClient,
       caption: args.caption,
       photoType: args.photoType,
       privacyLevel: args.privacyLevel,
@@ -1047,6 +1059,8 @@ export const finalizeUpload = action({
 export const finalizeUploadForActor = internalAction({
   args: {
     ...finalizeUploadArgs,
+    uploadTransport: v.optional(v.string()),
+    uploadClient: v.optional(v.string()),
     apiActor: apiPhotoActorValidator,
   },
   handler: async (ctx, args): Promise<FinalizeUploadResult> => {
@@ -1309,6 +1323,7 @@ export const getDisplayUrlForSubject = internalAction({
     photoId: v.id("itemPhotos"),
     variant: photoDisplayVariantValidator,
     subject: v.string(),
+    exactThumb: v.optional(v.boolean()),
   },
   handler: async (
     ctx,
@@ -1333,6 +1348,8 @@ export const getDisplayUrlForSubject = internalAction({
         subject: args.subject,
       },
     );
+    if (args.exactThumb && (args.variant !== "thumb" || !photo.derivativeRefs.thumb ||
+        photo.derivativeRefs.thumb === photo.originalStorageKey)) throw new ConvexError("Thumbnail unavailable.");
     return buildDisplayUrlResult(photo, args.variant);
   },
 });
@@ -1739,6 +1756,7 @@ async function createSession(ctx: MutationCtx, args: Infer<typeof sessionValidat
     }
     assertDerivativeUploadsAllowed(original.mediaKind, derivativeUploads.length);
     await assertPhotoTargets(ctx, args);
+    if ((args.apiActor?.uploadAuthorization || args.operationId?.startsWith("ai-photo-pull:")) && args.room?.trim()) await assertAiRoom(ctx, args.moveId, args.room);
 
     const now = Date.now();
     const info = await limitsFor(ctx, args.householdId);
@@ -1755,10 +1773,10 @@ async function createSession(ctx: MutationCtx, args: Infer<typeof sessionValidat
         const keys = [args.originalStorageKey, ...derivativeUploads.map(d => d.storageKey)];
         if (new Set(keys).size !== keys.length) throw new ConvexError({ code: "OPERATION_CONFLICT", message: "Each stored copy needs its own object key." });
         for (const key of keys) if (await claimedUploadObject(ctx, key, previous._id)) throw new ConvexError({ code: "OPERATION_CONFLICT", message: "This stored object already belongs to another upload." });
-        const usageReservationId = await reserveUpload(ctx, args.householdId, operationId, original.sizeBytes + derivativeUploads.reduce((sum, d) => sum + d.expectedSizeBytes, 0), original.mediaKind === "audio" ? args.audioKind ?? "audio" : original.mediaKind, original.sizeBytes);
+        const usageReservationId = await reserveUpload(ctx, args.householdId, operationId, original.sizeBytes + derivativeUploads.reduce((sum, d) => sum + d.expectedSizeBytes, 0), original.mediaKind === "audio" ? args.audioKind ?? "audio" : original.mediaKind, original.sizeBytes, auth ? { batchKey: auth.batchKey, protectedSessions: auth.protectedSessions } : undefined);
     await ctx.db.patch(usageReservationId, { expiresAt: args.expiresAt });
     await ctx.scheduler.runAt(args.expiresAt, internal.usageLimits.expireReservations, {});
-        await ctx.db.patch(previous._id, { ...(auth ? { aiUpload: uploadBinding(null, auth, args.originalStorageKey, args.expiresAt) } : {}), usageReservationId, originalStorageKey: args.originalStorageKey, originalBucket: args.originalBucket, derivativeUploads, cleanupCompletedAt: undefined, cleanupError: undefined, status: "authorized", expiresAt: args.expiresAt, updatedAt: now });
+        await ctx.db.patch(previous._id, { ...(auth ? { aiUpload: await uploadBinding(previous, auth, args.originalStorageKey, args.expiresAt), bytesReceived: 0, relayChunksReceived: [] } : {}), usageReservationId, originalStorageKey: args.originalStorageKey, originalBucket: args.originalBucket, derivativeUploads, cleanupCompletedAt: undefined, cleanupError: undefined, status: "authorized", failureCode: undefined, failureReason: undefined, expiresAt: args.expiresAt, updatedAt: now });
         await claimSessionObjects(ctx, previous._id, [args.originalStorageKey, ...derivativeUploads.map(d => d.storageKey)]);
         return previous._id;
       }
@@ -1770,7 +1788,7 @@ async function createSession(ctx: MutationCtx, args: Infer<typeof sessionValidat
       // Reuse the existing hold, keys and declared size. Late PUTs cannot create
       // a second untracked original. Cleanup never deletes live session objects.
       await ctx.scheduler.runAt(args.expiresAt + defaultPhotoUploadCleanupGraceMs, internal.storageDeletion.runSessionDeletion, { sessionId: previous._id });
-      await ctx.db.patch(previous._id, { ...(auth ? { aiUpload: uploadBinding(previous, auth, previous.originalStorageKey, args.expiresAt) } : {}), status: "authorized", expiresAt: args.expiresAt, updatedAt: now });
+      await ctx.db.patch(previous._id, { ...(auth ? { aiUpload: await uploadBinding(previous, auth, previous.originalStorageKey, args.expiresAt) } : {}), status: "authorized", failureCode: undefined, failureReason: undefined, expiresAt: args.expiresAt, updatedAt: now });
       return previous._id;
     }
 
@@ -1779,11 +1797,11 @@ async function createSession(ctx: MutationCtx, args: Infer<typeof sessionValidat
     for (const key of keys) {
       if (await claimedUploadObject(ctx, key)) throw new ConvexError({ code: "OPERATION_CONFLICT", message: "This storage object is already registered to another operation." });
     }
-    const usageReservationId = await reserveUpload(ctx, args.householdId, operationId, original.sizeBytes + derivativeUploads.reduce((sum, d) => sum + d.expectedSizeBytes, 0), original.mediaKind === "audio" ? args.audioKind ?? "audio" : original.mediaKind, original.sizeBytes);
+    const usageReservationId = await reserveUpload(ctx, args.householdId, operationId, original.sizeBytes + derivativeUploads.reduce((sum, d) => sum + d.expectedSizeBytes, 0), original.mediaKind === "audio" ? args.audioKind ?? "audio" : original.mediaKind, original.sizeBytes, auth ? { batchKey: auth.batchKey, protectedSessions: auth.protectedSessions } : undefined);
     await ctx.db.patch(usageReservationId, { expiresAt: args.expiresAt });
     await ctx.scheduler.runAt(args.expiresAt, internal.usageLimits.expireReservations, {});
     const sessionId = await ctx.db.insert("photoUploadSessions", {
-      ...(auth ? { aiUpload: uploadBinding(null, auth, args.originalStorageKey, args.expiresAt) } : {}),
+      ...(auth ? { aiUpload: await uploadBinding(null, auth, args.originalStorageKey, args.expiresAt), bytesReceived: 0 } : {}),
       usageReservationId,
       operationId,
       usageOwnerId: info.ownerId,
@@ -1998,6 +2016,8 @@ const completeSessionArgs = {
     width: v.optional(v.number()),
     height: v.optional(v.number()),
     originalHash: v.optional(v.string()),
+    uploadTransport: v.optional(v.string()),
+    uploadClient: v.optional(v.string()),
     caption: v.optional(v.string()),
     photoType: v.optional(photoTypeValidator),
     privacyLevel: v.optional(photoPrivacyLevelValidator),
@@ -2044,6 +2064,13 @@ async function completeSession(ctx: MutationCtx, args: Infer<typeof completeVali
       throw new Error("Upload session is not active.");
     }
     if (args.apiActor && !args.apiActor.uploadAuthorization) await requireOrdinaryAiUploadCommit(ctx, session, args.apiActor);
+    if (session.aiUpload || args.uploadTransport === "chat_attachment" || args.uploadTransport === "fetch_url") {
+      await assertPhotoTargets(ctx, session);
+      await assertAiRoom(ctx, session.moveId, session.room);
+    }
+    if (session.aiUpload && !hasVerifiedRelayTransfer(session.aiUpload)) {
+      throw new ConvexError({ code: "INVALID_UPLOAD", message: "Transfer verification has not completed." });
+    }
     if (session.completedPhotoId) return session.completedPhotoId;
     const mediaKind =
       session.mediaKind ??
@@ -2097,6 +2124,8 @@ async function completeSession(ctx: MutationCtx, args: Infer<typeof completeVali
       originalStorageKey: session.originalStorageKey,
       originalBucket: session.originalBucket,
       originalHash: normalizeOptionalText(args.originalHash),
+      uploadTransport: args.uploadTransport,
+      uploadClient: args.uploadClient,
       derivativeRefs,
       derivativeStatus,
       derivativesUpdatedAt: derivativeStatus === "ready" ? now : undefined,

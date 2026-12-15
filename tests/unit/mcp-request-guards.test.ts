@@ -154,7 +154,7 @@ describe("#220 canonical /mcp metadata grant gate", () => {
     expect(ctx.runMutation.mock.calls[0][1]).toMatchObject({ subject: SUBJECT, clientId: CLIENT_ID });
   });
 
-  it("publishes the recall check and shared send_feedback as the only open-world tools and dispatches the check with the verified caller", async () => {
+  it("marks photo pulls, recall checks and shared feedback as open-world and dispatches recall checks with the verified caller", async () => {
     let scopes = [...movingScopes];
     const checkResult = { status: "ok", sinceDate: "2016-12-10", totalCount: 0, recalls: [] };
     const ctx = {
@@ -165,7 +165,7 @@ describe("#220 canonical /mcp metadata grant gate", () => {
     const { result } = await (await handleMcpRequestForTests(ctx, listTools())).json();
     const name = "moving_check_cpsc_recalls";
     expect(result.tools.filter((tool: any) => tool.annotations?.openWorldHint === true)
-      .map((tool: any) => tool.name).sort()).toEqual([name, "send_feedback"]);
+      .map((tool: any) => tool.name).sort()).toEqual(["moving_attach_photos", name, "send_feedback"]);
     expect(result.tools.find((tool: any) => tool.name === name).annotations).toEqual({
       readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true,
     });

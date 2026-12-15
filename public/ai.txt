@@ -31,6 +31,11 @@ Use tools/list for granted tools and schemas. Names add `moving_`, except send_f
 - begin_media_upload
 - begin_media_upload_batch
 - finish_media_upload
+- attach_photos
+- upload_status
+- cancel_upload
+- cancel_batch
+- close_batch
 - upload_media_inline
 - walkthrough_promote_keepers
 - walkthrough_dismiss_staging
@@ -61,6 +66,8 @@ Use the website to archive a whole move or change household access. Tools
 cannot permanently delete, book, buy, sign or pay. Manual handoff: copy its bounded brief.
 
 ## Evidence uploads
+
+Chat photos use `file` or `files`. Verify `readBack`.
 
 On API-key doors, MCP agents should call `add_item_from_photo`, `upload_photo`,
 `upload_image` or `upload_evidence_images` with the existing `itemId` when known.

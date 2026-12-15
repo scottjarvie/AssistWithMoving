@@ -223,3 +223,21 @@ describe("Step 14: stdio upload pipeline isolation and ./api package surface", (
     expect(Object.keys(apiModule).sort()).toHaveLength(106);
   });
 });
+
+describe("exact remote photo fetch", () => {
+  it.each<{ status: number; headers: Record<string, string> }>([
+    { status: 206, headers: { "content-range": "bytes 0-14/30" } },
+    { status: 200, headers: { "content-encoding": "gzip" } },
+    { status: 200, headers: { "content-length": String(pngBytes.length + 1) } },
+  ])("refuses a partial, encoded or truncated response ($status, $headers)", async ({ status, headers }) => {
+    await expect(downloadPublicHttpsMedia("https://files.example/photo.png", {
+      exactResponse: true,
+      lookupFn: async () => [{ address: "93.184.216.34", family: 4 }],
+      requestFn: async () => ({ status, headers: new Headers(headers), body: [pngBytes] }),
+    })).rejects.toThrow(/complete original|incomplete response/);
+  });
+
+  it("refuses a public hostname on a non-HTTPS-service port", () => {
+    expect(() => parsePublicHttpsUrl("https://files.example:8443/photo.png")).toThrow();
+  });
+});

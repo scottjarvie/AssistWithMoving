@@ -1919,6 +1919,8 @@ export default defineSchema({
     originalStorageKey: v.string(),
     originalBucket: v.string(),
     originalHash: v.optional(v.string()),
+    uploadTransport: v.optional(v.string()),
+    uploadClient: v.optional(v.string()),
     derivativeRefs: photoDerivativeRefs,
     fileName: v.optional(v.string()),
     agentLabel: v.optional(v.string()),
@@ -1951,6 +1953,7 @@ export default defineSchema({
     archivedAt: v.optional(v.number()),
   })
     .index("by_move_created", ["moveId", "createdAt"])
+    .index("by_move_room_created", ["moveId", "room", "createdAt"])
     .index("by_item_created", ["itemId", "createdAt"])
     .index("by_box_created", ["boxId", "createdAt"])
     .index("by_space_created", ["spaceId", "createdAt"])
@@ -1973,7 +1976,13 @@ export default defineSchema({
     .index("by_full_key", ["derivativeRefs.full"]),
 
   photoUploadSessions: defineTable({
-    aiUpload: v.optional(v.object({ putState: v.optional(v.union(v.literal("awaiting"), v.literal("in_progress"), v.literal("failed"), v.literal("succeeded"))), putUncertain: v.optional(v.boolean()), attemptKey: v.optional(v.string()), expiresAt: v.optional(v.number()), width: v.optional(v.number()), height: v.optional(v.number()), token: v.string(), sha256: v.string(), principal: v.object({ issuer: v.string(), subject: v.string(), clientId: v.string(), clientName: v.optional(v.string()) }), transferred: v.boolean() })),
+    pullWriteUntil: v.optional(v.number()),
+    bytesReceived: v.optional(v.number()),
+    relayChunksReceived: v.optional(v.array(v.number())),
+    aiUpload: v.optional(v.object({
+      transport: v.optional(v.string()), batchKey: v.optional(v.string()),
+      previousTokenHash: v.optional(v.string()),
+      putState: v.optional(v.union(v.literal("awaiting"), v.literal("in_progress"), v.literal("failed"), v.literal("succeeded"))), putUncertain: v.optional(v.boolean()), attemptKey: v.optional(v.string()), expiresAt: v.optional(v.number()), width: v.optional(v.number()), height: v.optional(v.number()), token: v.string(), sha256: v.string(), principal: v.object({ issuer: v.string(), subject: v.string(), clientId: v.string(), clientName: v.optional(v.string()) }), transferred: v.boolean() })),
     audioKind: v.optional(v.union(v.literal("audio"), v.literal("voicenote"))),
     audioDurationSeconds: v.optional(v.number()),
     audioVersionId: v.optional(v.string()),
@@ -2042,6 +2051,27 @@ export default defineSchema({
     .index("by_reservation", ["usageReservationId"])
     .index("by_household_operation", ["householdId", "operationId"])
     .index("by_original_key", ["originalStorageKey"]),
+
+  aiPhotoPullOperations: defineTable({
+    moveId: v.id("moves"),
+    ownerId: v.id("users"),
+    clientId: v.string(),
+    operationId: v.string(),
+    fingerprint: v.string(),
+    photoId: v.optional(v.id("itemPhotos")),
+  }).index("by_operation", ["moveId", "ownerId", "clientId", "operationId"]),
+
+  aiUploadBatches: defineTable({
+    moveId: v.id("moves"),
+    ownerId: v.id("users"),
+    receiptKey: v.string(),
+    principal: v.object({ issuer: v.string(), subject: v.string(), clientId: v.string(), clientName: v.optional(v.string()) }),
+    receipts: v.array(v.object({
+      operationId: v.string(),
+      uploadSessionId: v.optional(v.id("photoUploadSessions")),
+      attemptHash: v.optional(v.string()),
+    })),
+  }).index("by_owner_move_key", ["ownerId", "moveId", "receiptKey"]).index("by_move", ["moveId"]),
 
   // Capture-now, process-later work orders for the user's own AI agent.
   // Evidence lives in itemPhotos (image/audio/video); entries reference it.

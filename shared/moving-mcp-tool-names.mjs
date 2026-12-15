@@ -25,7 +25,11 @@ export function listMovingToolNames(message, hideUploadAliases = false) {
   if (!Array.isArray(message?.result?.tools)) return message;
   return { ...message, result: { ...message.result, tools: message.result.tools
     .filter(tool => !hideUploadAliases || !uploadAliases.has(tool.name))
-    .map(tool => ({ ...tool, name: listedMovingToolName(tool.name) })) } };
+    .map(tool => ({
+      ...tool,
+      name: listedMovingToolName(tool.name),
+      ...(tool.name === "add_images" ? { _meta: { ...tool._meta, "openai/fileParams": ["file", "files"] } } : {}),
+    })) } };
 }
 
 export function movingToolRequest(request, original, normalized) {

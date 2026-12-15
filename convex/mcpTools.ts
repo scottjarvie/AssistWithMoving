@@ -9,7 +9,11 @@ import { oauthClientIdFromClaims } from "./lib/mcpClientIdentity";
 import { activeGrantsForUser } from "./aiGrants";
 import { mcpCallerValidator } from "convex-mcp-gateway";
 
-import { internalQuery } from "./_generated/server";
+import { internalAction, internalQuery, type ActionCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { mainThumbUrls } from "./mcpToolsImages";
+import type { Infer } from "convex/values";
 import {
   requireHouseholdForSubject,
   requireMoveForSubject,
@@ -165,13 +169,28 @@ export const getMoveSummary = internalQuery({
   },
 });
 
+export const photoRecordListArgs = {
+  caller: mcpCallerValidator,
+  householdId: v.id("households"),
+  moveId: v.id("moves"),
+  cursor: v.optional(v.string()),
+  limit: v.optional(v.number()),
+};
+type PhotoRecordListArgs = { [K in keyof typeof photoRecordListArgs]: Infer<(typeof photoRecordListArgs)[K]> };
+
+async function listThumbs<T extends object>(ctx: ActionCtx, args: Pick<PhotoRecordListArgs, "caller" | "moveId">,
+  rows: T[], kind: "item" | "box" | "space", id: (row: T) => Id<"items"> | Id<"boxes"> | Id<"moveSpaces">) {
+  const clientId = oauthClientIdFromClaims(args.caller.claims);
+  const issuer = process.env.CLERK_JWT_ISSUER_DOMAIN ?? process.env.CLERK_FRONTEND_API_URL;
+  const thumbs = clientId && issuer
+    ? await mainThumbUrls(ctx, { subject: args.caller.subject, issuer, clientId }, args.moveId, rows.map(row => ({ kind, id: id(row) })))
+    : new Map<string, string>();
+  return rows.map(row => ({ ...row, mainThumbUrl: thumbs.get(id(row)) ?? null }));
+}
+
 // Rooms / spaces in a move. Read-only; non-sensitive fields only.
 export const listMoveSpaces = internalQuery({
-  args: {
-    caller: mcpCallerValidator,
-    householdId: v.id("households"),
-    moveId: v.id("moves"),
-  },
+  args: photoRecordListArgs,
   handler: async (ctx, args) => {
     await requireMoveForSubject(
       ctx,
@@ -180,17 +199,19 @@ export const listMoveSpaces = internalQuery({
       args.moveId,
       "household:read",
     );
-    // Filter tombstones at the DB level so archived rows don't eat the budget,
-    // and over-fetch by one to detect truncation.
-    const spaces = await ctx.db
-      .query("moveSpaces")
-      .withIndex("by_move_sort", (q) => q.eq("moveId", args.moveId))
-      .filter((q) => q.eq(q.field("archivedAt"), undefined))
-      .take(READ_LIMIT + 1);
-    const truncated = spaces.length > READ_LIMIT;
+    const source = () => ctx.db.query("moveSpaces")
+      .withIndex("by_move_sort", q => q.eq("moveId", args.moveId))
+      .filter(q => q.eq(q.field("archivedAt"), undefined));
+    const page = await source().paginate({ cursor: args.cursor ?? null, numItems: Math.min(READ_LIMIT, Math.max(1, Math.trunc(args.limit ?? READ_LIMIT))) });
+    let totalCount = 0;
+    for await (const row of source()) {
+      if (row) totalCount++;
+    }
     return {
-      truncated,
-      spaces: spaces.slice(0, READ_LIMIT).map((space) => ({
+      truncated: !page.isDone,
+      nextCursor: page.isDone ? null : page.continueCursor,
+      totalCount,
+      spaces: page.page.map((space) => ({
         spaceId: space._id,
         name: space.name,
         kind: space.kind,
@@ -204,11 +225,7 @@ export const listMoveSpaces = internalQuery({
 // Inventory items in a move. Read-only; sensitive fields (value, serial,
 // private notes) are intentionally omitted regardless of role.
 export const listItems = internalQuery({
-  args: {
-    caller: mcpCallerValidator,
-    householdId: v.id("households"),
-    moveId: v.id("moves"),
-  },
+  args: photoRecordListArgs,
   handler: async (ctx, args) => {
     await requireMoveForSubject(
       ctx,
@@ -217,18 +234,19 @@ export const listItems = internalQuery({
       args.moveId,
       "inventory:read",
     );
-    // Filter tombstones at the DB level so deleted rows don't eat the budget,
-    // and over-fetch by one to detect truncation.
-    const items = await ctx.db
-      .query("items")
-      .withIndex("by_move_updated", (q) => q.eq("moveId", args.moveId))
-      .order("desc")
-      .filter((q) => q.eq(q.field("deletedAt"), undefined))
-      .take(READ_LIMIT + 1);
-    const truncated = items.length > READ_LIMIT;
+    const source = () => ctx.db.query("items")
+      .withIndex("by_move_updated", q => q.eq("moveId", args.moveId)).order("desc")
+      .filter(q => q.eq(q.field("deletedAt"), undefined));
+    const page = await source().paginate({ cursor: args.cursor ?? null, numItems: Math.min(READ_LIMIT, Math.max(1, Math.trunc(args.limit ?? READ_LIMIT))) });
+    let totalCount = 0;
+    for await (const row of source()) {
+      if (row) totalCount++;
+    }
     return {
-      truncated,
-      items: items.slice(0, READ_LIMIT).map((item) => ({
+      truncated: !page.isDone,
+      nextCursor: page.isDone ? null : page.continueCursor,
+      totalCount,
+      items: page.page.map((item) => ({
         itemId: item._id,
         name: item.name,
         room: item.room ?? null,
@@ -244,11 +262,7 @@ export const listItems = internalQuery({
 
 // Boxes / containers in a move. Read-only.
 export const listBoxes = internalQuery({
-  args: {
-    caller: mcpCallerValidator,
-    householdId: v.id("households"),
-    moveId: v.id("moves"),
-  },
+  args: photoRecordListArgs,
   handler: async (ctx, args) => {
     await requireMoveForSubject(
       ctx,
@@ -257,18 +271,19 @@ export const listBoxes = internalQuery({
       args.moveId,
       "inventory:read",
     );
-    // Filter tombstones at the DB level so archived rows don't eat the budget,
-    // and over-fetch by one to detect truncation.
-    const boxes = await ctx.db
-      .query("boxes")
-      .withIndex("by_move_updated", (q) => q.eq("moveId", args.moveId))
-      .order("desc")
-      .filter((q) => q.eq(q.field("archivedAt"), undefined))
-      .take(READ_LIMIT + 1);
-    const truncated = boxes.length > READ_LIMIT;
+    const source = () => ctx.db.query("boxes")
+      .withIndex("by_move_updated", q => q.eq("moveId", args.moveId)).order("desc")
+      .filter(q => q.eq(q.field("archivedAt"), undefined));
+    const page = await source().paginate({ cursor: args.cursor ?? null, numItems: Math.min(READ_LIMIT, Math.max(1, Math.trunc(args.limit ?? READ_LIMIT))) });
+    let totalCount = 0;
+    for await (const row of source()) {
+      if (row) totalCount++;
+    }
     return {
-      truncated,
-      boxes: boxes.slice(0, READ_LIMIT).map((box) => ({
+      truncated: !page.isDone,
+      nextCursor: page.isDone ? null : page.continueCursor,
+      totalCount,
+      boxes: page.page.map((box) => ({
         boxId: box._id,
         code: box.code,
         label: box.label ?? null,
@@ -277,5 +292,30 @@ export const listBoxes = internalQuery({
         status: box.status,
       })),
     };
+  },
+});
+
+
+export const listMoveSpacesWithThumbs = internalAction({
+  args: photoRecordListArgs,
+  handler: async (ctx, args): Promise<unknown> => {
+    const result = await ctx.runQuery(internal.mcpTools.listMoveSpaces, args);
+    return { ...result, spaces: await listThumbs(ctx, args, result.spaces, "space", row => row.spaceId) };
+  },
+});
+
+export const listItemsWithThumbs = internalAction({
+  args: photoRecordListArgs,
+  handler: async (ctx, args): Promise<unknown> => {
+    const result = await ctx.runQuery(internal.mcpTools.listItems, args);
+    return { ...result, items: await listThumbs(ctx, args, result.items, "item", row => row.itemId) };
+  },
+});
+
+export const listBoxesWithThumbs = internalAction({
+  args: photoRecordListArgs,
+  handler: async (ctx, args): Promise<unknown> => {
+    const result = await ctx.runQuery(internal.mcpTools.listBoxes, args);
+    return { ...result, boxes: await listThumbs(ctx, args, result.boxes, "box", row => row.boxId) };
   },
 });

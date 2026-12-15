@@ -6,6 +6,7 @@ import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import path from "node:path";
 
+export const MOVING_MEDIA_FETCH_USER_AGENT = "AssistWithMovingMediaFetcher/1.0 (+https://movingmanifest.com)";
 export const DEFAULT_REMOTE_MEDIA_BYTES = transportLimits.image;
 export const DEFAULT_REMOTE_MEDIA_TIMEOUT_MS = 10_000;
 export const DEFAULT_REMOTE_MEDIA_REDIRECTS = 3;
@@ -45,15 +46,15 @@ export function parsePublicHttpsUrl(sourceUrl) {
   try { url = new URL(sourceUrl); } catch { throw new Error("sourceUrl must be a valid public HTTPS URL."); }
   if (url.protocol !== "https:") throw new Error("sourceUrl must be a public HTTPS URL; HTTP and file URLs are refused.");
   if (url.username || url.password) throw new Error("sourceUrl must not include embedded credentials.");
-  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local")) throw new Error("sourceUrl must resolve to a public Internet address.");
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (url.port || (!hostname.includes(".") && !isIP(hostname)) || [".localhost", ".local", ".internal", ".home.arpa"].some(suffix => hostname.endsWith(suffix))) throw new Error("sourceUrl must resolve to a public Internet address.");
   if (isIP(hostname) && !isPublicIpAddress(hostname)) throw new Error("sourceUrl must resolve to a public Internet address.");
   return url;
 }
 
 /** @param {URL} url @param {(hostname:string, options:{all:true,verbatim:true})=>Promise<Array<{address:string,family:number}>>} [lookupFn] */
 export async function resolvePublicAddresses(url, lookupFn = /** @type {any} */ (lookup)) {
-  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (isIP(hostname)) {
     if (!isPublicIpAddress(hostname)) throw new Error("sourceUrl must resolve to a public Internet address.");
     return [{ address: hostname, family: isIP(hostname) }];
@@ -67,9 +68,9 @@ export async function resolvePublicAddresses(url, lookupFn = /** @type {any} */ 
 
 /**
  * @param {string} sourceUrl
- * @param {{maxBytes?:number, fileKind?:string, beforeRead?:(declaredBytes:number|null)=>Promise<void>, timeoutMs?:number, maxRedirects?:number, accept?:string, lookupFn?:(hostname:string, options:{all:true,verbatim:true})=>Promise<Array<{address:string,family:number}>>, requestFn?:(options:{url:URL,address:string,family:number,timeoutMs:number,accept:string})=>Promise<{status:number,headers:Headers|Record<string,string|string[]|undefined>,body:AsyncIterable<Uint8Array>|Iterable<Uint8Array>,destroy?:()=>void}>}} [options]
+ * @param {{exactResponse?:boolean, maxBytes?:number, fileKind?:string, beforeRead?:(declaredBytes:number|null)=>Promise<void>, timeoutMs?:number, maxRedirects?:number, accept?:string, lookupFn?:(hostname:string, options:{all:true,verbatim:true})=>Promise<Array<{address:string,family:number}>>, requestFn?:(options:{url:URL,address:string,family:number,timeoutMs:number,accept:string})=>Promise<{status:number,headers:Headers|Record<string,string|string[]|undefined>,body:AsyncIterable<Uint8Array>|Iterable<Uint8Array>,destroy?:()=>void}>}} [options]
  */
-export async function downloadPublicHttpsMedia(sourceUrl, { maxBytes = DEFAULT_REMOTE_MEDIA_BYTES, fileKind, beforeRead, timeoutMs = DEFAULT_REMOTE_MEDIA_TIMEOUT_MS, maxRedirects = DEFAULT_REMOTE_MEDIA_REDIRECTS, accept = "image/*,audio/*,video/*", lookupFn = /** @type {any} */ (lookup), requestFn = requestPinnedHttps } = {}) {
+export async function downloadPublicHttpsMedia(sourceUrl, { exactResponse = false, maxBytes = DEFAULT_REMOTE_MEDIA_BYTES, fileKind, beforeRead, timeoutMs = DEFAULT_REMOTE_MEDIA_TIMEOUT_MS, maxRedirects = DEFAULT_REMOTE_MEDIA_REDIRECTS, accept = "image/*,audio/*,video/*", lookupFn = /** @type {any} */ (lookup), requestFn = requestPinnedHttps } = {}) {
   const deadline = Date.now() + timeoutMs;
   const timeoutError = () => new Error(`sourceUrl timed out after ${timeoutMs}ms.`);
   let activeResponse;
@@ -79,6 +80,7 @@ export async function downloadPublicHttpsMedia(sourceUrl, { maxBytes = DEFAULT_R
   };
 
   const operation = async () => {
+    if (sourceUrl.length > 8192 || !/^https:\/\//i.test(sourceUrl)) throw new Error("sourceUrl must be a public HTTPS URL.");
     let url = parsePublicHttpsUrl(sourceUrl);
     for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount += 1) {
       const addresses = await resolvePublicAddresses(url, lookupFn);
@@ -111,7 +113,14 @@ export async function downloadPublicHttpsMedia(sourceUrl, { maxBytes = DEFAULT_R
         continue;
       }
       if (response.status < 200 || response.status >= 300) { response.destroy?.(); throw new Error(`Could not download sourceUrl: HTTP ${response.status}.`); }
-      const declaredLength = Number(headerValue(response.headers, "content-length") ?? "0");
+      const lengthHeader = headerValue(response.headers, "content-length");
+      const encoding = headerValue(response.headers, "content-encoding");
+      if (exactResponse && (response.status !== 200 || headerValue(response.headers, "content-range") ||
+          (encoding && encoding !== "identity") || (lengthHeader !== undefined && !/^\d+$/.test(lengthHeader)))) {
+        response.destroy?.();
+        throw new Error("sourceUrl did not return a complete original.");
+      }
+      const declaredLength = Number(lengthHeader ?? "0");
       if (Number.isFinite(declaredLength) && declaredLength > maxBytes) { response.destroy?.(); throw fileSizeError(declaredLength, maxBytes, fileKind); }
       try { await beforeRead?.(declaredLength > 0 && Number.isFinite(declaredLength) ? declaredLength : null); } catch (error) { response.destroy?.(); activeResponse = undefined; throw error; }
       const buffer = Buffer.allocUnsafe(maxBytes);
@@ -127,7 +136,9 @@ export async function downloadPublicHttpsMedia(sourceUrl, { maxBytes = DEFAULT_R
       } catch (error) { response.destroy?.(); throw error; }
       activeResponse = undefined;
       assertWithinDeadline();
-      if (receivedBytes === 0) throw new Error("sourceUrl returned an empty response.");
+      if (receivedBytes === 0 || (exactResponse && lengthHeader !== undefined && receivedBytes !== declaredLength)) {
+        throw new Error("sourceUrl returned an empty or incomplete response.");
+      }
       return { bytes: buffer.subarray(0, receivedBytes), contentType: headerValue(response.headers, "content-type"), finalUrl: url };
     }
     throw new Error("sourceUrl could not be downloaded safely.");
@@ -147,7 +158,7 @@ function requestPinnedHttps({ url, address, family, timeoutMs, accept }) {
   return new Promise((resolve, reject) => {
     // A fresh socket and a single pinned lookup preserve the validated DNS
     // destination while retaining the URL hostname for Host and TLS checks.
-    const request = httpsRequest(url, { method: "GET", headers: { accept }, agent: false, autoSelectFamily: false, lookup: (_hostname, _options, callback) => callback(null, address, family) }, (response) => {
+    const request = httpsRequest(url, { method: "GET", headers: { accept, "accept-encoding": "identity", "user-agent": MOVING_MEDIA_FETCH_USER_AGENT }, agent: false, autoSelectFamily: false, lookup: (_hostname, _options, callback) => callback(null, address, family) }, (response) => {
       // The attempt budget ends at headers. Streaming keeps the outer total
       // deadline so a reachable peer can use the full remaining body budget.
       clearTimeout(timer);

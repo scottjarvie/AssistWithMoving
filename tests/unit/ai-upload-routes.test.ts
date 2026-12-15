@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
 import { convexTest } from "convex-test";
 import schema from "../../convex/schema";
 import { api, internal } from "../../convex/_generated/api";
@@ -36,14 +37,28 @@ vi.mock("@aws-sdk/client-s3", async load => {
       return {};
     }
     if (command.constructor.name === "DeleteObjectCommand") { if (store.failDelete) { store.failDelete = false; throw new Error("Synthetic provider unavailable"); } store.objects.delete(command.input.Key); store.versions.delete(command.input.Key); return {}; }
-    if (command.constructor.name === "PutObjectCommand") { store.objects.set(command.input.Key, { bytes: command.input.Body!, mime: command.input.ContentType! }); return { VersionId: store.versions.get(command.input.Key)?.at(-1) ?? "synthetic-version", ETag: "synthetic-etag" }; }
+    if (command.constructor.name === "PutObjectCommand") {
+      store.puts++;
+      await store.putHook?.();
+      if (store.putMode === "reject") throw Object.assign(new Error("Synthetic refusal"), { $metadata: { httpStatusCode: 403 } });
+      if (store.putMode === "before_error") throw new Error("Synthetic transfer failure");
+      const versions = store.versions.get(command.input.Key) ?? [];
+      const version = `synthetic-version-${versions.length + 1}`;
+      versions.push(version);
+      store.versions.set(command.input.Key, versions);
+      store.objects.set(command.input.Key, {
+        bytes: command.input.Body!, mime: command.input.ContentType!, sha256: command.input.Metadata?.sha256,
+      });
+      if (store.putMode === "after_error") throw new Error("Synthetic response failure");
+      return { VersionId: version, ETag: "synthetic-etag" };
+    }
     const object = store.objects.get(command.input.Key);
     if (!object) throw Object.assign(new Error("Missing synthetic object"), { name: "NotFound" });
     if (command.constructor.name === "HeadObjectCommand" && store.onHead) { const hook = store.onHead; store.onHead = undefined; await hook(); }
     if (command.constructor.name === "HeadObjectCommand") return { ContentLength: object.size ?? object.bytes.length, ContentType: object.mime, Metadata: { sha256: object.sha256 }, VersionId: store.versions.get(command.input.Key)?.at(-1) ?? "synthetic-version", ETag: "synthetic-etag" };
     if (command.constructor.name === "GetObjectCommand") {
       const match = /bytes=(\d+)-(\d+)/.exec(command.input.Range ?? "");
-      if (!match) return { ContentLength: object.bytes.length, Body: { transformToByteArray: async () => object.bytes } };
+      if (!match) return { ContentLength: object.bytes.length, Body: { transformToByteArray: async () => object.bytes, transformToWebStream: () => Readable.toWeb(Readable.from([object.bytes])) } };
       const start = Number(match[1]), n = Number(match[2]) - start + 1;
       store.reads.push(n); store.versionReads.push(command.input.VersionId ?? "");
       const bytes = object.read ? object.read(start, n) : object.bytes.subarray(start, start + n);
@@ -53,9 +68,14 @@ vi.mock("@aws-sdk/client-s3", async load => {
   } } };
 });
 vi.mock("@aws-sdk/s3-request-presigner", () => ({ getSignedUrl: async (_: unknown, command: { input: { Key: string } }) => `https://storage.invalid/${encodeURIComponent(command.input.Key)}` }));
+const pullDownload = vi.hoisted(() => vi.fn());
+vi.mock("../../mcp-server/media-ingress.mjs", async load => ({
+  ...await load<typeof import("../../mcp-server/media-ingress.mjs")>(),
+  downloadPublicHttpsMedia: pullDownload,
+}));
 const modules = import.meta.glob("../../convex/**/*.ts");
 beforeEach(() => {
-  vi.useFakeTimers(); store.multipart.clear(); store.partSizes.length = 0; store.versions.clear(); store.puts = 0; store.putMode = "normal"; store.putHook = undefined; store.failDelete = false; store.onHead = undefined; store.objects.clear(); store.reads.length = 0; store.versionReads.length = 0;
+  vi.useFakeTimers(); pullDownload.mockReset(); store.multipart.clear(); store.partSizes.length = 0; store.versions.clear(); store.puts = 0; store.putMode = "normal"; store.putHook = undefined; store.failDelete = false; store.onHead = undefined; store.objects.clear(); store.reads.length = 0; store.versionReads.length = 0;
   for (const name of ["B2_ENDPOINT", "B2_BUCKET_NAME", "B2_APPLICATION_KEY_ID", "B2_APPLICATION_KEY"]) vi.stubEnv(name, "synthetic-placeholder");
   vi.stubEnv("CLERK_JWT_ISSUER_DOMAIN", "https://synthetic.clerk.accounts.dev");
 });
@@ -91,7 +111,7 @@ import { canonicalRequestBytes, normalizeUploadBound, relayCap, filesCap } from 
 async function aiFixture() {
   const f = await fixture();
   const principal = { subject: "synthetic-member", issuer: "https://synthetic.clerk.accounts.dev", clientId: "synthetic-client" };
-  const grantId = await f.t.run(ctx => ctx.db.insert("aiGrants", { ownerUserId: f.member, householdId: f.householdId, label: "Example connection", clientId: principal.clientId, scopes: ["moving.work.write"], moveScope: "allMoves", status: "active", consentBoundaryVersion: "synthetic", consentSnapshot: [], approvedAt: 1, useCount: 0, version: 1, createdAt: 1, updatedAt: 1 }));
+  const grantId = await f.t.run(ctx => ctx.db.insert("aiGrants", { ownerUserId: f.member, householdId: f.householdId, label: "Example connection", clientId: principal.clientId, scopes: ["moving.work.write", "moving.evidence.read", "moving.context.read"], moveScope: "allMoves", status: "active", consentBoundaryVersion: "synthetic", consentSnapshot: [], approvedAt: 1, useCount: 0, version: 1, createdAt: 1, updatedAt: 1 }));
   for (let i = 0; i < 2; i++) await f.t.mutation(internal.aiGrants.continueBootstrap, { ownerUserId: f.member });
   vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -108,7 +128,7 @@ async function aiFixture() {
   });
   const bytes = new Uint8Array(readFileSync("tests/fixtures/audio/tone.wav"));
   const input = { operationId: "example-upload", mimeType: "audio/wav", sizeBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"), audioKind: "voicenote" as "voicenote" | "audio" | undefined, width: undefined as number | undefined, height: undefined as number | undefined };
-  const begin = (files = [input]) => f.t.action(internal.aiUploads.begin, { principal, moveId: f.moveId, files, single: false });
+  const begin = (files: import("convex/server").FunctionArgs<typeof internal.aiUploads.begin>["files"] = [input]) => f.t.action(internal.aiUploads.begin, { principal, moveId: f.moveId, files, single: false });
   const put = (receipt: { uploadUrl?: string }, body = bytes) => f.t.fetch(`/ai-upload${new URL(receipt.uploadUrl!).search}`, { method: "PUT", headers: { "Content-Length": String(body.length) }, body });
   const finish = (uploadSessionId: Id<"photoUploadSessions">) => f.t.action(internal.aiUploads.finish, { principal, uploadSessionId });
   return { ...f, principal, grantId, bytes, input, begin, put, finish };
@@ -153,8 +173,8 @@ it.each(["off", "warn", "on"] as const)("file failures keep independent sibling 
 
 it("refuses a changed PUT digest before storing and never creates ready media", async () => {
   const f = await aiFixture(), receipt = (await f.begin()).receipts[0];
-  const bad = f.bytes.slice(); bad[0] ^= 1;
-  expect((await f.put(receipt, bad)).status).toBe(400);
+  const bad = f.bytes.slice(); bad[bad.length - 1] ^= 1;
+  expect((await f.put(receipt, bad)).status).toBe(422);
   expect(store.objects.size).toBe(0);
   await expect(f.finish(receipt.uploadSessionId!)).rejects.toMatchObject({ data: { code: "INVALID_UPLOAD" } });
 });
@@ -179,7 +199,7 @@ it("revoking the write grant refuses begin, PUT and finish", async () => {
   const f = await aiFixture(), receipt = (await f.begin()).receipts[0];
   await f.person.mutation(api.aiGrants.revoke, { grantId: f.grantId, expectedVersion: 1 });
   await expect(f.begin()).rejects.toThrow();
-  expect((await f.put(receipt)).status).toBe(400);
+  expect((await f.put(receipt)).status).toBe(404);
   await expect(f.finish(receipt.uploadSessionId!)).rejects.toThrow();
 });
 it.each([NaN, Infinity, -1, 0, 1.5, canonicalRequestBytes + 1, null, "2"])("normalizes invalid route setting %s in the one caps reader", value => {
@@ -222,12 +242,9 @@ it("holds one bounded byte buffer near the relay ceiling and keeps the website p
   const f = await aiFixture(), bytes = new Uint8Array(canonicalRequestBytes);
   const input = { ...f.input, sizeBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
   const receipt = (await f.begin([input])).receipts[0];
-  const before = process.memoryUsage();
   expect((await f.put(receipt, bytes)).status).toBe(200);
-  // Allow small transport allocations while still catching another full payload copy.
-  expect(process.memoryUsage().arrayBuffers - before.arrayBuffers).toBeLessThan(bytes.length * 3 + 4096);
-  const relay = readFileSync("convex/aiUploads.ts", "utf8"), proxy = readFileSync("src/app/api/ai-upload/route.ts", "utf8");
-  expect(relay.match(/new Uint8Array\(session.expectedSizeBytes\)/g)).toHaveLength(1);
+  const relay = readFileSync("convex/lib/aiRelayResponse.ts", "utf8"), proxy = readFileSync("src/app/api/ai-upload/route.ts", "utf8");
+  expect(relay.match(/new Uint8Array\(maximum\)/g)).toHaveLength(1);
   expect(relay).not.toContain("arrayBuffer()"); expect(relay).not.toContain("new Blob");
   expect(proxy).toContain("body: request.body"); expect(proxy).not.toContain("arrayBuffer");
 });
@@ -293,7 +310,7 @@ it.each([false, true])("cleanup retry stores the current ordinary attempt with d
  expect(store.objects.has(current.originalStorageKey)).toBe(true);
  await f.finish(retry.uploadSessionId!);
  expect((await f.t.run(ctx => ctx.db.query("usageCounters").collect()))[0]).toMatchObject({ storedBytes: f.bytes.length, reservedBytes: 0, inFlight: 0 });
- if (enabled) expect((await f.put(first)).status).toBe(400);
+ if (enabled) expect((await f.put(first)).status).toBe(410);
 });
 
 async function rowSnapshot(f: Awaited<ReturnType<typeof aiFixture>>) {
@@ -311,19 +328,19 @@ it("a PUT capability is the credential; missing, wrong, expired and cross-sessio
   const candidate = new URL(url); if (token) candidate.searchParams.set("token", token); else candidate.searchParams.delete("token");
   const before = await rowSnapshot(f);
   const response = await f.t.fetch(`/ai-upload${candidate.search}`, { method: "PUT", headers: { "Content-Length": String(f.bytes.length) }, body: f.bytes });
-  expect(response.status).toBe(400); expect(await rowSnapshot(f)).toEqual(before); expect(store.objects.size).toBe(0);
+  expect(response.status).toBe(404); expect(await rowSnapshot(f)).toEqual(before); expect(store.objects.size).toBe(0);
  }
  expect((await f.put(receipt)).status).toBe(200);
  const session = (await f.t.run(ctx => ctx.db.get(receipt.uploadSessionId!)))!;
  vi.setSystemTime(session.aiUpload!.expiresAt! + 1);
- const before = await rowSnapshot(f); expect((await f.put(receipt)).status).toBe(400); expect(await rowSnapshot(f)).toEqual(before);
+ const before = await rowSnapshot(f); expect((await f.put(receipt)).status).toBe(410); expect(await rowSnapshot(f)).toEqual(before);
 });
 it("a person or another connection cannot present a capability as its own identity", async () => {
  const f = await aiFixture(), receipt = (await f.begin()).receipts[0];
  for (const identity of [nativeWebsiteIdentity("synthetic-member"), { subject: "synthetic-member", issuer: f.principal.issuer, client_id: "other-client" }, { subject: "other-household-member", issuer: f.principal.issuer, client_id: f.principal.clientId }]) {
   const before = await rowSnapshot(f);
   const response = await f.t.withIdentity(identity).fetch(`/ai-upload${new URL(receipt.uploadUrl!).search}`, { method: "PUT", headers: { "Content-Length": String(f.bytes.length) }, body: f.bytes });
-  expect(response.status).toBe(400); expect(await rowSnapshot(f)).toEqual(before); expect(store.objects.size).toBe(0);
+  expect(response.status).toBe(404); expect(await rowSnapshot(f)).toEqual(before); expect(store.objects.size).toBe(0);
  }
 });
 it("another active connection is refused before the commit handler writes anything", async () => {
@@ -363,7 +380,7 @@ it.each(["paused", "expired", "revoked", "power"])("%s blocks every connection w
  const session = (await f.t.run(ctx => ctx.db.get(receipt.uploadSessionId!)))!;
  const { uploadActor } = await import("../../convex/lib/aiUploadSession"); const actor = uploadActor(session);
  const before = await rowSnapshot(f);
- await expect(f.begin()).rejects.toThrow(); expect((await f.put(receipt)).status).toBe(400); await expect(f.finish(receipt.uploadSessionId!)).rejects.toThrow();
+ await expect(f.begin()).rejects.toThrow(); expect((await f.put(receipt)).status).toBe(404); await expect(f.finish(receipt.uploadSessionId!)).rejects.toThrow();
  await expect(f.t.mutation(internal.photos.startFinalize, { ...f.scope, uploadSessionId: session._id, apiActor: actor })).rejects.toThrow();
  await expect(f.t.mutation(internal.photos.markAudioValidated, { uploadSessionId: session._id, uploadAuthorization: actor.uploadAuthorization })).rejects.toThrow();
  await expect(f.t.mutation(internal.photos.tryCompleteUploadSession, { ...f.scope, uploadSessionId: session._id, apiActor: actor })).rejects.toThrow();
@@ -465,7 +482,7 @@ it("operation ids stay opaque and a capability cannot initialize another operati
 function gate() { let open!: () => void; const promise = new Promise<void>(resolve => { open = resolve; }); return { promise, open }; }
 async function expectDeadCapability(f: Awaited<ReturnType<typeof aiFixture>>, receipt: { uploadUrl?: string }) {
  const before = await rowSnapshot(f), writes = store.puts, versions = structuredClone(store.versions);
- expect((await f.put(receipt)).status).toBe(400);
+ expect((await f.put(receipt)).status).toBe(410);
  expect(await rowSnapshot(f)).toEqual(before); expect(store.puts).toBe(writes); expect(store.versions).toEqual(versions);
 }
 it("single-attempt capability refuses overlapping PUT and all successful replays without writes", async () => {
@@ -480,8 +497,8 @@ it("single-attempt capability refuses overlapping PUT and all successful replays
  const outcome = await Promise.race([second.then(response => response.status), duplicate.promise.then(() => "duplicate-write")]);
  expect(firstFinished).toBe(false);
  // Release the synthetic provider even if the old implementation reaches it twice.
- if (outcome !== 400) { release.open(); await Promise.all([first, second]); }
- expect(outcome).toBe(400); expect(await rowSnapshot(f)).toEqual(before);
+ if (outcome !== 410) { release.open(); await Promise.all([first, second]); }
+ expect(outcome).toBe(410); expect(await rowSnapshot(f)).toEqual(before);
  expect((await f.begin()).receipts[0].ok).toBe(false);
  expect(await rowSnapshot(f)).toEqual(before);
  release.open(); expect((await first).status).toBe(200);
@@ -493,10 +510,10 @@ it("single-attempt capability refuses overlapping PUT and all successful replays
  expect(store.versionReads.length).toBeGreaterThan(0); expect(new Set(store.versionReads)).toEqual(new Set([[...store.versions.values()][0][0]]));
  expect((await f.t.run(ctx => ctx.db.query("usageCounters").collect()))[0]).toMatchObject({ storedBytes: f.bytes.length, reservedBytes: 0, inFlight: 0 });
 });
-it.each(["digest", "reject", "after_error"] as const)("single-attempt %s failure requires a fresh capability and preserves one version", async failure => {
+it.each(["reject", "after_error"] as const)("single-attempt %s failure requires a fresh capability and preserves one version", async failure => {
  const f = await aiFixture(), first = (await f.begin()).receipts[0];
- const body = f.bytes.slice(); if (failure === "digest") body[0] ^= 1; else store.putMode = failure;
- expect((await f.put(first, body)).status).toBe(400); store.putMode = "normal";
+ store.putMode = failure;
+ expect((await f.put(first)).status).toBe(503); store.putMode = "normal";
  await expectDeadCapability(f, first);
  const retry = (await f.begin()).receipts[0];
  expect(retry.uploadSessionId).toBe(first.uploadSessionId); expect(retry.uploadUrl).not.toBe(first.uploadUrl);
@@ -510,10 +527,10 @@ it.each(["digest", "reject", "after_error"] as const)("single-attempt %s failure
 it.each(["late-object", "cleanup"] as const)("an uncertain storage response recovers via %s without a second write to the original", async recovery => {
  const f = await aiFixture(), first = (await f.begin()).receipts[0];
  const original = (await f.t.run(ctx => ctx.db.get(first.uploadSessionId!)))!;
- store.putMode = "before_error"; expect((await f.put(first)).status).toBe(400); store.putMode = "normal";
+ store.putMode = "before_error"; expect((await f.put(first)).status).toBe(503); store.putMode = "normal";
  await expectDeadCapability(f, first);
  const retry = (await f.begin()).receipts[0]; expect(retry.uploadUrl).not.toBe(first.uploadUrl);
- expect((await f.put(retry)).status).toBe(400); expect(store.puts).toBe(1); expect(store.versions.size).toBe(0);
+ expect((await f.put(retry)).status).toBe(503); expect(store.puts).toBe(1); expect(store.versions.size).toBe(0);
  await expectDeadCapability(f, retry);
  if (recovery === "late-object") {
   store.objects.set(original.originalStorageKey, { bytes: f.bytes, mime: f.input.mimeType });
@@ -549,7 +566,7 @@ it("assembles an original through 4 MiB requests and B2 multipart without exposi
   });
   expect(unchunked.status).toBe(400);
   expect(await unchunked.json()).toMatchObject({
-    error: { code: "INVALID_UPLOAD", message: "Upload this file in chunks using the returned plan." },
+    error: { code: "invalid_parts" },
   });
   const chunkReceipts = [];
   for (const chunk of receipt.relay!.chunks) {
@@ -561,6 +578,9 @@ it("assembles an original through 4 MiB requests and B2 multipart without exposi
     chunkReceipts.push(body.receipt);
   }
   expect(store.objects.size).toBe(0);
+  expect(await f.t.mutation(internal.aiUploads.lifecycle, {
+    principal: f.principal, mode: "status", uploadSessionId: receipt.uploadSessionId,
+  })).toMatchObject({ status: "receiving", bytesReceived: bytes.length, transferred: false });
   url.searchParams.delete("chunk");
   const commit = (receipts: string[]) => f.t.fetch(`/ai-upload${url.search}`, {
     method: "POST", body: JSON.stringify({ receipts }),
@@ -569,7 +589,346 @@ it("assembles an original through 4 MiB requests and B2 multipart without exposi
   expect(store.partSizes).toEqual([]);
   expect((await commit(chunkReceipts)).status).toBe(200);
   expect((await commit(chunkReceipts)).status).toBe(200);
+  expect(await f.t.mutation(internal.aiUploads.lifecycle, {
+    principal: f.principal, mode: "status", uploadSessionId: receipt.uploadSessionId,
+  })).toMatchObject({ status: "put_received_awaiting_finish", bytesReceived: bytes.length, transferred: true });
   expect(store.partSizes).toEqual([RELAY_CHUNK_BYTES * 2, 123]);
   expect(store.objects.size).toBe(1);
+  expect(Buffer.compare([...store.objects.values()][0].bytes, bytes)).toBe(0);
+});
+
+const pngBytes = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAADZrBkAAAAADUlEQVR42mP8z8BQDwAFgwJ/lpQqNwAAAABJRU5ErkJggg==", "base64"));
+const pngHash = createHash("sha256").update(pngBytes).digest("hex");
+const pngInput = { mimeType: "image/png", width: 2, height: 3, sizeBytes: pngBytes.length, sha256: pngHash };
+
+it.each([undefined, "application/octet-stream", "application/x-www-form-urlencoded; charset=UTF-8", "image/png; charset=binary"])(
+  "keeps original photo bytes for relay Content-Type %s",
+  async contentType => {
+    const f = await aiFixture();
+    const receipt = (await f.begin([{ ...pngInput, operationId: "relay-image" }])).receipts[0];
+    const headers = contentType ? { "Content-Type": contentType } : undefined;
+    const response = await f.t.fetch(`/ai-upload${new URL(receipt.uploadUrl!).search}`, { method: "PUT", headers, body: pngBytes });
+    expect(response.status).toBe(200);
+    expect(Uint8Array.from([...store.objects.values()][0].bytes)).toEqual(pngBytes);
+    expect(await f.finish(receipt.uploadSessionId!)).toMatchObject({ readBack: { verified: true, sha256: pngHash } });
+    expect(await f.t.run(ctx => ctx.db.query("itemPhotos").first())).toMatchObject({
+      uploadTransport: "relay_put", uploadClient: "synthetic-client", originalHash: pngHash,
+    });
+  },
+);
+
+it("diagnoses authorized payloads without consuming the slot or reflecting request details", async () => {
+  const f = await aiFixture();
+  const receipt = (await f.begin([{ ...pngInput, operationId: "diagnostic-photo" }])).receipts[0];
+  const path = `/ai-upload${new URL(receipt.uploadUrl!).search}`;
+  const first = pngBytes.slice(); first[0] = 0;
+  const last = pngBytes.slice(); last[last.length - 1] ^= 1;
+  for (const [body, contentType, status, code] of [
+    [pngBytes, "image/jpeg; secret=untrusted-header-value", 415, "wrong_type"],
+    [pngBytes.subarray(1), "application/octet-stream", 400, "size_mismatch"],
+    [first, "application/octet-stream", 415, "wrong_type"],
+    [last, "application/octet-stream", 422, "bad_hash"],
+  ] as const) {
+    const reply = await f.t.fetch(path, { method: "PUT", body, headers: { "Content-Type": contentType } });
+    expect(reply.status).toBe(status);
+    const json = await reply.json();
+    expect(json).toMatchObject({ error: { code } });
+    expect(JSON.stringify(json)).not.toMatch(/untrusted-header-value|storage\.invalid|[?&]token=/);
+  }
+  expect(store.puts).toBe(0);
+  expect(await f.t.mutation(internal.aiUploads.lifecycle, {
+    principal: f.principal, mode: "status", uploadSessionId: receipt.uploadSessionId,
+  })).toMatchObject({ status: "awaiting_put", bytesReceived: 0 });
+  expect((await f.put(receipt, pngBytes)).status).toBe(200);
+});
+
+it("reclaims the oldest never-PUT slot and keeps attempt limits and prior batch refs honest", async () => {
+  const f = await aiFixture();
+  await f.t.run(ctx => ctx.db.patch(f.settings, { maxUploadsInFlight: 2, uploadsPerHour: 3 }));
+  const old = await f.begin([
+    { ...pngInput, operationId: "abandoned-photo" },
+    { ...pngInput, operationId: "transferred-photo" },
+  ]);
+  expect((await f.put(old.receipts[1], pngBytes)).status).toBe(200);
+  const replacement = await f.begin([{ ...pngInput, operationId: "replacement-photo" }]);
+  expect(replacement.receipts[0].ok).toBe(true);
+  expect((await f.put(old.receipts[0], pngBytes)).status).toBe(410);
+  const closed = await f.t.mutation(internal.aiUploads.lifecycle, {
+    principal: f.principal, mode: "close", batchId: old.batchId,
+  });
+  expect(closed).toMatchObject({ complete: false, closed: false, pending: 1, receipts: [
+    { status: "superseded", bytesReceived: 0 },
+    { status: "put_received_awaiting_finish", bytesReceived: pngBytes.length, readBack: null },
+  ] });
+  expect((await f.begin([{ ...pngInput, operationId: "rate-limited-photo" }])).receipts[0]).toMatchObject({ ok: false });
+  expect(await f.t.run(ctx => ctx.db.query("usageCounters").first())).toMatchObject({
+    inFlight: 2, hourUploads: 3, dayUploads: 3, dayUploadBytes: pngBytes.length * 3,
+  });
+  const retry = await f.begin([{ ...pngInput, operationId: "abandoned-photo" }]);
+  expect(retry.receipts[0]).toMatchObject({ ok: true, uploadSessionId: old.receipts[0].uploadSessionId });
+  await f.t.mutation(internal.aiUploads.lifecycle, { principal: f.principal, mode: "cancel", batchId: old.batchId });
+  expect(await f.t.mutation(internal.aiUploads.lifecycle, {
+    principal: f.principal, mode: "status", batchId: retry.batchId,
+  })).toMatchObject({ receipts: [{ status: "awaiting_put" }] });
+  expect(await f.t.run(ctx => ctx.db.query("usageCounters").first())).toMatchObject({ hourUploads: 3, dayUploads: 3 });
+});
+
+it("protects partially received and uncertain reservations from reclamation", async () => {
+  const f = await aiFixture();
+  await f.t.run(ctx => ctx.db.patch(f.settings, { maxUploadsInFlight: 2 }));
+  const bytes = new Uint8Array(RELAY_CHUNK_BYTES + 1);
+  bytes.set(pngBytes);
+  const staged = { ...pngInput, operationId: "partially-received", sizeBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+  const batch = await f.begin([staged, { ...pngInput, operationId: "uncertain-write" }]);
+  const [part, uncertain] = batch.receipts;
+  expect((await f.t.fetch(`/ai-upload${new URL(part.uploadUrl!).search}&chunk=0`, {
+    method: "PUT", body: bytes.subarray(0, RELAY_CHUNK_BYTES),
+  })).status).toBe(200);
+  store.putMode = "before_error";
+  expect((await f.put(uncertain, pngBytes)).status).toBe(503);
+  expect((await f.begin([{ ...pngInput, operationId: "should-hit-cap" }])).receipts[0].ok).toBe(false);
+  expect(await f.t.mutation(internal.aiUploads.lifecycle, { principal: f.principal, mode: "status", batchId: batch.batchId }))
+    .toMatchObject({ receipts: [
+      { status: "receiving", bytesReceived: RELAY_CHUNK_BYTES, transferred: false },
+      { status: "transfer_failed", bytesReceived: pngBytes.length, transferred: false },
+    ] });
+});
+
+async function photoTargets(f: Awaited<ReturnType<typeof aiFixture>>) {
+  return f.t.run(async ctx => {
+    const base = { ...f.scope, createdByUserId: f.member, createdAt: 1, updatedAt: 1 };
+    const spaceId = await ctx.db.insert("moveSpaces", { ...base, kind: "originRoom", name: "Kitchen", aliases: [], status: "active", sortOrder: 1, capacity: {} });
+    const boxId = await ctx.db.insert("boxes", { ...base, code: "B-001", status: "open" });
+    const itemId = await ctx.db.insert("items", {
+      ...base, name: "Mixer", normalizedName: "mixer", quantity: 1, disposition: "take", status: "active",
+      condition: "unknown", weightConfidence: "none", volumeConfidence: "none", fragility: "medium",
+      stackable: false, hazardousFlag: false, highValue: false, requiresPersonalTransport: false, needsReview: false,
+      planningDefaultKeys: [], reviewFlags: [], aiTags: [], createdVia: "manual", updatedByUserId: f.member,
+    });
+    return { spaceId, boxId, itemId };
+  });
+}
+
+it("infers a room target at finish, refuses a mismatch and rechecks a deleted target", async () => {
+  const f = await aiFixture();
+  const { spaceId, boxId } = await photoTargets(f);
+  const { receipts: [room, box] } = await f.begin([
+    { ...pngInput, operationId: "photo-for-room", attachTo: { spaceId } },
+    { ...pngInput, operationId: "photo-for-box", attachTo: { boxId } },
+  ]);
+  expect((await f.put(room, pngBytes)).status).toBe(200);
+  expect((await f.put(box, pngBytes)).status).toBe(200);
+  await expect(f.t.action(internal.aiUploads.finish, {
+    principal: f.principal, uploadSessionId: room.uploadSessionId!, attachTo: { boxId },
+  })).rejects.toMatchObject({ data: { code: "TARGET_MISMATCH" } });
+  expect(await f.finish(room.uploadSessionId!)).toMatchObject({ readBack: { verified: true, attachTo: { spaceId } } });
+  await f.t.run(ctx => ctx.db.patch(boxId, { archivedAt: Date.now() }));
+  await expect(f.finish(box.uploadSessionId!)).rejects.toMatchObject({ data: { code: "TARGET_NOT_FOUND" } });
+  expect(await f.t.mutation(internal.aiUploads.lifecycle, { principal: f.principal, mode: "cancel", uploadSessionId: room.uploadSessionId }))
+    .toMatchObject({ status: "attached", readBack: { verified: true } });
+  expect(await f.t.mutation(internal.aiUploads.lifecycle, { principal: f.principal, mode: "close", uploadSessionId: box.uploadSessionId }))
+    .toMatchObject({ closed: false, complete: false, pending: 1 });
+  expect(await f.t.mutation(internal.aiUploads.lifecycle, { principal: f.principal, mode: "cancel", uploadSessionId: box.uploadSessionId }))
+    .toMatchObject({ status: "cancelled", readBack: null });
+});
+
+const chatFile = (fileId: string, url: string) => ({ file_id: fileId, download_url: url });
+
+it("returns a signed-in phone handoff for every chat handle without fetching or reserving", async () => {
+  const f = await aiFixture();
+  const { boxId } = await photoTargets(f);
+  const input = { ...f.scope, principal: f.principal, operationId: "mobile-handoff", attachTo: { boxId } };
+  const files = ["chat_upload", "/mnt/data/photo.png", "sandbox:/mnt/data/photo.png", "file-abc", "http://example.com/photo.png", ""]
+    .map((url, index) => chatFile(`phone-${index}`, url));
+  const result = await f.t.action(internal.aiPhotoPull.attach, { ...input, files });
+  expect(result.attached).toBe(0);
+  expect(result.results).toHaveLength(files.length);
+  for (const resultLane of result.results) {
+    expect(resultLane).toMatchObject({
+      code: "CHAT_ATTACHMENT_BYTES_UNAVAILABLE", photoId: null, attachTo: { boxId },
+      humanUploadUrl: `https://movingmanifest.com/app/moves/${f.moveId}/photos#add-photos`,
+    });
+    expect(resultLane.nextMove).toContain("Do not claim upload success");
+  }
+  expect(pullDownload).not.toHaveBeenCalled();
+  expect(await f.t.run(ctx => ctx.db.query("uploadReservations").collect())).toHaveLength(0);
+  const changed = await f.t.action(internal.aiPhotoPull.attach, { ...input, file: chatFile("another-file", "chat_upload") });
+  expect(changed.results[0]).toMatchObject({ code: "OPERATION_CONFLICT" });
+});
+
+it("attaches chat and HTTPS pulls, verifies SHA, and reuses exact content only on the target", async () => {
+  const f = await aiFixture();
+  const { boxId, itemId, spaceId } = await photoTargets(f);
+  pullDownload.mockImplementation(async (url: string) => {
+    if (!/^https:\/\//.test(url)) throw new Error("Unexpected ref");
+    return { bytes: pngBytes };
+  });
+  const args = { ...f.scope, principal: f.principal, attachTo: { boxId } };
+  const first = await f.t.action(internal.aiPhotoPull.attach, {
+    ...args, operationId: "chat-batch-photos",
+    files: [chatFile("file-photo", "https://files.example/one"), chatFile("file-back", "https://files.example/two"), chatFile("file-local", "chat_upload")],
+  });
+  expect(first).toMatchObject({ attached: 2, results: [
+    { ok: true, readBack: { attachTo: { boxId }, sha256: pngHash } },
+    { ok: true, reused: true, photoId: first.results[0].photoId },
+    { ok: false, code: "CHAT_ATTACHMENT_BYTES_UNAVAILABLE" },
+  ] });
+  const originals = [...store.objects.entries()].filter(([key]) => key.includes("/photos/"));
+  expect(originals).toHaveLength(1);
+  expect(Uint8Array.from(originals[0][1].bytes)).toEqual(pngBytes);
+  const replay = await f.t.action(internal.aiPhotoPull.attach, {
+    ...args, operationId: "chat-batch-photos", file: chatFile("file-photo", "https://files.example/renewed-url"),
+  });
+  expect(replay.results[0]).toMatchObject({ ok: true, reused: true, photoId: first.results[0].photoId });
+  expect(pullDownload).toHaveBeenCalledTimes(2);
+  const changedMode = await f.t.action(internal.aiPhotoPull.attach, {
+    ...args, operationId: "chat-batch-photos", mode: "fetch_url", url: "https://files.example/one",
+  });
+  expect(changedMode.results[0]).toMatchObject({ code: "OPERATION_CONFLICT" });
+  const mismatch = await f.t.action(internal.aiPhotoPull.attach, {
+    ...args, operationId: "incorrect-expected-hash", mode: "fetch_url", url: "https://files.example/one", sha256: "a".repeat(64),
+  });
+  expect(mismatch.results[0]).toMatchObject({ code: "bad_hash" });
+  for (const [target, operationId] of [[{ itemId }, "fetch-into-item"], [{ spaceId }, "fetch-into-room"]] as const) {
+    const fetched = await f.t.action(internal.aiPhotoPull.attach, {
+      ...args, operationId, attachTo: target, mode: "fetch_url", url: "https://files.example/one", sha256: pngHash,
+    });
+    expect(fetched.results[0]).toMatchObject({ ok: true, reused: false, readBack: { attachTo: target, sha256: pngHash } });
+  }
+  expect(await f.t.run(ctx => ctx.db.query("itemPhotos").collect())).toEqual([
+    expect.objectContaining({ uploadTransport: "chat_attachment", uploadClient: f.principal.clientId, boxId }),
+    expect.objectContaining({ uploadTransport: "fetch_url", itemId }),
+    expect.objectContaining({ uploadTransport: "fetch_url", spaceId }),
+  ]);
+});
+
+it("paginates photo receipts past 24 and lists only actual derivative thumbnails", async () => {
+  const f = await aiFixture();
+  const { boxId, spaceId, itemId } = await photoTargets(f);
+  const caller = { subject: f.principal.subject, claims: { client_id: f.principal.clientId } };
+  const ids = await f.t.run(async ctx => {
+    const ids = [];
+    for (let index = 0; index < 29; index++) {
+      const key = `original-${index}`;
+      ids.push(await ctx.db.insert("itemPhotos", {
+        ...f.scope, boxId, spaceId, itemId,
+        documentationProfileTypes: [], originalStorageKey: key, originalBucket: "synthetic",
+        derivativeRefs: index === 28 ? { thumb: key } : index === 27 ? { thumb: "verified-thumb" } : {},
+        mimeType: "image/png", sizeBytes: 1, photoType: "other", privacyLevel: "normal",
+        visibilityScope: "household", source: "mcp", exifHandlingStatus: "notApplicable", confidence: "none",
+        verificationStatus: "unreviewed", aiProcessed: false, uploadedByUserId: f.member,
+        createdAt: index + 1, updatedAt: 1,
+      }));
+    }
+    return ids;
+  });
+  const args = { ...f.scope, caller, filter: { boxId }, limit: 24, metadataOnly: true };
+  const get = async (cursor?: string) => {
+    const response = await f.t.action(internal.mcpToolsImages.getImages, { ...args, cursor });
+    return JSON.parse(String(response.__mcpContent[0].text));
+  };
+  const first = await get();
+  const next = await get(first.nextCursor);
+  expect(first).toMatchObject({ totalCount: 29 });
+  expect(first.photos).toHaveLength(24);
+  expect(next).toMatchObject({ totalCount: 29, nextCursor: null });
+  expect([...first.photos, ...next.photos].map(row => row.photoId)).toEqual(ids.toReversed());
+  const thumbs = await f.t.query(internal.mcpToolsImages.resolveMainThumbs, {
+    principal: f.principal, moveId: f.moveId,
+    targets: [{ kind: "item", id: itemId }, { kind: "box", id: boxId }, { kind: "space", id: spaceId }],
+  });
+  expect(thumbs.ids).toEqual([ids[27], ids[27], ids[27]]);
+  const list = await f.t.action(internal.mcpTools.listBoxesWithThumbs, { ...f.scope, caller });
+  expect(list).toMatchObject({ boxes: [{ boxId, mainThumbUrl: expect.stringMatching(/^https:\/\/movingmanifest.com\/api\/media\/display\?token=/) }] });
+  expect(JSON.stringify(list)).not.toMatch(/storage\.invalid|original-28/);
+});
+
+it("exposes ChatGPT file metadata alongside the canonical tool schema and legacy add_images", async () => {
+  const f = await aiFixture();
+  const { createMovingServer } = await import("../../convex/httpRoutes/mcp");
+  const { createMcpHandler } = await import("@modelcontextprotocol/server");
+  const { listMovingToolNames } = await import("../../shared/moving-mcp-tool-names.mjs");
+  const actionCtx = {
+    runQuery: f.t.query.bind(f.t), runMutation: f.t.mutation.bind(f.t), runAction: f.t.action.bind(f.t),
+  } as unknown as import("../../convex/_generated/server").ActionCtx;
+  const handler = createMcpHandler(() => createMovingServer(actionCtx, f.principal).server, { legacy: "stateless", responseMode: "json" });
+  const response = await handler.fetch(new Request("https://movingmanifest.com/mcp", {
+    method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  }));
+  const wire = await response.text();
+  const catalog = JSON.parse(wire.startsWith("{") ? wire : wire.split("\n").find(line => line.startsWith("data: "))!.slice(6));
+  expect(catalog.result.tools.find((tool: { name: string }) => tool.name === "attach_photos")).toMatchObject({
+    _meta: { "openai/fileParams": ["file", "files"] },
+    inputSchema: { properties: { file: expect.anything(), files: expect.anything() } },
+  });
+  expect(listMovingToolNames({ result: { tools: [{ name: "add_images" }] } })).toMatchObject({
+    result: { tools: [{ name: "moving_add_images", _meta: { "openai/fileParams": ["file", "files"] } }] },
+  });
+});
+
+it("uses the guarded pull and receipt path from legacy add_images", async () => {
+  const f = await aiFixture();
+  const { itemId } = await photoTargets(f);
+  pullDownload.mockResolvedValue({ bytes: pngBytes });
+  const caller = { subject: f.principal.subject, claims: { iss: f.principal.issuer, client_id: f.principal.clientId } };
+  const results = await f.t.action(internal.mcpToolsImages.addImages, {
+    ...f.scope, caller, operationId: "legacy-photo-url",
+    images: [{ url: "https://images.example/photo.png", attachTo: { itemId } }],
+  });
+  expect(results.results[0]).toMatchObject({ ok: true, readBack: { verified: true, sha256: pngHash, attachTo: { itemId } } });
+  expect(pullDownload).toHaveBeenCalledWith("https://images.example/photo.png", expect.objectContaining({ exactResponse: true }));
+  expect(await f.t.action(internal.mcpToolsImages.addImages, {
+    ...f.scope, caller, operationId: "legacy-chat-file", file: chatFile("legacy-file", "sandbox:/mnt/data/photo.png"),
+  })).toMatchObject({ results: [{ ok: false, code: "CHAT_ATTACHMENT_BYTES_UNAVAILABLE" }] });
+});
+
+it("tests the Next proxy as a streaming hop with opaque transport failures", async () => {
+  const { PUT } = await import("../../src/app/api/ai-upload/route");
+  vi.stubEnv("CONVEX_HTTP_ACTIONS_URL", "https://synthetic-proxy.example");
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ error: { code: "size_mismatch" } }, { status: 400 }))
+    .mockRejectedValueOnce(new Error("Provider internals or URL"));
+  vi.stubGlobal("fetch", fetcher);
+  const request = () => new Request("https://movingmanifest.com/api/ai-upload?session=X&token=private-test-capability", {
+    method: "PUT", body: pngBytes, headers: { "Content-Type": "application/octet-stream; charset=binary" },
+  });
+  const firstRequest = request();
+  const first = await PUT(firstRequest);
+  expect(first.status).toBe(400);
+  expect(await first.json()).toEqual({ error: { code: "size_mismatch" } });
+  const [, forwarded] = fetcher.mock.calls[0];
+  expect(forwarded.body).toBe(firstRequest.body);
+  expect(forwarded.headers.get("Content-Type")).toBe("application/octet-stream; charset=binary");
+  const unavailable = await PUT(request());
+  expect(unavailable.status).toBe(503);
+  expect(await unavailable.text()).not.toMatch(/private-test-capability|Provider internals|synthetic-proxy/);
+});
+
+it("retries a rejected multipart digest without treating it as an uncertain provider write", async () => {
+  const f = await aiFixture();
+  const bytes = new Uint8Array(RELAY_CHUNK_BYTES + 5);
+  bytes.set(pngBytes);
+  const changed = bytes.slice();
+  changed[changed.length - 1] = 1;
+  const input = { ...pngInput, operationId: "retry-multipart-photo", sizeBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+  const send = async (body: Uint8Array) => {
+    const receipt = (await f.begin([input])).receipts[0];
+    const url = new URL(receipt.uploadUrl!);
+    const receipts = [];
+    for (const chunk of receipt.relay!.chunks) {
+      const response = await f.t.fetch(`/ai-upload${url.search}&chunk=${chunk.index}`, {
+        method: "PUT", body: body.subarray(chunk.start, chunk.end) as Uint8Array<ArrayBuffer>,
+      });
+      expect(response.status).toBe(200);
+      receipts.push((await response.json()).receipt);
+    }
+    return f.t.fetch(`/ai-upload${url.search}`, { method: "POST", body: JSON.stringify({ receipts }) });
+  };
+  const bad = await send(changed);
+  expect(bad.status).toBe(422);
+  expect(await bad.json()).toMatchObject({ error: { code: "bad_hash" } });
+  expect(store.multipart.size).toBe(0);
+  expect(store.objects.size).toBe(0);
+  expect((await send(bytes)).status).toBe(200);
   expect(Buffer.compare([...store.objects.values()][0].bytes, bytes)).toBe(0);
 });

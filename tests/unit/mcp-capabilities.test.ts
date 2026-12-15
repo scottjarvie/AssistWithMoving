@@ -705,12 +705,15 @@ describe("Assist With Moving MCP capability discovery", () => {
 
     // The two OAuth doors must not be describable as one catalog. If this ever
     // becomes true, the docs claiming they differ need rewriting, not muting.
-    expect(legacyToolNames.length).toBeGreaterThan(
-      canonicalToolNames().length,
-    );
-    expect(
-      legacyToolNames.filter((name) => canonicalToolNames().includes(name)),
-    ).toEqual(["add_queue_item", "list_queue_suggestions", "withdraw_queue_suggestion", "describe_connection", "reduce_connection"]);
+    const canonical = canonicalToolNames();
+    expect(legacyToolNames).toContain("add_images");
+    expect(canonical).not.toContain("add_images");
+    expect(canonical).toContain("begin_media_upload");
+    expect(legacyToolNames).not.toContain("begin_media_upload");
+    expect(legacyToolNames.filter((name) => canonical.includes(name))).toEqual([
+      "add_queue_item", "list_queue_suggestions", "withdraw_queue_suggestion",
+      "describe_connection", "reduce_connection", "attach_photos",
+    ]);
   });
 
   it("exports stable summary metadata for non-MCP callers", () => {

@@ -70,9 +70,9 @@ describe("MCP tool handlers are not publicly callable", () => {
       ]),
     );
     expect(counts).toEqual({
-      "convex/mcpTools.ts": 6,
+      "convex/mcpTools.ts": 9,
       "convex/mcpToolsWrite.ts": 8,
-      "convex/mcpToolsImages.ts": 5,
+      "convex/mcpToolsImages.ts": 7,
       "convex/mcpToolsQueue.ts": 3,
       "convex/mcpToolsSetup.ts": 9,
       "convex/mcpToolsCanonicalQueue.ts": 10,
