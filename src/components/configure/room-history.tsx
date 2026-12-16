@@ -6,6 +6,7 @@ import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { StepPager } from "@/components/step-pager";
+import { When } from "@/components/when";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
@@ -35,13 +36,6 @@ const transport: Record<string, string> = {
   mcp: "MCP",
   rest: "REST API",
 };
-
-function DateLabel({ time }: { time: number }) {
-  const date = new Date(time);
-  return <time dateTime={date.toISOString()}>
-    {date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
-  </time>;
-}
 
 export function RoomHistory({
   householdId, moveId, spaceId, name,
@@ -87,7 +81,7 @@ export function RoomHistory({
                       <summary className="min-h-11 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
                         <span className="font-medium">{operations[row.operation]}</span>
                         <span className="mt-1 block text-xs text-muted-foreground">
-                          <DateLabel time={row.committedAt} /> · {row.actor.label}
+                          <When at={row.committedAt} /> · {row.actor.label}
                         </span>
                         <span className="block text-xs text-muted-foreground">
                           {transport[row.transport] ?? "Channel unrecorded"} · {row.source === "manual" ? "Manual entry" : "Source unrecorded"}
@@ -103,7 +97,7 @@ export function RoomHistory({
                 {history.legacyCreation && !history.hasMore && <li className="py-3">
                   <p className="font-medium">Room added</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    <DateLabel time={history.legacyCreation.committedAt} /> · Editor and source unrecorded
+                    <When at={history.legacyCreation.committedAt} /> · Editor and source unrecorded
                   </p>
                 </li>}
               </ol>
