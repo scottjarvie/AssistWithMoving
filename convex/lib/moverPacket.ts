@@ -51,6 +51,64 @@ export type MoverReadinessInput = {
   };
 };
 
+/** Statuses a mover can take as handed off (missing/damaged are logged, not open). */
+const HANDOFF_READY_STATUSES: ReadonlySet<string> = new Set([
+  "packed",
+  "sealed",
+  "staged",
+  "loaded",
+  "delivered",
+  "missing",
+  "damaged",
+]);
+
+export type MoverSummaryBox = {
+  status: string;
+  destinationRoom?: string;
+  assignedResource?: string;
+  itemCount: number;
+  flags: readonly string[];
+  warnings: readonly string[];
+  /** From `moverBoxExceptionLevel`: "clear", "attention" or "blocker". */
+  exceptionLevel: string;
+};
+
+/**
+ * Packet counts and the handoff checklist for any set of boxes: the whole move
+ * on the server, or one room / the handling boxes for a filtered printed copy,
+ * so both always use the same rules.
+ */
+export function summarizeMoverPacketBoxes(
+  boxes: readonly MoverSummaryBox[],
+  options: Pick<MoverReadinessInput, "mode" | "visibility">
+) {
+  const summary = {
+    boxCount: boxes.length,
+    itemCount: boxes.reduce((total, box) => total + box.itemCount, 0),
+    clearCount: boxes.filter((box) => box.exceptionLevel === "clear").length,
+    attentionCount: boxes.filter((box) => box.exceptionLevel === "attention")
+      .length,
+    blockerCount: boxes.filter((box) => box.exceptionLevel === "blocker").length,
+    unassignedCount: boxes.filter((box) => !box.assignedResource).length,
+  };
+  const readinessChecklist = buildMoverReadinessChecklist({
+    ...options,
+    summary,
+    counts: {
+      boxesWithoutDestinationCount: boxes.filter((box) => !box.destinationRoom)
+        .length,
+      boxesWithHandlingFlagsCount: boxes.filter((box) => box.flags.length > 0)
+        .length,
+      boxesWithWarningsCount: boxes.filter((box) => box.warnings.length > 0)
+        .length,
+      boxesNotHandoffReadyCount: boxes.filter(
+        (box) => !HANDOFF_READY_STATUSES.has(box.status)
+      ).length,
+    },
+  });
+  return { summary, readinessChecklist };
+}
+
 export function moverFlagsForItem(item: MoverPacketItemInput) {
   const flags = new Set<string>();
   if (item.fragility === "high") flags.add("fragile");

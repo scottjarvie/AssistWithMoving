@@ -1,0 +1,484 @@
+/* Packing manifest on a floor-plan grid (Moving's native artifact).
+   Graph stock is the paper; walls are drawn only around real rooms.
+   Tokens map once onto Moving's palette in globals.css. */
+.pm,
+.pm-scope {
+  --pm-stock: var(--background);
+  --pm-cell: color-mix(in oklch, var(--foreground) 7%, transparent);
+  --pm-wall: color-mix(in oklch, var(--foreground) 84%, var(--background));
+  --pm-label: var(--card);
+  --pm-forest: var(--primary);
+  --pm-forest-ink: var(--primary-foreground);
+  --pm-forest-wash: color-mix(in oklch, var(--primary) 13%, var(--card));
+  --pm-sky: var(--status-info);
+  --pm-sky-wash: color-mix(in oklch, var(--status-info) 15%, var(--card));
+  --pm-amber: var(--accent);
+  --pm-flag-ink: var(--accent-foreground);
+  --pm-amber-edge: var(--status-warn);
+}
+.pm {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 44px;
+}
+.pm-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+.pm-totals {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.pm-totals > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pm-totals [data-state="packed"] {
+  color: var(--pm-forest);
+}
+@media (max-width: 29.99rem) {
+  .pm-totals-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.pm-totals b {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.pm-totals-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--pm-amber-edge);
+}
+a.pm-totals-flag {
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 6px;
+  margin-inline: -6px;
+  border-radius: 6px;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  a.pm-totals-flag:hover {
+    background: color-mix(in oklch, var(--pm-amber) 18%, transparent);
+  }
+}
+.pm-totals-flag b {
+  color: inherit;
+}
+.pm-totals-flag > .pm-glyph {
+  color: var(--pm-amber);
+}
+.pm-action {
+  margin-inline-start: auto;
+}
+
+/* The sheet: graph stock with a fine 12px cell. */
+.pm-sheet {
+  container-type: inline-size;
+  min-width: 0;
+}
+.pm-plan {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  grid-auto-rows: minmax(7rem, auto);
+  grid-auto-flow: row dense;
+  margin: 0;
+  padding: 10px;
+  list-style: none;
+  border-radius: 6px;
+  background-color: var(--pm-stock);
+  background-image:
+    linear-gradient(var(--pm-cell) 1px, transparent 1px),
+    linear-gradient(90deg, var(--pm-cell) 1px, transparent 1px);
+  background-size: 12px 12px;
+  background-position: -1px -1px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.pm-plan-empty {
+  display: grid;
+  place-items: center;
+  grid-template-columns: 1fr;
+  min-height: 6.75rem;
+}
+
+/* A room: walls are outlines, so neighbours share one heavy line. */
+.pm-room {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 8px 10px;
+  outline: 2px solid var(--pm-wall);
+  outline-offset: -1px;
+}
+.pm-room[data-unassigned] {
+  outline-style: dashed;
+  outline-color: var(--edge);
+}
+.pm-room[data-selected] {
+  z-index: 1;
+  outline: 3px solid var(--pm-forest);
+  outline-offset: -1.5px;
+  background: color-mix(in oklch, var(--pm-forest) 7%, transparent);
+}
+/* Spans only once two 10rem rooms fit side by side. */
+@container (min-width: 21rem) {
+  .pm-room[data-size="wide"],
+  .pm-room[data-size="large"] {
+    grid-column: span 2;
+  }
+}
+/* A large room grows downward only when the sheet is wide enough to need it. */
+@container (min-width: 40rem) {
+  .pm-room[data-size="large"] {
+    grid-row: span 2;
+  }
+}
+
+.pm-room-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: default;
+}
+:is(button, a).pm-room-head {
+  cursor: pointer;
+}
+/* The whole room is the target; the label stack stays readable beneath. */
+:is(button, a).pm-room-head::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+}
+:is(button, a).pm-room-head:focus-visible {
+  outline: none;
+}
+:is(button, a).pm-room-head:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .pm-room:has(> :is(button, a).pm-room-head:hover) {
+    background: color-mix(in oklch, var(--pm-forest) 5%, transparent);
+  }
+}
+.pm-room-name {
+  display: -webkit-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.pm-room[data-unassigned] .pm-room-name {
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.pm-room-count {
+  flex: none;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.pm-room-flag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  min-height: 20px;
+  padding: 0 6px 0 4px;
+  border-radius: 3px;
+  background: var(--pm-amber);
+  color: var(--accent-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  --pm-flag-ink: var(--pm-amber);
+}
+
+/* Box labels: short IDs in mono, a state mark, an amber tab when flagged. */
+.pm-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pm-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  max-width: 100%;
+  padding: 0 6px 0 4px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--pm-label);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.pm-box[data-state="open"] {
+  border-style: dashed;
+}
+.pm-box[data-state="packed"] {
+  border-color: var(--pm-forest);
+  background: var(--pm-forest-wash);
+}
+.pm-box[data-state="arrived"] {
+  border-color: var(--pm-forest);
+  background: var(--pm-forest);
+  color: var(--pm-forest-ink);
+}
+.pm-box[data-state="transit"] {
+  border-color: var(--pm-sky);
+  background: var(--pm-sky-wash);
+}
+.pm-box[data-handling] {
+  border-color: var(--pm-amber-edge);
+}
+.pm-code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pm-more {
+  border-style: dotted;
+  color: var(--muted-foreground);
+  padding-inline: 6px;
+}
+.pm-glyph {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.pm-box[data-state="packed"] > .pm-glyph,
+.pm-legend [data-state="packed"] > .pm-glyph {
+  color: var(--pm-forest);
+}
+.pm-box[data-state="transit"] > .pm-glyph,
+.pm-legend [data-state="transit"] > .pm-glyph {
+  color: var(--pm-sky);
+}
+.pm-legend [data-state="arrived"] > .pm-glyph {
+  color: var(--pm-forest);
+}
+.pm-box-flag {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-inline-start: -1px;
+  border-radius: 2px;
+  background: var(--pm-amber);
+  color: var(--accent-foreground);
+  --pm-flag-ink: var(--pm-amber);
+}
+.pm-box-flag > .pm-glyph {
+  width: 10px;
+  height: 10px;
+}
+
+/* The tape along a room's floor: how much of the room is packed. */
+.pm-room-tape {
+  position: absolute;
+  inset: auto 6px 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--pm-forest);
+  transform: scaleX(var(--pm-ready, 0));
+  transform-origin: left center;
+  opacity: 0.85;
+}
+
+.pm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.pm-legend > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* A label settles onto its new room's stack once. */
+@media (prefers-reduced-motion: no-preference) {
+  .pm-box[data-settle] {
+    animation: pm-settle 150ms cubic-bezier(0.2, 0.8, 0.2, 1) 1 both;
+  }
+}
+@keyframes pm-settle {
+  from {
+    transform: translateY(-4px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@media print {
+  .pm {
+    --pm-stock: #fff;
+    --pm-label: #fff;
+    --pm-wall: #111;
+    break-inside: avoid;
+  }
+  .pm-plan {
+    box-shadow: none;
+  }
+}
+
+/* A box label row (mover packet on a phone): tape seam across the top in the
+   box's state colour, the code in mono, the destination-room square. */
+.pm-label {
+  position: relative;
+  min-width: 0;
+  padding: 12px 12px 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+}
+.pm-label::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--edge) 0 6px, transparent 6px 10px);
+}
+.pm-label[data-state="packed"]::before,
+.pm-label[data-state="arrived"]::before {
+  background: var(--pm-forest);
+}
+.pm-label[data-state="transit"]::before {
+  background: var(--pm-sky);
+}
+.pm-label[data-handling] {
+  border-color: var(--pm-amber-edge);
+}
+.pm-label[data-handling]::before {
+  background: linear-gradient(90deg, var(--pm-amber) 0 28px, transparent 28px),
+    var(--pm-tape, transparent);
+}
+.pm-label[data-handling][data-state="packed"]::before,
+.pm-label[data-handling][data-state="arrived"]::before {
+  --pm-tape: var(--pm-forest);
+}
+.pm-label[data-handling][data-state="transit"]::before {
+  --pm-tape: var(--pm-sky);
+}
+.pm-label-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.pm-label[data-state="packed"] .pm-label-state > .pm-glyph,
+.pm-label[data-state="arrived"] .pm-label-state > .pm-glyph {
+  color: var(--pm-forest);
+}
+.pm-label[data-state="transit"] .pm-label-state > .pm-glyph {
+  color: var(--pm-sky);
+}
+/* The destination never shrinks below its text: it moves to its own line
+   and wraps (even an unbroken name) rather than clipping. */
+.pm-label-dest {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  margin-inline-start: auto;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.pm-dest-square {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--pm-wall);
+}
+.pm-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 0 7px 0 5px;
+  border: 1px solid var(--pm-amber-edge);
+  border-radius: 3px;
+  background: color-mix(in oklch, var(--pm-amber) 22%, var(--card));
+  color: var(--foreground);
+  font-size: 0.75rem;
+  --pm-flag-ink: var(--card);
+}
+.pm-tag > .pm-glyph {
+  color: var(--pm-amber-edge);
+}
+.pm-tag[data-kind="warning"] {
+  border-style: dashed;
+  background: var(--card);
+}
+[aria-pressed="true"] > .pm-glyph {
+  --pm-flag-ink: var(--pm-amber);
+  color: var(--accent-foreground);
+}
+button.pm-scope:not([aria-pressed="true"]) > .pm-glyph {
+  --pm-flag-ink: var(--card);
+  color: var(--pm-amber-edge);
+}

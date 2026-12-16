@@ -13,6 +13,8 @@ export default async function MoverPacketPage({
     householdId?: string;
     moveId?: string;
     mode?: "movingCompany" | "loadCrew" | "owner";
+    room?: string;
+    focus?: string;
   }>;
 }) {
   const params = await searchParams;
@@ -26,6 +28,8 @@ export default async function MoverPacketPage({
       householdId={params.householdId}
       moveId={params.moveId}
       mode={mode}
+      room={params.room}
+      handlingOnly={params.focus === "handling"}
     />
   );
 }

@@ -28,6 +28,7 @@ import {
 import { api } from "../../../convex/_generated/api";
 import { SectionHeader } from "@/components/ledger/section-header";
 import { FirstMoveJourney } from "@/components/first-move-journey";
+import { MoveManifestPanel } from "@/components/packing-manifest/move-manifest-panel";
 import { MoveOperationsNav } from "@/components/move-operations-nav";
 import { MoveWorkspaceHeader } from "@/components/move-workspace-header";
 import { useMoveWorkspace } from "@/components/move-workspace-context";
@@ -261,6 +262,15 @@ export function MoveSummaryPage() {
             )}
           </p>
         </section>
+      ) : null}
+
+      {householdId && moveId ? (
+        <MoveManifestPanel
+          householdId={householdId}
+          moveId={moveId}
+          boxes={boxes}
+          headingId="move-manifest"
+        />
       ) : null}
 
       {moveId && (
