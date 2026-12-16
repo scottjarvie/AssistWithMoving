@@ -371,7 +371,7 @@
 :root.light { color-scheme: light; }
 :root.dark { color-scheme: dark; }
 /* Footer column headings stay in the interface face on every page. */
-.manifest-title, .moving-home :is(h1,h2):not(:where(footer *)), #main-content h1 {
+.manifest-title, .moving-home :is(h1,h2):not(:where(footer *)) {
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 500;
   line-height: 1.06;
@@ -379,18 +379,29 @@
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-/* Every section card opens with the ledger line (Taste Law 31): its icon, its
-   title in the display face, and a hairline that fades right. Cards that are
-   themselves rows (data-framed) keep their own small title. */
+/* Signed-in headings speak Moving's working voice: Geist bold, like the room
+   names on the packing manifest. Zero-specificity on the id so a component's
+   own size utility still wins. */
+:where(#main-content) h1 {
+  font-size: clamp(1.6rem, 2.6vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+/* Every section card opens with its icon, its title and a hairline that fades
+   right (Taste Law 31). Cards that are themselves rows (data-framed) keep
+   their own small title. */
 [data-slot="card"]:not([data-framed]) [data-slot="card-title"] {
   display: flex;
   align-items: center;
   gap: 9px;
   min-height: 2rem;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 1.3125rem;
-  font-weight: 500;
-  line-height: 1.15;
+  font-family: var(--font-sans);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.2;
   letter-spacing: -.01em;
   overflow-wrap: anywhere;
 }
@@ -407,10 +418,10 @@
   [data-slot="card"]:not([data-framed]) [data-slot="card-title"] > svg { display: none; }
 }
 @media (min-width: 900px) {
-  [data-slot="card"]:not([data-framed]) [data-slot="card-title"] { font-size: 1.5rem; gap: 12px; }
+  [data-slot="card"]:not([data-framed]) [data-slot="card-title"] { font-size: 1.25rem; gap: 12px; }
 }
 h1.manifest-title { font-size: clamp(2.65rem, 4.7vw, 4.5rem); }
-h2.manifest-title, #main-content h1 { font-size: clamp(1.8rem, 3vw, 2.6rem); }
+h2.manifest-title { font-size: clamp(1.8rem, 3vw, 2.6rem); }
 :is(.manifest-title, .moving-home h1, .moving-home h2, #main-content h1) em { color: var(--status-ok); }
 .manifest-faq {
   background: var(--card);

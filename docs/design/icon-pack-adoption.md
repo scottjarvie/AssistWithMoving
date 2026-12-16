@@ -2,29 +2,25 @@
 
 Moving follows the fleet adoption (Plants #415, Finances #452). It ships only the glyphs Moving draws, server-rendered, in its own earth/route palette, with no change to cold JavaScript on `/`.
 
-## Sync (never edit the copy)
+## Source (slimmed to Moving's own glyphs)
 
-`src/components/iconPack/` is an exact copy of Assist With Life's pack at `origin/main` `9f725882` (v2.0.0), with its checksum record. Moving keeps its components under `src/`, so the sync target is `src`:
+`src/components/iconPack/` started as an exact copy of Assist With Life's pack at `origin/main` `9f725882` (v2.0.0). The Taste Lab 2.0 icon diet (2026-12-16) slimmed it to the drawings Moving draws: Moving's 14 site glyphs (`site-icons-moving.tsx`) and the 3 Shared Core glyphs the subset uses (`icons.tsx`), with a matching `catalog.json`. Other sites' glyphs, `PackIcon`, `SmartAvatar` and the barrel were removed; `icon-pack-sync.json` records the slimmed files' checksums and says so. Regenerating from the slimmed source writes a byte-identical `glyphs.generated.tsx`.
 
-```sh
-# from an Assist With Life checkout (or a `git archive origin/main` export) at v2.0.0
-node scripts/sync-icon-pack.mjs /path/to/assistwithmoving/src          # writes src/components/iconPack/
-node scripts/sync-icon-pack.mjs /path/to/assistwithmoving/src --check  # prints "ok … v2.0.0"
-```
+To add a Shared Core or Moving glyph to the subset, copy its drawing and catalog slot from Assist With Life's pack, refresh the checksum record, then run `npm run icons:build`.
 
 ## Lean subset
 
-`PackIcon` holds all 380 drawings in object literals, which a bundler can't tree-shake, so app code never imports the pack.
+App code never imports the pack source; only the generated subset ships.
 
 1. [`src/components/icons/subset.json`](../../src/components/icons/subset.json) lists the ids Moving uses.
 2. `npm run icons:build` reads the pack at build time and writes [`glyphs.generated.tsx`](../../src/components/icons/glyphs.generated.tsx) with only those glyphs.
 3. [`MovingIcon`](../../src/components/icons/MovingIcon.tsx) renders them. It has no hooks and no `"use client"`, so on `/` the glyphs arrive as HTML. `id` is typed to the subset.
 
-Subset (10): `moving-room`, `moving-inventory`, `moving-box`, `moving-truck`, `photo-library`, `share-action`, `moving-checklist`, `moving-fragile`, `ai-connect`, `copy-clipboard`.
+Subset (9): `moving-room`, `moving-inventory`, `moving-box`, `moving-truck`, `photo-library`, `share-action`, `moving-checklist`, `moving-fragile`, `copy-clipboard`.
 
 `npm run check:icons` ([`scripts/icon-pack.mjs`](../../scripts/icon-pack.mjs)) runs in `npm run check` and as a step of Required CI. It fails closed if:
 
-- the copy isn't v2.0.0, a file differs from its SHA-256 record, or the folder holds a file the record doesn't name
+- the source isn't v2.0.0, a file differs from its SHA-256 record, or the folder holds a file the record doesn't name
 - a subset id is unknown, uncrafted, listed twice or belongs to another site
 - app code names a pack id the subset doesn't hold, or another site's id
 - the generated file is stale

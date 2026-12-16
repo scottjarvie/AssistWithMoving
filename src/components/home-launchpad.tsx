@@ -11,6 +11,7 @@ import { useMoveWorkspace } from "@/components/move-workspace-context";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MoveCapture } from "@/components/workspace-capture";
+import { MoveManifestPanel } from "@/components/packing-manifest/move-manifest-panel";
 import { moveWhenLine } from "@/lib/move-timing";
 /** "Assisting Scott with moving": the person's first name, when there is one. */
 function Greeting() {
@@ -20,6 +21,24 @@ function Greeting() {
     <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">
       Assisting <em>{name || "you"}</em> with moving
     </h1>
+  );
+}
+
+/** The current move's rooms and boxes: the first thing a signed-in person sees. */
+function MoveManifest() {
+  const { householdId, moveId } = useMoveWorkspace();
+  const boxes = useQuery(
+    api.boxes.listForMove,
+    householdId && moveId ? { householdId, moveId } : "skip",
+  );
+  if (!householdId || !moveId) return null;
+  return (
+    <MoveManifestPanel
+      householdId={householdId}
+      moveId={moveId}
+      boxes={boxes}
+      headingId="home-manifest"
+    />
   );
 }
 
@@ -177,6 +196,8 @@ export function HomeLaunchpad() {
           />
         </Link>
       )}
+
+      {continueMove && <MoveManifest />}
 
       <MoveCapture />
 
