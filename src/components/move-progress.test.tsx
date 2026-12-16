@@ -402,4 +402,136 @@ describe("MoveProgress", () => {
       "true",
     );
   });
+
+  it("refreshes the mounted clock for same-day arrivals, midnight rollover, and scheduled midnight timer with clean unmount cleanup", () => {
+    vi.useFakeTimers();
+
+    // 1. Same-day arrival after mount (12:00 -> 12:02 with record created at 12:01).
+    const noon = new Date(2026, 8, 7, 12, 0, 0);
+    vi.setSystemTime(noon);
+    window.history.replaceState(
+      null,
+      "",
+      "/app/moves/move-1?progressGrain=Day",
+    );
+
+    const { rerender, unmount } = render(
+      <MoveProgress
+        units={[]}
+        items={[]}
+        moveId="move-1"
+        onUnits={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Boxes/i }));
+    const initialBars = within(
+      screen.getByRole("list", { name: "Boxes by date added" }),
+    ).getAllByRole("button");
+    expect(initialBars[6]).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("0 records, in progress"),
+    );
+
+    vi.setSystemTime(new Date(2026, 8, 7, 12, 2, 0));
+    const noonBox = makeUnit({
+      id: "noon-box",
+      name: "Noon box",
+      roomLabel: "Kitchen",
+      createdAt: new Date(2026, 8, 7, 12, 1, 0).getTime(),
+    });
+    rerender(
+      <MoveProgress
+        units={[noonBox]}
+        items={[]}
+        moveId="move-1"
+        onUnits={vi.fn()}
+      />,
+    );
+
+    const sameDayBars = within(
+      screen.getByRole("list", { name: "Boxes by date added" }),
+    ).getAllByRole("button");
+    expect(sameDayBars[6]).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("1 record, in progress"),
+    );
+    fireEvent.click(sameDayBars[6]);
+    expect(screen.getByRole("link", { name: "Noon box" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear period" }));
+
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+
+    // 2. Midnight rollover: mount at Sep 7 23:59, advance to Sep 8 00:01 and rerender with a midnight box.
+    vi.setSystemTime(new Date(2026, 8, 7, 23, 59, 0));
+    const sep8Label = new Date(2026, 8, 8, 0, 0, 0).toLocaleDateString(
+      undefined,
+      { month: "short", day: "numeric", year: "numeric" },
+    );
+    const sep9Label = new Date(2026, 8, 9, 0, 0, 0).toLocaleDateString(
+      undefined,
+      { month: "short", day: "numeric", year: "numeric" },
+    );
+
+    const view2 = render(
+      <MoveProgress
+        units={[]}
+        items={[]}
+        moveId="move-1"
+        onUnits={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Boxes/i }));
+
+    vi.setSystemTime(new Date(2026, 8, 8, 0, 1, 0));
+    const midnightBox = makeUnit({
+      id: "midnight-box",
+      name: "Midnight box",
+      roomLabel: "Kitchen",
+      createdAt: new Date(2026, 8, 8, 0, 0, 0).getTime(),
+    });
+    view2.rerender(
+      <MoveProgress
+        units={[midnightBox]}
+        items={[]}
+        moveId="move-1"
+        onUnits={vi.fn()}
+      />,
+    );
+
+    const sep8Bars = within(
+      screen.getByRole("list", { name: "Boxes by date added" }),
+    ).getAllByRole("button");
+    expect(sep8Bars[6]).toHaveAttribute(
+      "aria-label",
+      `${sep8Label}, 1 record, in progress`,
+    );
+    fireEvent.click(sep8Bars[6]);
+    expect(
+      screen.getByRole("link", { name: "Midnight box" }),
+    ).toBeInTheDocument();
+
+    // 3. Passive midnight timer advances to Sep 9 with zero data change, and unmount cleans up timers.
+    vi.setSystemTime(new Date(2026, 8, 8, 23, 59, 30));
+    fireEvent(window, new Event("focus"));
+    act(() => {
+      vi.advanceTimersByTime(31_000);
+    });
+
+    const sep9Bars = within(
+      screen.getByRole("list", { name: "Boxes by date added" }),
+    ).getAllByRole("button");
+    expect(sep9Bars[6]).toHaveAttribute(
+      "aria-label",
+      `${sep9Label}, 0 records, in progress`,
+    );
+    expect(sep9Bars[5]).toHaveAttribute(
+      "aria-label",
+      `${sep8Label}, 1 record`,
+    );
+
+    view2.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { MovableUnit } from "@/lib/movable-units";
 import type { InventoryItem } from "@/lib/inventory-types";
@@ -411,14 +411,57 @@ export function MoveProgress({
     setDrillQuery("");
   }, []);
 
+  const dataStamp = useMemo(() => {
+    let latest = 0;
+    for (const unit of units) {
+      if (Number.isFinite(unit.createdAt) && unit.createdAt > latest) {
+        latest = unit.createdAt;
+      }
+    }
+    for (const item of items) {
+      if (Number.isFinite(item._creationTime) && item._creationTime > latest) {
+        latest = item._creationTime;
+      }
+    }
+    return `${units.length}:${items.length}:${latest}`;
+  }, [units, items]);
+
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setToday(Date.now());
+    const syncClock = () => {
+      const now = Date.now();
+      setToday((prev) => (prev === null || now > prev ? now : prev));
+      return now;
+    };
+
+    const mountedAt = syncClock();
     const initial = readProgressFromSearch(window.location.search);
     controlsRef.current = initial;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (initial.section !== DEFAULT_SECTION) setSection(initial.section);
     if (initial.room !== DEFAULT_ROOM) setRoom(initial.room);
     if (initial.grain !== DEFAULT_GRAIN) setGrain(initial.grain);
+
+    // Refresh across local calendar boundaries (DST-safe via periodStart) and
+    // clean up cleanly on unmount.
+    let midnightTimer: number | undefined;
+    const scheduleNextMidnight = (fromMs: number) => {
+      const nextMidnightMs = periodStart(fromMs, "Day", 1).getTime();
+      const delayMs = Math.max(1_000, nextMidnightMs - fromMs + 50);
+      midnightTimer = window.setTimeout(() => {
+        const refreshed = syncClock();
+        scheduleNextMidnight(refreshed);
+      }, delayMs);
+    };
+    scheduleNextMidnight(mountedAt);
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === "hidden") return;
+      const refreshed = syncClock();
+      if (midnightTimer !== undefined) {
+        window.clearTimeout(midnightTimer);
+      }
+      scheduleNextMidnight(refreshed);
+    };
 
     const onPopState = () => {
       const next = readProgressFromSearch(window.location.search);
@@ -438,10 +481,26 @@ export function MoveProgress({
     };
 
     window.addEventListener("popstate", onPopState);
+    window.addEventListener("focus", onVisibilityOrFocus);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
     return () => {
+      if (midnightTimer !== undefined) {
+        window.clearTimeout(midnightTimer);
+      }
       window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("focus", onVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
     };
   }, [clearDrillDown]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setToday((prev) => {
+      if (prev === null) return prev;
+      const fresh = Date.now();
+      return fresh > prev ? fresh : prev;
+    });
+  }, [units, items, dataStamp]);
 
   const updateControls = useCallback(
     (patch: Partial<ProgressControls>, collapseExpanded: boolean) => {
