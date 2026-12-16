@@ -3,6 +3,8 @@
  * their counts, act as filters, labels settle once when a box changes room,
  * and the amber "needs handling" filter narrows every packet section.
  */
+import { readFileSync } from "node:fs";
+
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -28,7 +30,19 @@ import { PackingManifestFrame } from "@/components/packing-manifest/packing-mani
 import { MoveManifestPanel } from "@/components/packing-manifest/move-manifest-panel";
 import { MoverPacketView } from "@/components/printable-mover-packet";
 import { buildPackingManifest, manifestRoomKey } from "@/lib/packing-manifest";
-import { fixtureManifestInputs, fixtureMoverPacket } from "../fixtures/packing-manifest";
+import {
+  UNBROKEN_ARABIC_ROOM,
+  fixtureBigBoxes,
+  fixtureManifestInputs,
+  fixtureMoverPacket,
+} from "../fixtures/packing-manifest";
+
+/** The text a printer would put on paper: screen-only parts removed, print-only parts kept. */
+function printedText() {
+  const page = document.querySelector(".packet-page")!.cloneNode(true) as HTMLElement;
+  for (const node of page.querySelectorAll(".print\\:hidden, .print-hidden")) node.remove();
+  return page.textContent ?? "";
+}
 
 describe("PackingManifestFrame", () => {
   it("draws each destination room with its inline count and box labels", () => {
@@ -235,7 +249,63 @@ describe("MoverPacketView", () => {
     expect(name).toHaveClass("min-w-0", "truncate");
     expect(chip.querySelector("svg")).toHaveClass("shrink-0");
   });
+
+  it("never prints the whole-move total on a filtered copy (99-box move)", () => {
+    const packet = fixtureMoverPacket("movingCompany", fixtureBigBoxes(99));
+    const { unmount } = renderPacket({
+      packet,
+      initialRoom: manifestRoomKey("Kitchen"),
+      initialHandlingOnly: true,
+    });
+    // On screen the total helps; it is screen-only.
+    expect(screen.getByTestId("packet-scope")).toHaveTextContent("1 of 99 boxes");
+    expect(screen.getByTestId("packet-scope")).toHaveClass("print:hidden");
+    const paper = printedText();
+    expect(paper).toContain("This copy: 1 box · Kitchen · Needs handling");
+    expect(paper).toContain("B-001");
+    expect(paper).not.toMatch(/\b99\b/);
+    unmount();
+
+    renderPacket({ packet, initialRoom: manifestRoomKey("Sunroom") });
+    const unknown = printedText();
+    expect(unknown).toContain("This copy: 0 boxes · Room not found");
+    expect(unknown).not.toMatch(/\b99\b/);
+  });
+
+  it("reflows the header numbers instead of truncating them", () => {
+    renderPacket({ packet: fixtureMoverPacket("movingCompany", fixtureBigBoxes(99)) });
+    const boxes = screen.getByText("Boxes");
+    expect(boxes).not.toHaveClass("truncate");
+    expect(boxes.nextElementSibling).toHaveTextContent("99");
+    expect(boxes.nextElementSibling).toHaveClass("whitespace-nowrap");
+    const grid = boxes.parentElement!.parentElement!;
+    expect(grid.className).toContain("grid-cols-[repeat(auto-fit,minmax(min(100%,4.5rem),1fr))]");
+    expect(grid).not.toHaveClass("grid-cols-5");
+  });
+
+  it("wraps long and unbroken room names in label rows and the printed table", () => {
+    const packet = fixtureMoverPacket("owner", fixtureBigBoxes(99, { arabicRoom: true }));
+    renderPacket({ packet, initialRoom: manifestRoomKey(UNBROKEN_ARABIC_ROOM) });
+    const table = document.querySelector(".packet-table")!;
+    // Every column header stays in the printed table.
+    expect(Array.from(table.querySelectorAll("th")).map((th) => th.textContent)).toEqual([
+      "Code", "Status", "From", "To", "Load target", "Items", "Flags", "Warnings", "Contents",
+    ]);
+    expect(table.className).toContain("[overflow-wrap:anywhere]");
+    expect(table.parentElement).toHaveClass("print:overflow-visible");
+    expect(table).toHaveTextContent(UNBROKEN_ARABIC_ROOM);
+    // Label rows wrap rather than squeeze status or destination to nothing.
+    const row = document.querySelector(".pm-label")!;
+    expect(row.firstElementChild).toHaveClass("flex-wrap");
+    const css = readFileSync("src/components/packing-manifest/packing-manifest.css", "utf8");
+    const dest = css.slice(css.indexOf(".pm-label-dest {"), css.indexOf("}", css.indexOf(".pm-label-dest {")));
+    expect(dest).toContain("overflow-wrap: anywhere");
+    expect(dest).not.toMatch(/white-space:\s*nowrap|text-overflow|min-width:\s*0/);
+    const state = css.slice(css.indexOf(".pm-label-state {"), css.indexOf("}", css.indexOf(".pm-label-state {")));
+    expect(state).toContain("flex: none");
+  });
 });
+
 
 describe("MoveManifestPanel", () => {
   const boxes = [

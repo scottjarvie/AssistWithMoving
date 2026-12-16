@@ -49,9 +49,45 @@ export function fixtureManifestInputs() {
   }));
 }
 
-export function fixtureMoverPacket(mode: MoverPacketMode = "movingCompany"): MoverPacket {
+/** A 144-character room name with no break opportunity (the reviewer's worst case). */
+export const UNBROKEN_ARABIC_ROOM = "غرفةالنومالرئيسيةفيالطابقالثانيبجانبالشرفة".repeat(4).slice(0, 144);
+
+/**
+ * A bigger, harsher move: 99 boxes across every status, rooms whose names
+ * differ only by punctuation, and (optionally) a 144-character unbroken
+ * Arabic room. Kitchen holds exactly one box that needs handling (B-001).
+ */
+export function fixtureBigBoxes(count = 99, { arabicRoom = false } = {}): FixtureBox[] {
+  const statuses = ["sealed", "loaded", "delivered", "packed", "open", "staged", "missing", "damaged"];
+  const rooms = ["Suite 1.2", "Suite 1/2", "Office", "Nursery", arabicRoom ? UNBROKEN_ARABIC_ROOM : "Den"];
+  return Array.from({ length: count }, (_, index) => {
+    const code = `B-${String(index + 1).padStart(3, "0")}`;
+    if (index === 0) {
+      return { code, status: "sealed", room: "Origin", destinationRoom: "Kitchen", flags: ["fragile"], truck: true, contents: [["Glasses", 6]] };
+    }
+    if (index < 6) {
+      return { code, status: ["sealed", "loaded", "delivered", "packed", "staged"][index - 1], room: "Origin", destinationRoom: "Kitchen", truck: true, contents: [["Pans", index]] };
+    }
+    const status = statuses[index % statuses.length];
+    return {
+      code,
+      status,
+      room: "Origin",
+      destinationRoom: index % 17 === 0 ? undefined : rooms[index % rooms.length],
+      flags: index % 5 === 0 ? ["fragile", "high value"] : undefined,
+      warnings: index % 11 === 0 ? ["over weight"] : undefined,
+      truck: index % 3 !== 0,
+      contents: [["Towels", (index % 4) + 1]],
+    };
+  });
+}
+
+export function fixtureMoverPacket(
+  mode: MoverPacketMode = "movingCompany",
+  boxes: FixtureBox[] = fixtureBoxes,
+): MoverPacket {
   const showContents = mode !== "loadCrew";
-  const allBoxes = fixtureBoxes.map((box, index) => {
+  const allBoxes = boxes.map((box, index) => {
     const flags = box.flags ?? [];
     const warnings = box.warnings ?? [];
     const assignedResource = box.truck ? "26 ft truck" : undefined;

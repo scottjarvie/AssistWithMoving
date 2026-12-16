@@ -423,6 +423,7 @@ a.pm-totals-flag {
 }
 .pm-label-state {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 4px;
   color: var(--muted-foreground);
@@ -435,17 +436,17 @@ a.pm-totals-flag {
 .pm-label[data-state="transit"] .pm-label-state > .pm-glyph {
   color: var(--pm-sky);
 }
+/* The destination never shrinks below its text: it moves to its own line
+   and wraps (even an unbroken name) rather than clipping. */
 .pm-label-dest {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-width: 0;
+  max-width: 100%;
   margin-inline-start: auto;
-  overflow: hidden;
   font-size: 0.8125rem;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .pm-dest-square {
   flex: none;

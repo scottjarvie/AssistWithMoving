@@ -718,7 +718,7 @@ export function DocumentationPacketBuilder({
               >
                 {/* Two tabs a row on a phone, four on a desk, one a row at
                     large text sizes: the grid stacks before it clips. */}
-                <TabsList className="grid h-auto w-full grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))]">
+                <TabsList className="grid h-auto w-full grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] group-data-horizontal/tabs:h-auto">
                     {packetBuilderTasks.map((task) => {
                       const active = packetTask === task.value;
                       const count = packetTaskCounts[task.value];
@@ -889,7 +889,7 @@ export function DocumentationPacketBuilder({
                   >
                     <Button
                       type="button"
-                      className="h-auto min-h-11 grow basis-32 whitespace-normal lg:grow-0 lg:basis-auto"
+                      className="h-auto min-h-11 min-w-0 max-w-full shrink grow basis-[min(100%,8rem)] whitespace-normal lg:grow-0 lg:basis-auto"
                       disabled={busy === "save" || !effectiveFields.length}
                       onClick={() => void handleSaveProfile()}
                     >
@@ -898,7 +898,7 @@ export function DocumentationPacketBuilder({
                     <Button
                       type="button"
                       variant="outline"
-                      className="h-auto min-h-11 grow whitespace-normal lg:grow-0"
+                      className="h-auto min-h-11 min-w-0 max-w-full shrink grow whitespace-normal lg:grow-0"
                       disabled={busy === `archive-${selectedProfile._id}`}
                       onClick={() =>
                         void handleArchiveProfile(selectedProfile._id)

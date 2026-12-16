@@ -113,6 +113,21 @@ describe("DocumentationPacketBuilder task tabs", () => {
     window.history.replaceState(null, "", "/app/moves/move_1/packets");
   });
 
+  it("lets the task tabs and the Save/Archive bar grow and wrap at large text", () => {
+    renderBuilder();
+    // No fixed-height strip for any pointer: the list grows with its rows.
+    const tablist = screen.getByRole("tablist");
+    expect(tablist).toHaveClass("group-data-horizontal/tabs:h-auto");
+    expect(tablist).not.toHaveClass("group-data-horizontal/tabs:h-8");
+    for (const tab of screen.getAllByRole("tab")) {
+      expect(tab).toHaveClass("h-auto", "whitespace-normal");
+    }
+    // Actions shrink within their frame and wrap their words.
+    for (const name of ["Save profile", "Archive"]) {
+      expect(screen.getByRole("button", { name })).toHaveClass("min-w-0", "max-w-full", "shrink", "whitespace-normal");
+    }
+  });
+
   it("opens on profile configuration instead of stacking exports and shares", () => {
     renderBuilder();
 

@@ -297,16 +297,43 @@ export function MoverPacketView({
               records are hidden unless owner-private mode is selected.
             </p>
             {filtered ? (
-              <p className="mt-3 text-sm font-semibold wrap-anywhere" data-testid="packet-scope">
-                This copy: <span dir="auto">{scopeLabel}</span>.{" "}
-                <span className="font-normal">
-                  Counts below cover only these{" "}
-                  <span className="font-mono">{scopedBoxes.length}</span> of{" "}
-                  <span className="font-mono">{manifest.totals.boxes}</span> boxes.
-                </span>
-              </p>
+              <>
+                {/* On screen the whole-move total helps; on paper the
+                    recipient sees only this copy's own count. */}
+                <p
+                  className="mt-3 text-sm font-semibold wrap-anywhere print:hidden"
+                  data-testid="packet-scope"
+                >
+                  This copy: <span dir="auto">{scopeLabel}</span>.{" "}
+                  <span className="font-normal">
+                    Counts below cover only these{" "}
+                    <span className="font-mono">{scopedBoxes.length}</span> of{" "}
+                    <span className="font-mono">{manifest.totals.boxes}</span> boxes.
+                  </span>
+                </p>
+                <p
+                  className="mt-3 hidden text-sm font-semibold wrap-anywhere print:block"
+                  data-testid="packet-scope-print"
+                >
+                  This copy:{" "}
+                  {[
+                    `${scopedBoxes.length} ${scopedBoxes.length === 1 ? "box" : "boxes"}`,
+                    selectedRoom?.name ?? (roomMissing ? "Room not found" : null),
+                    handlingOnly ? "Needs handling" : null,
+                  ]
+                    .filter(Boolean)
+                    .map((part, index) => (
+                      <span key={index} dir="auto">
+                        {index ? " · " : ""}
+                        {part}
+                      </span>
+                    ))}
+                </p>
+              </>
             ) : null}
-            <div className="mt-4 grid grid-cols-5 gap-2 sm:gap-3">
+            {/* Five across on a desk; two or three across on a phone, one
+                across at large text, so every label and number stays whole. */}
+            <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,4.5rem),1fr))] gap-2 sm:gap-3 print:grid-cols-5">
               <Metric label="Boxes" value={scope.summary.boxCount} />
               <Metric label="Items" value={scope.summary.itemCount} />
               <Metric label="Clear" value={scope.summary.clearCount} />
@@ -503,8 +530,10 @@ function FilterChip({
 function Metric({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="min-w-0 border-t border-border pt-2">
-      <p className="truncate text-[0.6875rem] text-muted-foreground sm:text-xs">{label}</p>
-      <p className="mt-1 font-mono text-lg font-semibold wrap-anywhere sm:text-2xl">{value}</p>
+      <p className="text-[0.6875rem] text-muted-foreground sm:text-xs">{label}</p>
+      <p className="mt-1 font-mono text-lg font-semibold whitespace-nowrap tabular-nums sm:text-2xl">
+        {value}
+      </p>
     </div>
   );
 }
@@ -615,8 +644,9 @@ function BoxLabelRow({
       data-handling={needsHandling || undefined}
       data-room={manifestRoomKey(box.destinationRoom)}
     >
-      <div className="flex items-center gap-2">
-        <span className="font-mono text-base font-semibold">{box.code}</span>
+      {/* Wraps instead of squeezing: status and destination stay whole. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-mono text-base font-semibold wrap-anywhere">{box.code}</span>
         {/* The exact status, as in the table: "missing" and "damaged" differ. */}
         <span className="pm-label-state">
           <StateGlyph state={state} />
@@ -628,7 +658,7 @@ function BoxLabelRow({
           <span dir="auto">{box.destinationRoom ?? "No room yet"}</span>
         </span>
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">
+      <p className="mt-1 text-xs wrap-anywhere text-muted-foreground">
         From {box.room ?? "unset"} · {loadTarget || "unassigned"} ·{" "}
         <span className="font-mono">{box.itemCount}</span> items
       </p>
@@ -667,12 +697,14 @@ function BoxTable({
 }) {
   return (
     <div
-      className="overflow-x-auto"
+      className="overflow-x-auto print:overflow-visible"
       role="region"
       aria-label="Boxes table"
       tabIndex={0}
     >
-      <table className="packet-table w-full border-collapse text-left text-sm">
+      {/* Long names (even unbroken ones) wrap inside their cell so every
+          column fits on Letter and A4. */}
+      <table className="packet-table w-full border-collapse text-left text-sm [overflow-wrap:anywhere] print:text-[9pt]">
         <thead>
           <tr className="border-b border-border">
             <th className="px-2 py-2">Code</th>
