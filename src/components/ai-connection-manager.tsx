@@ -168,7 +168,7 @@ function ConnectionCard({
               status
             ) : row.lastUsedAt !== null &&
               Number.isFinite(new Date(row.lastUsedAt).getTime()) ? (
-              <When at={row.lastUsedAt} prefix="Used" />
+              <When at={row.lastUsedAt} prefix="Used" interactive={false} />
             ) : (
               "Never used"
             )}
