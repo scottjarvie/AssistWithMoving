@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +6,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 
 const apiMock = vi.hoisted(() => ({
   photos: {
+    checkWebFileDraft: "photos.checkWebFileDraft",
     cancelUploadSession: "photos.cancelUploadSession",
     finalizeUpload: "photos.finalizeUpload",
     initUpload: "photos.initUpload",
@@ -53,7 +54,12 @@ vi.mock("../../convex/_generated/api", () => ({
   api: apiMock,
 }));
 
+const draftQuery = vi.hoisted(() => vi.fn<
+  (query: string, args: { fileCount: number }) => Promise<string | null>
+>(async () => null));
+
 vi.mock("convex/react", () => ({
+  useConvex: () => ({ query: draftQuery }),
   useQuery: () => 25 * 1024 * 1024,
   useAction: (action: string) => {
     if (action === apiMock.photos.initUpload) {
@@ -84,6 +90,7 @@ import { PhotoUploadControl } from "@/components/photo-upload-control";
 
 describe("PhotoUploadControl", () => {
   beforeEach(() => {
+    draftQuery.mockReset().mockResolvedValue(null);
     photoUploadData.reset();
     vi.clearAllMocks();
   });
@@ -190,5 +197,34 @@ describe("PhotoUploadControl", () => {
     ).toBeInTheDocument();
     expect(onUploaded).toHaveBeenCalledTimes(1);
     expect(photoUploadData.cancelUploadSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps prior item photos and caption when a drop would exceed the draft limit", async () => {
+    const user = userEvent.setup();
+    draftQuery.mockImplementation(async (_, { fileCount }) => fileCount > 50 ? "Free plans allow 50 files." : null);
+    render(
+      <PhotoUploadControl
+        householdId={"household_123" as Id<"households">}
+        moveId={"move_123" as Id<"moves">}
+        itemId={"item_123" as Id<"items">}
+        label="Item photos"
+        multiple
+      />,
+    );
+    const picker = screen.getByLabelText("Item photos");
+    const file = (name: string) => new File(["image"], name, { type: "image/jpeg" });
+    await user.upload(picker, file("keep.jpg"));
+    const caption = screen.getByRole("textbox", { name: "Photo caption" });
+    await user.type(caption, "Keep my caption");
+    fireEvent.drop(picker, {
+      dataTransfer: { files: Array.from({ length: 50 }, (_, i) => file(`drop-${i}.jpg`)) },
+    });
+    expect(await screen.findByText("Free plans allow 50 files.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Remove keep.jpg" })).toBeVisible();
+    expect(caption).toHaveValue("Keep my caption");
+    expect(photoUploadData.initUpload).not.toHaveBeenCalled();
+    await user.upload(picker, file("fits.jpg"));
+    expect(await screen.findByText("2 photos selected")).toBeVisible();
+    expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([1, 51, 2]);
   });
 });

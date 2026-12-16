@@ -1,8 +1,11 @@
 "use client";
 
 import { CaptureBar } from "./capture-bar";
+import { PendingFileList } from "./pending-file-list";
+import { useDraftFiles, useWebFileDraft } from "@/lib/use-web-file-draft";
 import { type ChangeEvent, useRef, useState } from "react";
 import { useMutation } from "convex/react";
+import { ConvexError } from "convex/values";
 import {
   Camera,
   FileAudio,
@@ -70,7 +73,8 @@ export function IngestionCaptureForm({
   const createEntry = useMutation(api.ingestionQueue.createEntry);
   const { enqueue } = useMediaUpload();
 
-  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const { files: attachments, currentFiles, updateFiles } = useDraftFiles<PendingAttachment>();
+  const { check, refusalForCount, pending } = useWebFileDraft(householdId, moveId);
   const [includeFiles, setIncludeFiles] = useState(false);
   const [context, setContext] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -88,7 +92,7 @@ export function IngestionCaptureForm({
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const canAttachMedia = Boolean(householdId && moveId && !saving);
   const canSubmit =
-    canAttachMedia &&
+    canAttachMedia && !pending &&
     (instructions.trim().length > 0 || attachments.length > 0);
 
   // PDFs use the image transport but are documents, never separate inventory photos.
@@ -108,8 +112,11 @@ export function IngestionCaptureForm({
 
   function attach(files: File[]) {
     if (!files.length || !canAttachMedia) return;
-    setStatus(null);
+    check(files, accept, setStatus, () => currentFiles.current.length);
+  }
 
+  function accept(files: File[]) {
+    setStatus(null);
     const accepted: PendingAttachment[] = [];
     for (const file of files) {
       const validation = validateMediaUploadFile(
@@ -126,11 +133,11 @@ export function IngestionCaptureForm({
       accepted.push({ file, kind });
     }
     if (accepted.length) setIncludeFiles(false);
-    setAttachments((current) => [...current, ...accepted]);
+    updateFiles((current) => [...current, ...accepted]);
   }
 
   async function handleAddToQueue() {
-    if (!householdId || !moveId || saving) {
+    if (!householdId || !moveId || saving || pending) {
       return;
     }
     if (!instructions.trim() && attachments.length === 0) {
@@ -142,6 +149,14 @@ export function IngestionCaptureForm({
     setStatus(null);
 
     try {
+      // Check the whole draft before the first entry, including when splitting photos.
+      if (attachments.length > 0) {
+        const refusal = await refusalForCount(attachments.length);
+        if (refusal) {
+          setStatus(refusal);
+          return;
+        }
+      }
       const trimmedInstructions =
         [context, instructions.trim()].filter(Boolean).join("\n") || undefined;
       // When launched from a movable unit, fold the box handoff context into
@@ -212,7 +227,7 @@ export function IngestionCaptureForm({
       }
 
       // Free the form immediately — uploads continue in the background.
-      setAttachments([]);
+      updateFiles(() => []);
       setInstructions("");
       setItemKind("");
       setScope("combined");
@@ -231,8 +246,8 @@ export function IngestionCaptureForm({
     } catch (error) {
       // createEntry failed — keep the form intact so the user can retry.
       setStatus(
-        error instanceof Error && error.message
-          ? error.message
+        error instanceof ConvexError && typeof error.data === "string"
+          ? error.data
           : "Could not save this capture. Check your connection and retry.",
       );
     } finally {
@@ -242,16 +257,14 @@ export function IngestionCaptureForm({
 
   const media = (
     <>
-      {" "}
       {attachments.length ? (
-        <ul
+        <PendingFileList
+          files={attachments}
           className="grid gap-2 sm:grid-cols-2"
-          aria-label="Pending attachments"
-        >
-          {attachments.map((attachment, index) => (
+          renderFile={(attachment, index) => (
             <li
               key={`${attachment.file.name}-${index}`}
-              className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-background px-2 py-1.5 text-xs"
+              className="relative flex min-h-14 min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-background py-1.5 pr-12 pl-2 text-xs"
             >
               <span className="flex min-w-0 items-center gap-2">
                 {attachmentIcon(attachment.kind)}
@@ -274,10 +287,11 @@ export function IngestionCaptureForm({
                   type="button"
                   size="sm"
                   variant="ghost"
+                  className="absolute top-0 right-0 size-11"
                   aria-label={`Remove ${attachment.file.name}`}
                   disabled={saving}
                   onClick={() =>
-                    setAttachments((current) =>
+                    updateFiles((current) =>
                       current.filter((_, itemIndex) => itemIndex !== index),
                     )
                   }
@@ -286,8 +300,8 @@ export function IngestionCaptureForm({
                 </Button>
               </span>
             </li>
-          ))}
-        </ul>
+          )}
+        />
       ) : null}
       {scopeChoiceVisible ? (
         <div className="rounded-md bg-muted/40 p-2 sm:p-3">
@@ -302,6 +316,7 @@ export function IngestionCaptureForm({
             <Button
               type="button"
               variant={scope === "combined" ? "default" : "outline"}
+              className="min-h-11"
               aria-pressed={scope === "combined"}
               disabled={saving}
               onClick={() => setScope("combined")}
@@ -311,6 +326,7 @@ export function IngestionCaptureForm({
             <Button
               type="button"
               variant={scope === "perImage" ? "default" : "outline"}
+              className="min-h-11"
               aria-pressed={scope === "perImage"}
               disabled={saving}
               onClick={() => setScope("perImage")}
@@ -343,7 +359,7 @@ export function IngestionCaptureForm({
         }
         aria-label="What kind of unit is this capture"
         disabled={!householdId || !moveId || saving}
-        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50 sm:w-56"
+        className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base disabled:cursor-not-allowed disabled:opacity-50 sm:w-56"
       >
         <option value="">Let your AI decide</option>
         <option value="loose_item">Loose item</option>
@@ -384,7 +400,7 @@ export function IngestionCaptureForm({
         }
         options={options}
         clearOptions={() => setItemKind("")}
-        status={status}
+        status={pending ? "Checking file limit…" : status}
         hasFiles={attachments.length > 0}
       />
     );
@@ -439,11 +455,12 @@ export function IngestionCaptureForm({
                 </PopoverContent>
               </Popover>
             </span>
-            <span className="ml-auto flex gap-2">
+            <span className="ml-auto flex min-w-0 flex-wrap gap-2">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
+                className="min-h-11"
                 disabled={!canAttachMedia}
                 onClick={() => fileInputRef.current?.click()}
               >
@@ -454,6 +471,7 @@ export function IngestionCaptureForm({
                 type="button"
                 size="sm"
                 variant="outline"
+                className="min-h-11"
                 disabled={!canAttachMedia}
                 onClick={() => cameraInputRef.current?.click()}
               >
@@ -463,21 +481,21 @@ export function IngestionCaptureForm({
             </span>
           </div>
           <input
+            hidden
             ref={fileInputRef}
             type="file"
             accept="image/*,audio/*,video/*,application/pdf,.heic,.heif,.pdf"
             multiple
-            className="sr-only"
             aria-label="Choose media files"
             disabled={!canAttachMedia}
             onChange={handleFilesChange}
           />
           <input
+            hidden
             ref={cameraInputRef}
             type="file"
             accept="image/*"
             capture="environment"
-            className="sr-only"
             aria-label="Take a photo"
             disabled={!canAttachMedia}
             onChange={handleFilesChange}
@@ -497,7 +515,7 @@ export function IngestionCaptureForm({
             value={instructions}
             onChange={(event) => setInstructions(event.target.value)}
             aria-label="Directions/Requests"
-            className="min-h-40 text-base"
+            className="min-h-40 px-3 py-2 text-base md:text-base"
             autoCapitalize="sentences"
             autoCorrect="on"
             disabled={!householdId || !moveId || saving}
@@ -508,7 +526,7 @@ export function IngestionCaptureForm({
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            className="w-full sm:w-auto"
+            className="min-h-11 w-full sm:w-auto"
             disabled={!canSubmit}
             onClick={() => void handleAddToQueue()}
           >
@@ -530,13 +548,13 @@ export function IngestionCaptureForm({
           ) : null}
         </div>
 
-        {status ? (
+        {status || pending ? (
           <p
             className="text-xs text-muted-foreground"
             role="status"
             aria-live="polite"
           >
-            {status}
+            {pending ? "Checking file limit…" : status}
           </p>
         ) : null}
       </CardContent>

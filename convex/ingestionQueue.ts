@@ -2,6 +2,7 @@ import { insertCaptureEntry, patchCaptureEntry } from "./lib/queueBadgeCounters"
 import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
 import { captureNeedsInput } from "./lib/queue";
 import { ConvexError, v } from "convex/values";
+import { webFileDraftRefusal } from "./usageLimits";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -440,6 +441,17 @@ export const createEntry = mutation({
     const instructions = args.instructions?.trim() || undefined;
     const mediaPhotoIds = args.mediaPhotoIds ?? [];
     const expectedMediaCount = args.expectedMediaCount;
+    if (expectedMediaCount !== undefined) {
+      if (!Number.isSafeInteger(expectedMediaCount) || expectedMediaCount < 0) {
+        throw new ConvexError("Invalid attachment count.");
+      }
+      const refusal = await webFileDraftRefusal(
+        ctx,
+        args.householdId,
+        Math.max(0, expectedMediaCount - mediaPhotoIds.length),
+      );
+      if (refusal) throw new ConvexError(refusal);
+    }
     if (
       !instructions &&
       mediaPhotoIds.length === 0 &&

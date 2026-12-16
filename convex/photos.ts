@@ -7,7 +7,7 @@ import { validateAudioContainer, invalidAudioFileError, audioVideoTrackError, vo
 import { transportLimits, voiceNoteMaxSeconds } from "../shared/media-limits.mjs";
 import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
 import { refusalOf, personRefusal, type UploadRefusal } from "./lib/usageLimits/refusal";
-import { recordLimitEvent, recordRefusalActivity, checkBatchAdmission } from "./usageLimits";
+import { recordLimitEvent, recordRefusalActivity, checkBatchAdmission, webFileDraftRefusal } from "./usageLimits";
 import { checkFileSize, type LimitSettings } from "./lib/usageLimits/core";
 import { siteDefaults } from "./lib/mediaStorage";
 function fileSizeFailure(kind: string, bytes: number, site: LimitSettings | null, override: LimitSettings | null) { return checkFileSize(kind, bytes, effectiveFileCap(kind, siteDefaults, site, override)); }
@@ -789,6 +789,21 @@ async function runInitUpload(
     };
   }
 }
+
+/** Admission for an unsent website attachment draft. Saved media is separate. */
+export const checkWebFileDraft = query({
+  args: {
+    householdId: v.id("households"),
+    moveId: v.id("moves"),
+    fileCount: v.number(),
+    singlePhoto: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { householdId, moveId, fileCount, singlePhoto }) => {
+    await requirePersonConnectionManagement(ctx);
+    await requireMovePermission(ctx, householdId, moveId, "inventory:edit");
+    return webFileDraftRefusal(ctx, householdId, fileCount, singlePhoto);
+  },
+});
 
 export const uploadImageCap = query({
   args: { householdId: v.id("households"), moveId: v.id("moves") },

@@ -60,6 +60,26 @@ export async function limitsFor(ctx: Ctx, householdId: Id<"households">) {
   const plan = storagePlan(profiles.some(profile => profile && profile.tier !== "free") ? "pro" : "free", appRoleForEmail(user?.email, user?.appRole) === "admin", proPass, now);
   return { ownerId, site, override, effective: effectiveLimits(siteStorageDefaults(site), override, plan) };
 }
+
+export async function webFileDraftRefusal(
+  ctx: Ctx,
+  householdId: Id<"households">,
+  fileCount: number,
+  singlePhoto = false,
+) {
+  if (!Number.isSafeInteger(fileCount) || fileCount < 0) {
+    throw new ConvexError("Invalid attachment count.");
+  }
+  if (fileCount === 0) return null;
+  if (singlePhoto) return fileCount > 1 ? "This field accepts one file. Choose a single file." : null;
+  const { effective } = await limitsFor(ctx, householdId);
+  const pro = effective.plan === "pro";
+  const limit = pro ? 200 : 50;
+  return fileCount > limit
+    ? `The ${pro ? "Pro" : "Free"} plan allows up to ${limit} files in an unsent draft. Remove files or choose fewer.`
+    : null;
+}
+
 async function rowFor(ctx: Ctx, ownerId: string) { return ctx.db.query("usageCounters").withIndex("by_owner", q => q.eq("ownerId", ownerId)).unique(); }
 async function load(ctx: MutationCtx, ownerId: string, schedule = true) {
   let row = await rowFor(ctx, ownerId);

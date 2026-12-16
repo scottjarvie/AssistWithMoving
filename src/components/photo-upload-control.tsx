@@ -1,5 +1,7 @@
 "use client";
 import { uploadRefusal } from "@/lib/upload-refusal";
+import { useDraftFiles, useWebFileDraft } from "@/lib/use-web-file-draft";
+import { PendingFileList } from "./pending-file-list";
 
 import { type ChangeEvent, useCallback, useRef, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
@@ -68,7 +70,8 @@ export function PhotoUploadControl({
   const cancelUploadSession = useMutation(api.photos.cancelUploadSession);
   const imageCap = useQuery(api.photos.uploadImageCap, householdId && moveId ? { householdId, moveId } : "skip");
   const operationIds = useRef(new WeakMap<File, string>());
-  const [files, setFiles] = useState<File[]>([]);
+  const { files, currentFiles, updateFiles } = useDraftFiles<File>();
+  const { check, refusalForCount, pending } = useWebFileDraft(householdId, moveId, !multiple);
   const [caption, setCaption] = useState("");
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState<string | null>(null);
@@ -86,38 +89,39 @@ export function PhotoUploadControl({
     }
   }
 
-  function acceptSelectedFiles(selectedFiles: FileList | File[] | null) {
-    setProgress(0);
-    setStatus(null);
-    setUploadSessionId(null);
-    uploadSessionRef.current = null;
+  function checkSelectedFiles(files: File[]) {
+    check(
+      files,
+      acceptSelectedFiles,
+      setStatus,
+      () => multiple ? currentFiles.current.length : 0,
+    );
+  }
 
-    const nextFiles = Array.from(selectedFiles ?? []).slice(0, multiple ? undefined : 1);
-    if (nextFiles.length === 0) {
-      setFiles([]);
-      return;
-    }
-
+  function acceptSelectedFiles(nextFiles: File[]) {
     for (const selectedFile of nextFiles) {
       const validation = validatePhotoUploadFile(selectedFile, imageCap);
       if (!validation.ok) {
-        setFiles([]);
-        clearFileInput();
         setStatus(validation.message ?? "Photo is not valid.");
         return;
       }
     }
 
-    setFiles(nextFiles);
+    setProgress(0);
     setStatus(null);
+    setUploadSessionId(null);
+    uploadSessionRef.current = null;
+    updateFiles((current) => multiple ? [...current, ...nextFiles] : nextFiles);
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    acceptSelectedFiles(event.target.files);
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    checkSelectedFiles(files);
   }
 
   async function handleUpload() {
-    if (!householdId || !moveId || files.length === 0) {
+    if (!householdId || !moveId || files.length === 0 || pending || uploading) {
       return;
     }
 
@@ -138,6 +142,12 @@ export function PhotoUploadControl({
     let derivativeFailureCount = 0;
 
     try {
+      const refusal = await refusalForCount(files.length);
+      if (abortController.signal.aborted) return;
+      if (refusal) {
+        setStatus(refusal);
+        return;
+      }
       for (const [index, selectedFile] of files.entries()) {
         setStatus(formatUploadStatus(index, files.length, selectedFile.name));
         const uploadedPhoto = await uploadSingleFile({
@@ -157,19 +167,21 @@ export function PhotoUploadControl({
 
       setProgress(100);
       setStatus(formatUploadSuccess(uploadedCount, derivativeFailureCount));
-      setFiles([]);
+      updateFiles(() => []);
       setCaption("");
       clearFileInput();
       setUploadSessionId(null);
       uploadSessionRef.current = null;
     } catch (error) {
       if (uploadedCount > 0) {
-        setFiles(files.slice(uploadedCount));
+        updateFiles(() => files.slice(uploadedCount));
       }
       setStatus(photoUploadFailureMessage(error, uploadedCount));
     } finally {
-      abortControllerRef.current = null;
-      setUploading(false);
+      if (abortControllerRef.current === abortController) {
+        abortControllerRef.current = null;
+        setUploading(false);
+      }
     }
   }
 
@@ -297,7 +309,7 @@ export function PhotoUploadControl({
       onDrop={(event) => {
         event.preventDefault();
         if (canSelectFiles) {
-          acceptSelectedFiles(event.dataTransfer.files);
+          checkSelectedFiles(Array.from(event.dataTransfer.files));
         }
       }}
     >
@@ -317,6 +329,7 @@ export function PhotoUploadControl({
               type="button"
               size="sm"
               variant="outline"
+              className="min-h-11"
               disabled={!canSelectFiles}
               onClick={() => fileInputRef.current?.click()}
             >
@@ -324,14 +337,14 @@ export function PhotoUploadControl({
               {multiple ? "Choose photos" : "Choose photo"}
             </Button>
           </div>
-          <Input
+          <input
+            hidden
             ref={fileInputRef}
             type="file"
             accept={allowedPhotoMimeTypes.join(",") + ",.heic,.heif,.pdf"}
             capture={multiple ? undefined : "environment"}
             multiple={multiple}
             aria-label={label}
-            className="sr-only"
             disabled={!canSelectFiles}
             onChange={handleFileChange}
           />
@@ -346,11 +359,18 @@ export function PhotoUploadControl({
                 <FileImage className="size-3.5" aria-hidden="true" />
                 {formatSelectedFiles(files)}
               </div>
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2">
-                {files.map((file, index) => (
-                  <SelectedFileTile key={`${file.name}:${file.size}:${file.lastModified}:${index}`} file={file} />
-                ))}
-              </ul>
+              <PendingFileList
+                files={files}
+                className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2"
+                renderFile={(file, index) => (
+                  <SelectedFileTile
+                    key={`${file.name}:${file.size}:${file.lastModified}:${index}`}
+                    file={file}
+                    onRemove={() => updateFiles((current) => current.filter((_, i) => i !== index))}
+                    disabled={uploading}
+                  />
+                )}
+              />
             </div>
           ) : (
             <div className="mt-3 rounded-md border border-border/70 bg-background/70 px-3 py-2 text-xs text-muted-foreground">
@@ -366,12 +386,14 @@ export function PhotoUploadControl({
             onChange={(event) => setCaption(event.target.value)}
             placeholder="Caption (optional)"
             aria-label="Photo caption"
+            className="min-h-11 px-3 text-base md:text-base"
           />
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               size="sm"
-              disabled={files.length === 0 || uploading || uploadDisabled}
+              className="min-h-11"
+              disabled={files.length === 0 || pending || uploading || uploadDisabled}
               onClick={() => void handleUpload()}
             >
               <Upload aria-hidden="true" />
@@ -382,6 +404,7 @@ export function PhotoUploadControl({
                 type="button"
                 size="icon-sm"
                 variant="outline"
+                className="size-11"
                 onClick={() => void handleCancel()}
               >
                 <X aria-hidden="true" />
@@ -392,6 +415,8 @@ export function PhotoUploadControl({
                 type="button"
                 size="icon-sm"
                 variant="outline"
+                className="size-11"
+                disabled={pending}
                 onClick={() => void handleUpload()}
               >
                 <RotateCcw aria-hidden="true" />
@@ -409,20 +434,24 @@ export function PhotoUploadControl({
           />
         </div>
       ) : null}
-      {status ? (
+      {status || pending ? (
         <p
           className="mt-2 text-xs text-muted-foreground"
           role="status"
           aria-live="polite"
         >
-          {status}
+          {pending ? "Checking file limit…" : status}
         </p>
       ) : null}
     </div>
   );
 }
 
-function SelectedFileTile({ file }: { file: File }) {
+function SelectedFileTile({ file, onRemove, disabled }: {
+  file: File;
+  onRemove: () => void;
+  disabled: boolean;
+}) {
   const setPreview = useCallback((element: HTMLImageElement | null) => {
     if (!element || typeof URL.createObjectURL !== "function") return;
     const url = URL.createObjectURL(file);
@@ -434,7 +463,7 @@ function SelectedFileTile({ file }: { file: File }) {
   const Icon = pdf ? FileText : FileImage;
 
   return (
-    <li className="min-w-0 overflow-hidden rounded-md border border-border bg-background">
+    <li className="relative min-w-0 overflow-hidden rounded-md border border-border bg-background">
       <div className="relative grid aspect-[4/3] place-items-center bg-muted">
         <Icon className="size-6 text-muted-foreground" aria-hidden="true" />
         {pdf ? null : (
@@ -442,6 +471,17 @@ function SelectedFileTile({ file }: { file: File }) {
           <img ref={setPreview} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" onError={(event) => { event.currentTarget.hidden = true; }} />
         )}
       </div>
+      <Button
+        type="button"
+        size="icon"
+        variant="secondary"
+        className="absolute top-0 right-0 size-11"
+        aria-label={`Remove ${file.name}`}
+        disabled={disabled}
+        onClick={onRemove}
+      >
+        <X aria-hidden="true" />
+      </Button>
       <p className="truncate px-2 py-1.5 text-xs text-muted-foreground" title={file.name}>
         {file.name} · {formatFileSize(file.size)}
       </p>

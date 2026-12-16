@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Id } from "../../convex/_generated/dataModel";
 
 const apiMock = vi.hoisted(() => ({
+  photos: { checkWebFileDraft: "photos.checkWebFileDraft" },
   ingestionQueue: {
     createEntry: "ingestionQueue.createEntry",
   },
@@ -52,7 +53,12 @@ vi.mock("../../convex/_generated/api", () => ({
   api: apiMock,
 }));
 
+const draftQuery = vi.hoisted(() => vi.fn<
+  (query: string, args: { fileCount: number }) => Promise<string | null>
+>(async () => null));
+
 vi.mock("convex/react", () => ({
+  useConvex: () => ({ query: draftQuery }),
   useMutation: (mutation: string) => {
     if (mutation === apiMock.ingestionQueue.createEntry) {
       return captureData.createEntry;
@@ -85,6 +91,7 @@ function imageFile(name: string) {
 
 describe("IngestionCaptureForm", () => {
   beforeEach(() => {
+    draftQuery.mockReset().mockResolvedValue(null);
     captureData.reset();
     vi.clearAllMocks();
   });
@@ -238,5 +245,72 @@ describe("IngestionCaptureForm", () => {
     expect(captureData.enqueue).toHaveBeenCalledTimes(2);
     expect(captureData.enqueue.mock.calls[0]![1]).toHaveLength(1);
     expect(captureData.enqueue.mock.calls[1]![1]).toHaveLength(1);
+  });
+
+  it("counts rapid picks in order and keeps the whole mixed draft after refusing an addition", async () => {
+    const user = userEvent.setup();
+    let approveFirst!: (value: null) => void;
+    draftQuery.mockImplementationOnce(() => new Promise((resolve) => { approveFirst = resolve; }));
+    draftQuery.mockImplementation(async (_, { fileCount }) => fileCount > 50 ? "Free plans allow 50 files." : null);
+
+    render(<IngestionCaptureForm householdId={household} moveId={move} />);
+    const note = screen.getByLabelText("Directions/Requests");
+    await user.type(note, "Keep this note");
+    const picker = screen.getByLabelText("Choose media files");
+    const oldFiles = Array.from({ length: 49 }, (_, i) => imageFile(`before-${i}.jpg`));
+    const voice = new File(["voice memo"], "voice.m4a", { type: "audio/mp4" });
+    fireEvent.change(picker, { target: { files: oldFiles } });
+    fireEvent.change(picker, { target: { files: [voice, imageFile("too-many.jpg")] } });
+
+    expect(screen.getByRole("status")).toHaveTextContent("Checking file limit");
+    expect(screen.getByRole("button", { name: "Add note to queue" })).toBeDisabled();
+    await waitFor(() => expect(approveFirst).toBeTypeOf("function"));
+    await act(async () => approveFirst(null));
+    expect(await screen.findByText("Free plans allow 50 files.")).toBeVisible();
+    expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([49, 51]);
+    expect(note).toHaveValue("Keep this note");
+    expect(captureData.createEntry).not.toHaveBeenCalled();
+    expect(captureData.enqueue).not.toHaveBeenCalled();
+
+    const list = screen.getByLabelText("Pending attachments");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(20);
+    await user.click(screen.getByRole("button", { name: "Show all 49" }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(49);
+    await user.click(screen.getByRole("button", { name: "Collapse" }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(20);
+
+    await user.upload(picker, voice);
+    await user.click(screen.getByRole("button", { name: "Add 50 files to queue" }));
+    await waitFor(() => expect(captureData.enqueue).toHaveBeenCalledTimes(1));
+    expect(captureData.enqueue.mock.calls[0]![1].map(({ file }: { file: File }) => file)).toEqual([...oldFiles, voice]);
+  });
+
+  it("preserves a capture-bar draft after an oversize drop or a network failure", async () => {
+    const user = userEvent.setup();
+    render(<IngestionCaptureForm householdId={household} moveId={move} moveTitle="Kitchen" />);
+    const form = screen.getByRole("form", { name: "Quick capture" });
+    const note = screen.getByRole("textbox", { name: "Packing note or request" });
+    await user.type(note, "Kitchen photos");
+    const drop = (files: File[]) => fireEvent.drop(form, {
+      dataTransfer: { files, types: ["Files"], getData: () => "" },
+    });
+    drop([imageFile("keep.jpg"), ...Array.from({ length: 199 }, (_, i) => imageFile(`draft-${i}.jpg`))]);
+    expect(await screen.findByText("keep.jpg")).toBeVisible();
+    draftQuery.mockResolvedValueOnce("Pro plans allow 200 files.").mockRejectedValueOnce(new Error("offline"));
+    drop([imageFile("too-many.jpg")]);
+    expect(await screen.findByText("Pro plans allow 200 files.")).toBeVisible();
+    drop([imageFile("offline.jpg")]);
+    expect(await screen.findByText("Could not check the file limit. Try again.")).toBeVisible();
+    expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([200, 201, 201]);
+    expect(screen.getByText("keep.jpg")).toBeVisible();
+    expect(note).toHaveValue("Kitchen photos");
+    expect(screen.getByRole("button", { name: "Send to capture queue" })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Include these files in the capture queue" }));
+    draftQuery.mockResolvedValueOnce("Plan changed. The Free plan allows up to 50 files.");
+    await user.click(screen.getByRole("button", { name: "Send to capture queue" }));
+    expect(await screen.findByText(/Plan changed/)).toBeVisible();
+    expect(screen.getByText("keep.jpg")).toBeVisible();
+    expect(captureData.createEntry).not.toHaveBeenCalled();
+    expect(captureData.enqueue).not.toHaveBeenCalled();
   });
 });

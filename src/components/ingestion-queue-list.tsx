@@ -42,6 +42,7 @@ import {
   photoFileMimeType,
   validateMediaUploadFile,
 } from "@/lib/photo-upload";
+import { useWebFileDraft } from "@/lib/use-web-file-draft";
 import { toastError, toastSaved } from "@/lib/toast";
 import { toastWithUndo } from "@/lib/toast-undo";
 import { cn } from "@/lib/utils";
@@ -289,6 +290,11 @@ export function IngestionQueueList({
   const [editingText, setEditingText] = useState("");
   const [busyEntryId, setBusyEntryId] =
     useState<Id<"ingestionQueueEntries"> | null>(null);
+  const { check, pending: checkingFiles } = useWebFileDraft(householdId, moveId);
+  const [fileFeedback, setFileFeedback] = useState<{
+    entryId: Id<"ingestionQueueEntries">;
+    message: string | null;
+  } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   // One hidden file input per entry, lazily keyed so the F3 "Add images" button
   // can open the native picker for the entry it belongs to.
@@ -417,16 +423,27 @@ export function IngestionQueueList({
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
     if (!householdId || !moveId || files.length === 0) return;
-    setMessage(null);
+    setFileFeedback({ entryId: entry._id, message: null });
+    check(
+      files,
+      (approved) => addImages(entry._id, approved),
+      (message) => setFileFeedback({ entryId: entry._id, message }),
+    );
+  }
+
+  function addImages(entryId: Id<"ingestionQueueEntries">, files: File[]) {
+    if (!householdId || !moveId) return;
+    setFileFeedback({ entryId, message: null });
 
     const accepted: { file: File; kind: "image" | "audio" | "video" }[] = [];
     for (const file of files) {
       const validation = validateMediaUploadFile(file, Number.MAX_SAFE_INTEGER);
       const kind = mediaKindForMimeType(photoFileMimeType(file));
       if (!validation.ok || !kind) {
-        setMessage(
-          validation.message ?? `${file.name} is not a supported file.`,
-        );
+        setFileFeedback({
+          entryId,
+          message: validation.message ?? `${file.name} is not a supported file.`,
+        });
         continue;
       }
       accepted.push({ file, kind });
@@ -438,7 +455,7 @@ export function IngestionQueueList({
     // NOT raise expectedMediaCount here — there's no mutation for that and the
     // live per-file spinners come from jobsForEntry, so the uploading status is
     // surfaced regardless of the coarse server rollup.
-    enqueue({ entryId: entry._id, householdId, moveId }, accepted);
+    enqueue({ entryId, householdId, moveId }, accepted);
   }
 
   async function dismissPendingUpload(entryId: Id<"ingestionQueueEntries">) {
@@ -605,6 +622,7 @@ export function IngestionQueueList({
                         <Button
                           type="button"
                           size="sm"
+                          className="min-h-11"
                           variant="outline"
                           onClick={() => {
                             for (const job of retryableJobs) {
@@ -619,6 +637,7 @@ export function IngestionQueueList({
                         <Button
                           type="button"
                           size="sm"
+                          className="min-h-11"
                           variant="outline"
                           disabled={busy}
                           onClick={() =>
@@ -632,6 +651,7 @@ export function IngestionQueueList({
                       <Button
                         type="button"
                         size="sm"
+                        className="min-h-11"
                         variant="ghost"
                         disabled={busy}
                         onClick={() => void dismissPendingUpload(entry._id)}
@@ -639,6 +659,12 @@ export function IngestionQueueList({
                         Dismiss
                       </Button>
                     </div>
+                  ) : null}
+
+                  {fileFeedback?.entryId === entry._id && (checkingFiles || fileFeedback.message) ? (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      {checkingFiles ? "Checking file limit…" : fileFeedback.message}
+                    </p>
                   ) : null}
 
                   {entry.agentQuestion ? (
@@ -761,6 +787,7 @@ export function IngestionQueueList({
                           <Button
                             type="button"
                             size="sm"
+                            className="min-h-11"
                             variant="outline"
                             disabled={busy}
                             aria-label="Add images"
