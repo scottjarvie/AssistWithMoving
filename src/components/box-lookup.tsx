@@ -761,12 +761,12 @@ export function BoxLookup({
       <Sheet open={uploaderOpen} onOpenChange={setUploaderOpen}>
         <SheetContent
           side="right"
-          className="w-full overflow-y-auto sm:max-w-md"
+          className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md"
         >
-          <SheetHeader>
-            <SheetTitle>Photos for {box.code}</SheetTitle>
+          <SheetHeader className="pr-12">
+            <SheetTitle className="wrap-anywhere">Photos for {box.code}</SheetTitle>
           </SheetHeader>
-          <div className="mt-4 space-y-4 px-4 pb-4">
+          <div className="mt-4 min-w-0 space-y-4 px-2 pb-4 sm:px-4">
             <PhotoUploadControl
               householdId={resolvedHouseholdId ?? null}
               moveId={resolvedMoveId ?? null}
@@ -784,6 +784,7 @@ export function BoxLookup({
                 type="button"
                 variant="outline"
                 size="sm"
+                className="h-auto min-h-11 max-w-full whitespace-normal"
                 onClick={() => setPhotoPickerOpen(true)}
               >
                 <Images className="size-4" aria-hidden="true" />

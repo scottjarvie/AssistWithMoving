@@ -215,16 +215,28 @@ describe("PhotoUploadControl", () => {
     const file = (name: string) => new File(["image"], name, { type: "image/jpeg" });
     await user.upload(picker, file("keep.jpg"));
     const caption = screen.getByRole("textbox", { name: "Photo caption" });
-    await user.type(caption, "Keep my caption");
+    expect(caption.tagName).toBe("TEXTAREA");
+    expect(caption).toHaveAttribute("rows", "2");
+    await user.type(caption, "Keep my caption{Enter}Second line");
     fireEvent.drop(picker, {
       dataTransfer: { files: Array.from({ length: 50 }, (_, i) => file(`drop-${i}.jpg`)) },
     });
     expect(await screen.findByText("Free plans allow 50 files.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Remove keep.jpg" })).toBeVisible();
-    expect(caption).toHaveValue("Keep my caption");
+    const actions = screen.getByRole("button", { name: "Actions for keep.jpg" });
+    expect(actions).toBeVisible();
+    expect(caption).toHaveValue("Keep my caption\nSecond line");
     expect(photoUploadData.initUpload).not.toHaveBeenCalled();
     await user.upload(picker, file("fits.jpg"));
     expect(await screen.findByText("2 photos selected")).toBeVisible();
     expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([1, 51, 2]);
+
+    actions.focus();
+    await user.keyboard("{Enter}");
+    const menu = screen.getByRole("dialog", { name: "File actions for keep.jpg" });
+    expect(screen.getByText("2 photos selected")).toBeVisible();
+    expect(menu).toContainElement(document.activeElement as HTMLElement);
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("button", { name: "Actions for keep.jpg" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Actions for fits.jpg" })).toBeVisible();
   });
 });

@@ -155,6 +155,7 @@ export function QueueEntryDetailSheet({
   onOpenChange,
   busy,
   editable,
+  filePickStatus,
   onChangeStatus,
   onSaveInstructions,
   onAddImages,
@@ -168,6 +169,7 @@ export function QueueEntryDetailSheet({
   onOpenChange: (open: boolean) => void;
   busy: boolean;
   editable: boolean;
+  filePickStatus: string | null;
   onChangeStatus: (
     status: "queued" | "resolved" | "discarded",
   ) => void | Promise<void>;
@@ -260,7 +262,8 @@ export function QueueEntryDetailSheet({
                   setSaved(false);
                 }}
                 placeholder="Tell the agent what to do with this capture…"
-                className="min-h-24"
+                rows={2}
+                className="min-h-24 md:text-base"
               />
             ) : entry.instructions ? (
               <p className="text-sm leading-6">{entry.instructions}</p>
@@ -308,11 +311,17 @@ export function QueueEntryDetailSheet({
         </div>
 
         <DialogFooter className="flex-row flex-wrap items-center gap-2 border-t border-border">
+          {filePickStatus && (
+            <p role="status" className="basis-full wrap-anywhere text-sm text-muted-foreground">
+              {filePickStatus}
+            </p>
+          )}
           {editable ? (
             <>
               <Button
                 type="button"
                 size="sm"
+                className="min-h-11"
                 disabled={busy || !dirty}
                 onClick={() => void handleSave()}
               >
@@ -322,6 +331,7 @@ export function QueueEntryDetailSheet({
                 type="button"
                 size="sm"
                 variant="outline"
+                className="min-h-11"
                 disabled={busy}
                 onClick={onAddImages}
               >

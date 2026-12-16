@@ -1,7 +1,7 @@
 "use client";
 
 import { CaptureBar } from "./capture-bar";
-import { PendingFileList } from "./pending-file-list";
+import { PendingFileItem, PendingFileList } from "./pending-file-list";
 import { useDraftFiles, useWebFileDraft } from "@/lib/use-web-file-draft";
 import { type ChangeEvent, useRef, useState } from "react";
 import { useMutation } from "convex/react";
@@ -14,7 +14,6 @@ import {
   Info,
   Loader2,
   Plus,
-  X,
 } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
@@ -260,11 +259,14 @@ export function IngestionCaptureForm({
       {attachments.length ? (
         <PendingFileList
           files={attachments}
-          className="grid gap-2 sm:grid-cols-2"
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2"
           renderFile={(attachment, index) => (
-            <li
+            <PendingFileItem
               key={`${attachment.file.name}-${index}`}
-              className="relative flex min-h-14 min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-background py-1.5 pr-12 pl-2 text-xs"
+              name={attachment.file.name}
+              disabled={saving}
+              onRemove={() => updateFiles((current) => current.filter((_, i) => i !== index))}
+              className="flex min-h-14 items-center gap-2 rounded-md border border-border bg-background py-1.5 pr-12 pl-2 text-xs"
             >
               <span className="flex min-w-0 items-center gap-2">
                 {attachmentIcon(attachment.kind)}
@@ -277,29 +279,12 @@ export function IngestionCaptureForm({
                   </span>
                 </span>
               </span>
-              <span className="flex shrink-0 items-center gap-1.5">
-                <Badge variant="outline">
-                  {photoFileMimeType(attachment.file) === "application/pdf"
-                    ? "PDF"
-                    : attachment.kind}
-                </Badge>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="absolute top-0 right-0 size-11"
-                  aria-label={`Remove ${attachment.file.name}`}
-                  disabled={saving}
-                  onClick={() =>
-                    updateFiles((current) =>
-                      current.filter((_, itemIndex) => itemIndex !== index),
-                    )
-                  }
-                >
-                  <X aria-hidden="true" />
-                </Button>
-              </span>
-            </li>
+              <Badge variant="outline" className="ml-auto max-[240px]:hidden">
+                {photoFileMimeType(attachment.file) === "application/pdf"
+                  ? "PDF"
+                  : attachment.kind}
+              </Badge>
+            </PendingFileItem>
           )}
         />
       ) : null}
@@ -316,7 +301,7 @@ export function IngestionCaptureForm({
             <Button
               type="button"
               variant={scope === "combined" ? "default" : "outline"}
-              className="min-h-11"
+              className="h-auto min-h-11 max-w-full whitespace-normal"
               aria-pressed={scope === "combined"}
               disabled={saving}
               onClick={() => setScope("combined")}
@@ -326,7 +311,7 @@ export function IngestionCaptureForm({
             <Button
               type="button"
               variant={scope === "perImage" ? "default" : "outline"}
-              className="min-h-11"
+              className="h-auto min-h-11 max-w-full whitespace-normal"
               aria-pressed={scope === "perImage"}
               disabled={saving}
               onClick={() => setScope("perImage")}
@@ -455,12 +440,12 @@ export function IngestionCaptureForm({
                 </PopoverContent>
               </Popover>
             </span>
-            <span className="ml-auto flex min-w-0 flex-wrap gap-2">
+            <span className="ml-auto flex min-w-0 max-w-full flex-wrap gap-2">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="min-h-11"
+                className="h-auto min-h-11 max-w-full whitespace-normal"
                 disabled={!canAttachMedia}
                 onClick={() => fileInputRef.current?.click()}
               >
@@ -471,7 +456,7 @@ export function IngestionCaptureForm({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="min-h-11"
+                className="h-auto min-h-11 max-w-full whitespace-normal"
                 disabled={!canAttachMedia}
                 onClick={() => cameraInputRef.current?.click()}
               >
@@ -515,7 +500,8 @@ export function IngestionCaptureForm({
             value={instructions}
             onChange={(event) => setInstructions(event.target.value)}
             aria-label="Directions/Requests"
-            className="min-h-40 px-3 py-2 text-base md:text-base"
+            rows={2}
+            className="min-h-16 w-full min-w-0 resize-none px-3 py-2 text-base md:text-base"
             autoCapitalize="sentences"
             autoCorrect="on"
             disabled={!householdId || !moveId || saving}
@@ -526,7 +512,7 @@ export function IngestionCaptureForm({
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            className="min-h-11 w-full sm:w-auto"
+            className="h-auto min-h-11 w-full whitespace-normal sm:w-auto"
             disabled={!canSubmit}
             onClick={() => void handleAddToQueue()}
           >

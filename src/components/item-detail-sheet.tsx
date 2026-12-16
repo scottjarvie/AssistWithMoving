@@ -863,7 +863,7 @@ export function ItemDetailSheet({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="overflow-y-auto sm:max-w-5xl">
         <form className="flex min-h-full flex-col" onSubmit={handleSubmit}>
-          <DialogHeader className="pr-12">
+          <DialogHeader className="pr-12 max-[240px]:wrap-anywhere">
             <div className="flex flex-wrap items-center gap-2">
               <DialogTitle>{item.name}</DialogTitle>
               <Badge variant={item.needsReview ? "destructive" : "secondary"}>
@@ -877,7 +877,7 @@ export function ItemDetailSheet({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex flex-1 flex-col gap-4 px-4 pb-4 md:flex-row md:gap-6">
+          <div className="flex min-w-0 flex-1 flex-col gap-4 px-4 pb-4 max-[240px]:px-2 md:flex-row md:gap-6">
             {/* Left rail — hero + the facts that should stay visible while the
                 form scrolls + the convert-to-box lifecycle. Pinned on desktop
                 across every tab (MOVE-357). */}
@@ -934,7 +934,7 @@ export function ItemDetailSheet({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="w-full"
+                  className="h-auto min-h-11 w-full whitespace-normal"
                   onClick={() => setConfirmConvert(true)}
                   disabled={converting}
                 >
@@ -988,12 +988,12 @@ export function ItemDetailSheet({
               )}
             </aside>
 
-            <div className="md:min-w-0 md:flex-1">
+            <div className="min-w-0 md:flex-1">
             <Tabs defaultValue="details" className="gap-4">
               {/* On a phone six tabs can't share one 32px row — a 3-col grid
                   with real height beats a clipped flex-wrap. Releases the
                   primitive's h-8 cap with h-auto and gives each tab a 44px target. */}
-              <TabsList className="grid h-auto w-full grid-cols-3 gap-1 [&>*]:min-h-11 sm:flex sm:flex-wrap sm:justify-start">
+              <TabsList className="grid h-auto w-full grid-cols-3 gap-1 [&>*]:min-h-11 max-[240px]:grid-cols-1 sm:flex sm:flex-wrap sm:justify-start">
                 <TabsTrigger value="details">Details</TabsTrigger>
                 <TabsTrigger value="measurements">Measurements</TabsTrigger>
                 <TabsTrigger value="advanced">Advanced</TabsTrigger>
@@ -1331,8 +1331,8 @@ export function ItemDetailSheet({
 
               </TabsContent>
 
-              <TabsContent value="evidence" className="space-y-4">
-                <div className="grid gap-3 md:grid-cols-2">
+              <TabsContent value="evidence" className="min-w-0 space-y-4">
+                <div className="grid grid-cols-1 gap-3 wrap-anywhere md:grid-cols-2">
                   <InfoBlock
                     icon={Camera}
                     title="Attached photos"
@@ -1360,6 +1360,7 @@ export function ItemDetailSheet({
                     type="button"
                     variant="outline"
                     size="sm"
+                    className="h-auto min-h-11 max-w-full whitespace-normal"
                     onClick={() => setPhotoPickerOpen(true)}
                   >
                     <Images className="size-4" aria-hidden="true" />
@@ -1719,7 +1720,7 @@ export function ItemDetailSheet({
                 <NotebookPen className="size-4 text-primary" aria-hidden="true" />
                 {message ?? "Detailed edits are saved to the item history."}
               </div>
-              <div className="flex items-center justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <Button
                   type="button"
                   variant="outline"

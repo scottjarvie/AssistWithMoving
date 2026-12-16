@@ -1,7 +1,7 @@
 "use client";
 import { uploadRefusal } from "@/lib/upload-refusal";
 import { useDraftFiles, useWebFileDraft } from "@/lib/use-web-file-draft";
-import { PendingFileList } from "./pending-file-list";
+import { PendingFileItem, PendingFileList } from "./pending-file-list";
 
 import { type ChangeEvent, useCallback, useRef, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
@@ -10,7 +10,7 @@ import { Camera, FileImage, FileText, RotateCcw, Upload, X } from "lucide-react"
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   allowedPhotoMimeTypes,
   fileSha256Hex,
@@ -304,7 +304,7 @@ export function PhotoUploadControl({
 
   return (
     <div
-      className="rounded-md border border-border bg-card p-3"
+      className="min-w-0 rounded-md border border-border bg-card p-2 sm:p-3"
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
@@ -313,15 +313,15 @@ export function PhotoUploadControl({
         }
       }}
     >
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,0.7fr)]">
-        <div className="rounded-md bg-muted/40 p-4">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,0.7fr)]">
+        <div className="min-w-0 rounded-md bg-muted/40 p-2 sm:p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-sm font-medium">
-                <Camera className="size-4 text-primary" aria-hidden="true" />
-                {label}
+                <Camera className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                <span className="min-w-0 wrap-anywhere">{label}</span>
               </div>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              <p className="mt-1 wrap-anywhere text-xs leading-5 text-muted-foreground">
                 JPEG, PNG, WebP, HEIC, HEIF, and PDF. Web versions are prepared after upload.
               </p>
             </div>
@@ -329,7 +329,7 @@ export function PhotoUploadControl({
               type="button"
               size="sm"
               variant="outline"
-              className="min-h-11"
+              className="h-auto min-h-11 max-w-full whitespace-normal"
               disabled={!canSelectFiles}
               onClick={() => fileInputRef.current?.click()}
             >
@@ -356,8 +356,8 @@ export function PhotoUploadControl({
           ) : selectedCount > 0 ? (
             <div className="mt-3 space-y-2">
               <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                <FileImage className="size-3.5" aria-hidden="true" />
-                {formatSelectedFiles(files)}
+                <FileImage className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 wrap-anywhere">{formatSelectedFiles(files)}</span>
               </div>
               <PendingFileList
                 files={files}
@@ -379,20 +379,21 @@ export function PhotoUploadControl({
           )}
         </div>
 
-        <div className="grid content-start gap-2">
-          <Input
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2">
+          <Textarea
+            rows={2}
             value={caption}
             disabled={uploading}
             onChange={(event) => setCaption(event.target.value)}
             placeholder="Caption (optional)"
             aria-label="Photo caption"
-            className="min-h-11 px-3 text-base md:text-base"
+            className="min-h-16 w-full min-w-0 resize-none px-3 text-base md:text-base"
           />
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               size="sm"
-              className="min-h-11"
+              className="h-auto min-h-11 max-w-full whitespace-normal"
               disabled={files.length === 0 || pending || uploading || uploadDisabled}
               onClick={() => void handleUpload()}
             >
@@ -463,29 +464,23 @@ function SelectedFileTile({ file, onRemove, disabled }: {
   const Icon = pdf ? FileText : FileImage;
 
   return (
-    <li className="relative min-w-0 overflow-hidden rounded-md border border-border bg-background">
+    <PendingFileItem
+      name={file.name}
+      onRemove={onRemove}
+      disabled={disabled}
+      className="overflow-hidden rounded-md border border-border bg-background"
+    >
       <div className="relative grid aspect-[4/3] place-items-center bg-muted">
         <Icon className="size-6 text-muted-foreground" aria-hidden="true" />
         {pdf ? null : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img ref={setPreview} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" onError={(event) => { event.currentTarget.hidden = true; }} />
+          <img ref={setPreview} alt="" draggable={false} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" onError={(event) => { event.currentTarget.hidden = true; }} />
         )}
       </div>
-      <Button
-        type="button"
-        size="icon"
-        variant="secondary"
-        className="absolute top-0 right-0 size-11"
-        aria-label={`Remove ${file.name}`}
-        disabled={disabled}
-        onClick={onRemove}
-      >
-        <X aria-hidden="true" />
-      </Button>
       <p className="truncate px-2 py-1.5 text-xs text-muted-foreground" title={file.name}>
         {file.name} · {formatFileSize(file.size)}
       </p>
-    </li>
+    </PendingFileItem>
   );
 }
 

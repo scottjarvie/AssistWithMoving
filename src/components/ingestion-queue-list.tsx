@@ -295,6 +295,10 @@ export function IngestionQueueList({
     entryId: Id<"ingestionQueueEntries">;
     message: string | null;
   } | null>(null);
+  function filePickStatus(entryId: Id<"ingestionQueueEntries"> | null) {
+    if (!fileFeedback || fileFeedback.entryId !== entryId) return null;
+    return checkingFiles ? "Checking file limit…" : fileFeedback.message;
+  }
   const [message, setMessage] = useState<string | null>(null);
   // One hidden file input per entry, lazily keyed so the F3 "Add images" button
   // can open the native picker for the entry it belongs to.
@@ -661,9 +665,9 @@ export function IngestionQueueList({
                     </div>
                   ) : null}
 
-                  {fileFeedback?.entryId === entry._id && (checkingFiles || fileFeedback.message) ? (
+                  {filePickStatus(entry._id) ? (
                     <p role="status" className="text-sm text-muted-foreground">
-                      {checkingFiles ? "Checking file limit…" : fileFeedback.message}
+                      {filePickStatus(entry._id)}
                     </p>
                   ) : null}
 
@@ -1142,6 +1146,7 @@ export function IngestionQueueList({
           }}
           busy={detailEntryId !== null && busyEntryId === detailEntryId}
           editable={Boolean(detailEditable)}
+          filePickStatus={filePickStatus(detailEntryId)}
           onChangeStatus={(status) => {
             if (detailEntryId) return changeStatus(detailEntryId, status);
           }}

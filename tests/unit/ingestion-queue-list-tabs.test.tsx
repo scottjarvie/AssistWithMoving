@@ -720,3 +720,30 @@ it("refuses an oversize attachment attempt on a saved entry and accepts a smalle
   ));
   expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([51, 1]);
 });
+
+it("announces checking and refusal inside the open saved-entry dialog", async () => {
+  const user = userEvent.setup();
+  let resolveCheck!: (message: string) => void;
+  draftQuery.mockImplementationOnce(() => new Promise((resolve) => { resolveCheck = resolve; }));
+  render(
+    <IngestionQueueList
+      householdId={"household_123" as Id<"households">}
+      moveId={"move_123" as Id<"moves">}
+    />,
+  );
+
+  await user.click(screen.getByRole("tab", { name: /Working/ }));
+  const row = screen.getByText("Holiday bins need inventory.").closest("li")!;
+  await user.click(row);
+  const dialog = screen.getByRole("dialog");
+  await user.click(within(dialog).getByRole("button", { name: "Add images" }));
+  const file = new File(["photo"], "new.jpg", { type: "image/jpeg" });
+  fireEvent.change(row.querySelector("input[type=file]")!, { target: { files: Array(51).fill(file) } });
+
+  expect(await within(dialog).findByText("Checking file limit…")).toBeVisible();
+  await waitFor(() => expect(resolveCheck).toBeTypeOf("function"));
+  resolveCheck("The Free plan allows up to 50 files in an unsent draft.");
+  expect(await within(dialog).findByText(/The Free plan allows up to 50 files/)).toBeVisible();
+  expect(uploadStub.enqueue).not.toHaveBeenCalled();
+  expect(queueData.mutation).not.toHaveBeenCalled();
+});

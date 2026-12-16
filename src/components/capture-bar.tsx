@@ -218,7 +218,7 @@ export function CaptureBar({
           aria-label="Packing note or request"
           disabled={locked}
           placeholder="Drop a box photo, mover quote, or packing note…"
-          className="min-h-11 min-w-0 flex-1 resize-none rounded-lg bg-transparent px-2 py-2 text-base placeholder:text-muted-foreground"
+          className="field-sizing-content min-h-11 min-w-0 flex-1 resize-none rounded-lg bg-transparent px-2 py-2 text-base placeholder:text-muted-foreground"
           wrap={open ? "soft" : "off"}
         />
         <button
