@@ -192,4 +192,28 @@ describe("AiStamp (Micro-Jack 16px, hydration-safe clock, WCAG 2.5.3, landmark p
     await user.tab({ shift: true });
     expect(document.activeElement).toBe(trigger);
   });
+
+  it.each([
+    1e16,
+    -1e16,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+  ])("renders a safe fallback without RangeError when timestamp is invalid (%s)", async (badAt) => {
+    const user = userEvent.setup();
+    render(
+      <main>
+        <AiStamp at={badAt} source="Your AI via MCP" />
+      </main>,
+    );
+
+    const trigger = screen.getByRole("button", {
+      name: "AI provenance — Your AI via MCP",
+    });
+    expect(trigger.querySelector("time")).toBeNull();
+    await user.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Record provenance" });
+    expect(within(dialog).getByText("Unknown time")).toBeInTheDocument();
+  });
 });

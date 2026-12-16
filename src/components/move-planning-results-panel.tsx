@@ -18,6 +18,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { safeIsoTimestamp, safeLocaleTimestamp } from "@/lib/safe-timestamp";
 
 const kindLabels = {
   decision: "Decision",
@@ -181,15 +182,17 @@ export function MovePlanningResultsPanel({
                     provenance={
                       <p className="text-xs">
                         Saved by {stampSource} ·{" "}
-                        <time
-                          dateTime={new Date(
-                            record.provenance.updatedAt,
-                          ).toISOString()}
-                        >
-                          {new Date(
-                            record.provenance.updatedAt,
-                          ).toLocaleString()}
-                        </time>
+                        {safeIsoTimestamp(record.provenance.updatedAt) ? (
+                          <time
+                            dateTime={safeIsoTimestamp(
+                              record.provenance.updatedAt,
+                            )}
+                          >
+                            {safeLocaleTimestamp(record.provenance.updatedAt)}
+                          </time>
+                        ) : (
+                          <span>—</span>
+                        )}
                       </p>
                     }
                   />

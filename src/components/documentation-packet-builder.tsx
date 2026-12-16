@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useHashTab } from "@/components/use-hash-tab";
+import { safeIsoTimestamp, safeLocaleTimestamp } from "@/lib/safe-timestamp";
 import {
   documentationFieldOptions,
   documentationImageRuleOptions,
@@ -1106,13 +1107,15 @@ export function DocumentationPacketBuilder({
                                   "Scoped packet"}{" "}
                                 - {comment.role} - {comment.tokenPreview}
                               </span>
-                              <time
-                                dateTime={new Date(
-                                  comment.createdAt,
-                                ).toISOString()}
-                              >
-                                {new Date(comment.createdAt).toLocaleString()}
-                              </time>
+                              {safeIsoTimestamp(comment.createdAt) ? (
+                                <time
+                                  dateTime={safeIsoTimestamp(comment.createdAt)}
+                                >
+                                  {safeLocaleTimestamp(comment.createdAt)}
+                                </time>
+                              ) : (
+                                <span>—</span>
+                              )}
                             </div>
                             <p className="mt-1 whitespace-pre-wrap">
                               {comment.body}

@@ -22,7 +22,44 @@ import { WalkthroughStartPanel, type StartStatus } from "./start-panel";
 
 // Half the relay link lifetime, so every link on screen has at least five minutes left.
 const URL_EPOCH_MS = 5 * 60_000;
+const CLOCK_TICK_MS = 60_000;
 const subscribeNever = () => () => undefined;
+
+let walkthroughClockNow: number | null = null;
+let walkthroughClockTimer: ReturnType<typeof setInterval> | null = null;
+const walkthroughClockListeners = new Set<() => void>();
+
+function subscribeWalkthroughClock(listener: () => void) {
+  walkthroughClockListeners.add(listener);
+  if (walkthroughClockTimer === null) {
+    walkthroughClockNow = Date.now();
+    walkthroughClockTimer = setInterval(() => {
+      walkthroughClockNow = Date.now();
+      for (const cb of walkthroughClockListeners) cb();
+    }, CLOCK_TICK_MS);
+  }
+  return () => {
+    walkthroughClockListeners.delete(listener);
+    if (walkthroughClockListeners.size === 0) {
+      if (walkthroughClockTimer !== null) {
+        clearInterval(walkthroughClockTimer);
+        walkthroughClockTimer = null;
+      }
+      walkthroughClockNow = null;
+    }
+  };
+}
+
+function getClientWalkthroughClock(): number {
+  if (walkthroughClockNow === null) {
+    walkthroughClockNow = Date.now();
+  }
+  return walkthroughClockNow;
+}
+
+function getServerWalkthroughClock(): null {
+  return null;
+}
 const WalkthroughReview = lazy(() => import("../../../lib/walkthroughV2/WalkthroughReview")
   .then(({ WalkthroughReview }) => ({ default: WalkthroughReview })));
 
@@ -45,12 +82,18 @@ function progressLabel(progress: CaptureProgress) {
 export function WalkthroughWorkspacePage() {
   const { householdId, moveId } = useMoveWorkspace();
   const ready = useMemo(() => (householdId && moveId ? { householdId, moveId } : null), [householdId, moveId]);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const tick = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(tick); }, []);
-  const urlEpoch = Math.floor(now / URL_EPOCH_MS);
+  const now = useSyncExternalStore(
+    subscribeWalkthroughClock,
+    getClientWalkthroughClock,
+    getServerWalkthroughClock,
+  );
+  const urlEpoch = now !== null ? Math.floor(now / URL_EPOCH_MS) : null;
 
   const policy = useQuery(api.walkthroughs.capturePolicy, ready ?? "skip");
-  const gallery = useQuery(api.walkthroughs.gallery, ready ? { ...ready, urlEpoch } : "skip");
+  const gallery = useQuery(
+    api.walkthroughs.gallery,
+    ready && urlEpoch !== null ? { ...ready, urlEpoch } : "skip",
+  );
   const [keeping, setKeeping] = useState<{ walkthroughId: string; frameNumbers: number[] } | null>(null);
   const targets = useQuery(api.walkthroughs.keepTargets, ready && keeping ? ready : "skip");
 
@@ -252,7 +295,7 @@ export function WalkthroughWorkspacePage() {
         </div>
       ) : null}
 
-      {gallery ? (
+      {gallery && now !== null ? (
         <RescueGalleryView
           walkthroughs={gallery.walkthroughs}
           now={now}

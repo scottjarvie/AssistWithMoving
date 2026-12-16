@@ -12,7 +12,7 @@ import { ApiKeyManager } from "./api-key-manager";
 import { CopyTextButton } from "./copy-text-button";
 import { StepPager } from "./step-pager";
 import { Button } from "./ui/button";
-import { When } from "./when";
+import { parseWhenMs, safeIsoTimestamp, When } from "./when";
 
 const labels: Record<string, string> = {
   "moving.suggestions.propose": "Propose suggestions",
@@ -47,11 +47,10 @@ function moment(value: number | null) {
       : "Saved date is outside the supported range";
 }
 function dateInput(value: number | null) {
-  return value === null || !Number.isFinite(new Date(value).getTime())
-    ? ""
-    : new Date(value - new Date(value).getTimezoneOffset() * 60000)
-        .toISOString()
-        .slice(0, 16);
+  const safe = parseWhenMs(value);
+  if (safe === null) return "";
+  const iso = safeIsoTimestamp(safe - new Date(safe).getTimezoneOffset() * 60000);
+  return iso ? iso.slice(0, 16) : "";
 }
 export function buildManualQueueBrief(moveTitle: string | null) {
   return `Assist With Moving — manual Queue brief\nMove: ${moveTitle ?? "(name the move)"}\nYou are not connected. Work only from what I paste below.\nWhat I need: (one piece of work)\nWhat I already know: (notes and evidence)\nAsk the smallest necessary question. Return Summary, Result, Assumptions, Sources with links and dates, and Next step. I will save the result myself.`;

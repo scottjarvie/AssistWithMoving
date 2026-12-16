@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { parseWhenMs, safeIsoTimestamp } from "@/lib/safe-timestamp";
 import type { MovingUsageData } from "../../../convex/adminCommandCenter";
 import {
   AdminDailyBars, AdminEmpty, AdminLed, AdminQuotaBar, AdminSection, AdminUsageHeader, AdminUsersView,
@@ -96,8 +97,10 @@ export function MovingUsageReport({ dataByPeriod, generatedAt, storage, topAccou
                     <span className="acc-strong">{upload.accountLabel}</span>
                     <span className="acc-muted">{upload.fileKind} · {formatBytesCompact(upload.bytes)} · {upload.state}</span>
                   </span>
-                  <time className="acc-muted" dateTime={new Date(upload.startedAt).toISOString()}>
-                    {formatPastTime(upload.startedAt, generatedAt)}
+                  <time className="acc-muted" dateTime={safeIsoTimestamp(upload.startedAt)}>
+                    {parseWhenMs(upload.startedAt) === null
+                      ? "—"
+                      : formatPastTime(upload.startedAt, parseWhenMs(generatedAt))}
                   </time>
                 </li>
               ))}
@@ -120,7 +123,8 @@ function UsageWindowCell({ days, record }: { days: number; record?: { added: num
 }
 
 export function MovingUsersReport({ users, generatedAt }: { users: readonly AdminUserRow[]; generatedAt: number }) {
-  const [clock, setClock] = useState(generatedAt);
+  const safeGeneratedAt = parseWhenMs(generatedAt);
+  const [clock, setClock] = useState<number | null>(safeGeneratedAt);
   useEffect(() => {
     const tick = () => setClock(Date.now());
     const first = window.setTimeout(tick, 0);
@@ -130,12 +134,16 @@ export function MovingUsersReport({ users, generatedAt }: { users: readonly Admi
       window.clearInterval(timer);
     };
   }, []);
+  const now =
+    safeGeneratedAt !== null && clock !== null
+      ? Math.max(safeGeneratedAt, clock)
+      : (clock ?? safeGeneratedAt ?? Number.NaN);
   return (
     <>
       <p className="acc-footnote moving-admin-report-note">
         Records shows how many households each account owns. A count of 65 means at least 65. A dash means the B2 storage reading is unavailable.
       </p>
-      <AdminUsersView users={users} now={Math.max(generatedAt, clock)} generatedAt={generatedAt} />
+      <AdminUsersView users={users} now={now} generatedAt={safeGeneratedAt ?? undefined} />
     </>
   );
 }
