@@ -183,6 +183,8 @@ npm run verify:launch # all of the above + build, in sequence
 
 Merging to `main` on GitHub **is** the production deploy (Vercel builds and ships automatically, and prod Convex functions deploy with it). There is no separate release step — so `main` must always be green: run `npm run check` before merging. CI's unit-test job is informational, so the local check is the one that catches a failing test.
 
+**Backup before every merge.** Every merge to `main` deploys prod Convex (`fine-crocodile-51`) through the Vercel build. Immediately before a merge (or a batched merge train), take a table export on the operator box: `npx convex export --deployment fine-crocodile-51 --path /home/jarvie/code/_backups/AssistWithMoving/<UTC-timestamp>.zip` (folder mode 700, outside any repo; never commit, upload or share it; add `--include-file-storage` only when the change touches file storage). Keep at least the latest export; delete exports older than 7 days once a newer one exists.
+
 The AI merges and deploys routine work after previewing it locally ([Core Philosophy §16.6](https://github.com/scottjarvie/assistwithlife/blob/main/planning/assist-with-sites-core-philosophy.md#166-delivering-changes-localhost-first-then-merge)). Vercel builds only `main` and branches named `preview/*`; push to a `preview/` branch when a preview link is wanted. Draft pull requests skip the CI jobs until marked ready.
 
 ## Conventions
