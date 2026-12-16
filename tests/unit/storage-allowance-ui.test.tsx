@@ -132,3 +132,27 @@ it("R4 unknown batch totals preserve numeric compatibility through real person a
   expect(reply.structuredContent).toEqual(refusal); expect(reply.isError).toBe(true);
   expect(reply.content[0].text).toContain("full batch total is unknown"); expect(reply.content[0].text).toContain("100"); expect(reply.content[0].text).toBe(mcpLimitText(refusal).replace("needs ", "needs at least ") + " The full batch total is unknown.");
 });
+
+it.each([
+  1e16,
+  -1e16,
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+])("StorageAdmin renders safe fallbacks for invalid event and audit timestamps (%s) without RangeError", (badAt) => {
+  const query = vi.mocked(convexHooks.useQuery).mockReturnValue({
+    settings: null,
+    effectiveSite: { planStoredBytes: { free: 100 }, maxFileBytes: { image: 100 }, mcpBatchMaxItems: 5, mcpBatchMaxBytes: 100 },
+    people: [],
+    audit: [{ _id: "audit-bad", at: badAt, field: "enforcement", before: "off", after: "warn", reason: "Bad timestamp audit" }],
+    events: [{ _id: "event-bad", at: badAt, ownerId: "synthetic-owner", mode: "on", source: "begin", limit: "storedBytesPerUser", used: 90, requested: 20, remaining: 10, cap: 100 }],
+  } as never);
+  const mutation = vi.mocked(convexHooks.useMutation).mockReturnValue(vi.fn() as never);
+  try {
+    render(<StorageAdmin />);
+    expect(screen.getByText(/— · Account …ic-owner · on · begin/)).toBeInTheDocument();
+    expect(screen.getByText(/— · enforcement · off → warn · Bad timestamp audit/)).toBeInTheDocument();
+  } finally {
+    query.mockReset();
+    mutation.mockReset();
+  }
+});

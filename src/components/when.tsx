@@ -12,9 +12,15 @@ import { createPortal } from "react-dom";
 
 import { shortTime } from "@/components/ai-stamp";
 import { findSafePortalContainer } from "@/components/ui/portal-container";
+import {
+  parseWhenMs,
+  safeIsoTimestamp,
+  type WhenInput,
+} from "@/lib/safe-timestamp";
 import { cn } from "@/lib/utils";
 
-const MAX_DATE_MS = 8.64e15;
+export { parseWhenMs, safeIsoTimestamp, type WhenInput };
+
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const REFRESH_INTERVAL_MS = 60_000;
 const VIEWPORT_PADDING = 8;
@@ -26,30 +32,6 @@ const utcFormatter = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   year: "numeric",
 });
-
-export type WhenInput = number | string | Date | null | undefined;
-
-export function parseWhenMs(at: WhenInput): number | null {
-  if (at === null || at === undefined) return null;
-
-  let ms: number;
-  if (typeof at === "number") {
-    ms = at;
-  } else if (at instanceof Date) {
-    ms = at.getTime();
-  } else if (typeof at === "string") {
-    const trimmed = at.trim();
-    if (!trimmed) return null;
-    ms = Date.parse(trimmed);
-  } else {
-    return null;
-  }
-
-  if (!Number.isFinite(ms) || Math.abs(ms) > MAX_DATE_MS) {
-    return null;
-  }
-  return ms;
-}
 
 export function formatWhenUtc(ms: number): string {
   const safe = parseWhenMs(ms);

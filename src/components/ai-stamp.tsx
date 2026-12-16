@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { parseWhenMs, safeIsoTimestamp } from "@/lib/safe-timestamp";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
@@ -53,16 +54,19 @@ function useHydrationSafeNow(): number | null {
 }
 
 export function shortTime(time: number, now: number) {
-  const minutes = Math.max(0, Math.floor((now - time) / 60000));
+  const safeTime = parseWhenMs(time);
+  const safeNow = parseWhenMs(now);
+  if (safeTime === null || safeNow === null) return "";
+  const minutes = Math.max(0, Math.floor((safeNow - safeTime) / 60000));
   if (minutes < 1) return "now";
   if (minutes < 60) return minutes + "m ago";
   if (minutes < 1440) return Math.floor(minutes / 60) + "h ago";
   if (minutes < 43200) return Math.floor(minutes / 1440) + "d ago";
-  return new Date(time).toLocaleDateString(undefined, {
+  return new Date(safeTime).toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
     year:
-      new Date(time).getFullYear() !== new Date(now).getFullYear()
+      new Date(safeTime).getFullYear() !== new Date(safeNow).getFullYear()
         ? "numeric"
         : undefined,
   });
@@ -86,8 +90,9 @@ export function AiStamp({ at, source }: { at: number; source: string }) {
     setTip(false);
   }
 
-  const iso = new Date(at).toISOString();
-  const clock = now === null ? null : shortTime(at, now);
+  const safeAt = parseWhenMs(at);
+  const iso = safeIsoTimestamp(safeAt);
+  const clock = now === null || safeAt === null ? null : shortTime(safeAt, now);
   const accessibleLabel = clock
     ? `${clock} — AI provenance — ${source}`
     : `AI provenance — ${source}`;
@@ -167,11 +172,15 @@ export function AiStamp({ at, source }: { at: number; source: string }) {
         className="max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-16px)] overflow-auto text-sm wrap-anywhere"
       >
         <p>{source}</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          <time dateTime={iso}>
-            {now === null ? iso : new Date(at).toLocaleString()}
-          </time>
-        </p>
+        {safeAt !== null ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            <time dateTime={iso}>
+              {now === null ? iso : new Date(safeAt).toLocaleString()}
+            </time>
+          </p>
+        ) : (
+          <p className="mt-1 text-xs text-muted-foreground">Unknown time</p>
+        )}
       </PopoverContent>
     </Popover>
   );

@@ -1,7 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { AdminSiteStoryView } from "../../src/components/admin/commandCenter/AdminCommandCenter";
+import {
+  AdminPageHeader,
+  AdminSiteStoryView,
+  AdminUsageHeader,
+} from "../../src/components/admin/commandCenter/AdminCommandCenter";
 import { MovingUsageReport, MovingUsersReport } from "../../src/components/admin/moving-admin-reports";
 import story from "../../src/lib/admin/siteStory.json";
 
@@ -64,5 +68,82 @@ it("keeps the Users table's records, storage, and relative activity readable", (
   expect(within(row).getByRole("cell", { name: "2" })).toBeVisible();
   expect(within(row).getByRole("cell", { name: "—" })).toBeVisible();
   act(() => vi.advanceTimersByTime(120_000));
+  expect(within(row).getByRole("cell", { name: "2 min ago" })).toBeVisible();
+});
+
+it.each([
+  1e16,
+  -1e16,
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+  Number.NEGATIVE_INFINITY,
+])("hardened AdminCommandCenter headers ignore out-of-range or non-finite generatedAt=%s without RangeError", (badGeneratedAt) => {
+  const { container, unmount } = render(
+    <>
+      <AdminPageHeader title="Overview" generatedAt={badGeneratedAt} />
+      <AdminUsageHeader generatedAt={badGeneratedAt} period="30d" />
+    </>,
+  );
+  expect(container.querySelector("time")).toBeNull();
+  expect(screen.getByRole("heading", { name: "Overview" })).toBeVisible();
+  unmount();
+});
+
+it.each([
+  1e16,
+  -1e16,
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+])("MovingUsageReport and MovingUsersReport survive invalid timestamps (%s) without RangeError", (badMs) => {
+  vi.useFakeTimers();
+  const now = Date.parse("2026-12-14T12:00:00Z");
+  vi.setSystemTime(now);
+  const { container } = render(
+    <>
+      <MovingUsageReport
+        generatedAt={badMs}
+        storage={{ b2Bytes: null, measuredAt: null }}
+        topAccounts={[]}
+        failingUploads={[
+          {
+            id: "u1",
+            accountLabel: "Test household",
+            fileKind: "photo",
+            bytes: 1200,
+            state: "failed",
+            startedAt: badMs,
+          },
+        ]}
+        dataByPeriod={{
+          "7d": { recordsByType: [], daily: [] },
+          "30d": { recordsByType: [], daily: [] },
+        }}
+      />
+      <MovingUsersReport
+        generatedAt={badMs}
+        users={[
+          {
+            id: "u-bad-clock",
+            displayName: "Bad Clock User",
+            email: null,
+            plan: "free",
+            joinedAt: now,
+            lastSeenAt: now - 120_000,
+            recordCount: 1,
+            storedBytes: 100,
+            quotaBytes: 1000,
+            aiConnections: 0,
+          },
+        ]}
+      />
+    </>,
+  );
+  const times = container.querySelectorAll("time");
+  for (const el of times) {
+    expect(el.getAttribute("dateTime")).toBeNull();
+  }
+  expect(screen.getByText("Test household")).toBeVisible();
+  act(() => vi.advanceTimersByTime(10));
+  const row = screen.getByRole("row", { name: /Bad Clock User/ });
   expect(within(row).getByRole("cell", { name: "2 min ago" })).toBeVisible();
 });
