@@ -122,4 +122,71 @@ describe("WalkthroughWorkspacePage hydration-safe live clock", () => {
     unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("refreshes the shared clock immediately on focus, pageshow, and visibilitychange resume and cleans up all listeners", () => {
+    vi.useFakeTimers();
+    const t0 = Date.UTC(2026, 11, 15, 12, 0, 0);
+    vi.setSystemTime(t0);
+
+    useQueryMock.mockImplementation((_ref: unknown, args: unknown) => {
+      if (args === "skip") return undefined;
+      if (typeof args === "object" && args !== null && "urlEpoch" in args) {
+        return { walkthroughs: [] };
+      }
+      return { plan: "free", maxSeconds: 180, openWalkthroughs: 0, maxOpenWalkthroughs: 5 };
+    });
+
+    const addWindowSpy = vi.spyOn(window, "addEventListener");
+    const removeWindowSpy = vi.spyOn(window, "removeEventListener");
+    const addDocSpy = vi.spyOn(document, "addEventListener");
+    const removeDocSpy = vi.spyOn(document, "removeEventListener");
+
+    const { unmount } = render(<WalkthroughWorkspacePage />);
+
+    const latestEpoch = () =>
+      useQueryMock.mock.calls
+        .map(([, args]) => args)
+        .filter((args): args is { urlEpoch: number } => typeof args === "object" && args !== null && "urlEpoch" in args)
+        .at(-1)?.urlEpoch;
+
+    const epoch0 = Math.floor(t0 / (5 * 60_000));
+    expect(latestEpoch()).toBe(epoch0);
+
+    // Advance clock 55 minutes WITHOUT firing timers, then resume via focus
+    const t1 = t0 + 55 * 60_000;
+    vi.setSystemTime(t1);
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(latestEpoch()).toBe(Math.floor(t1 / (5 * 60_000)));
+
+    // Advance another 10 minutes, resume via pageshow
+    const t2 = t1 + 10 * 60_000;
+    vi.setSystemTime(t2);
+    act(() => {
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    expect(latestEpoch()).toBe(Math.floor(t2 / (5 * 60_000)));
+
+    // Advance another 10 minutes, resume via visibilitychange (visible)
+    const t3 = t2 + 10 * 60_000;
+    vi.setSystemTime(t3);
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(latestEpoch()).toBe(Math.floor(t3 / (5 * 60_000)));
+
+    const focusHandler = addWindowSpy.mock.calls.find(([type]) => type === "focus")?.[1];
+    const pageshowHandler = addWindowSpy.mock.calls.find(([type]) => type === "pageshow")?.[1];
+    const visibilityHandler = addDocSpy.mock.calls.find(([type]) => type === "visibilitychange")?.[1];
+    expect(focusHandler).toBeDefined();
+    expect(pageshowHandler).toBeDefined();
+    expect(visibilityHandler).toBeDefined();
+
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(removeWindowSpy).toHaveBeenCalledWith("focus", focusHandler);
+    expect(removeWindowSpy).toHaveBeenCalledWith("pageshow", pageshowHandler);
+    expect(removeDocSpy).toHaveBeenCalledWith("visibilitychange", visibilityHandler);
+  });
 });

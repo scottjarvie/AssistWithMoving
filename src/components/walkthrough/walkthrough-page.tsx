@@ -29,14 +29,31 @@ let walkthroughClockNow: number | null = null;
 let walkthroughClockTimer: ReturnType<typeof setInterval> | null = null;
 const walkthroughClockListeners = new Set<() => void>();
 
+function refreshWalkthroughClock() {
+  const next = Date.now();
+  if (walkthroughClockNow === next) return;
+  walkthroughClockNow = next;
+  for (const cb of walkthroughClockListeners) cb();
+}
+
+function handleWalkthroughVisibilityChange() {
+  if (typeof document !== "undefined" && document.visibilityState === "visible") {
+    refreshWalkthroughClock();
+  }
+}
+
 function subscribeWalkthroughClock(listener: () => void) {
   walkthroughClockListeners.add(listener);
+  walkthroughClockNow = Date.now();
   if (walkthroughClockTimer === null) {
-    walkthroughClockNow = Date.now();
-    walkthroughClockTimer = setInterval(() => {
-      walkthroughClockNow = Date.now();
-      for (const cb of walkthroughClockListeners) cb();
-    }, CLOCK_TICK_MS);
+    walkthroughClockTimer = setInterval(refreshWalkthroughClock, CLOCK_TICK_MS);
+    if (typeof window !== "undefined") {
+      window.addEventListener("focus", refreshWalkthroughClock);
+      window.addEventListener("pageshow", refreshWalkthroughClock);
+    }
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleWalkthroughVisibilityChange);
+    }
   }
   return () => {
     walkthroughClockListeners.delete(listener);
@@ -44,6 +61,13 @@ function subscribeWalkthroughClock(listener: () => void) {
       if (walkthroughClockTimer !== null) {
         clearInterval(walkthroughClockTimer);
         walkthroughClockTimer = null;
+      }
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", refreshWalkthroughClock);
+        window.removeEventListener("pageshow", refreshWalkthroughClock);
+      }
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleWalkthroughVisibilityChange);
       }
       walkthroughClockNow = null;
     }
