@@ -68,7 +68,12 @@ export type PackingManifest = {
   };
 };
 
-export const UNASSIGNED_ROOM_KEY = "no-room";
+/**
+ * Boxes with no destination room. Named rooms always start with
+ * `ROOM_KEY_PREFIX`, so no room name can ever produce this key.
+ */
+export const UNASSIGNED_ROOM_KEY = "none";
+const ROOM_KEY_PREFIX = "r:";
 export const MANIFEST_STATE_LABEL: Record<ManifestBoxState, string> = {
   open: "open",
   packed: "packed",
@@ -100,16 +105,16 @@ function cleanRoom(value?: string | null) {
   return trimmed ? trimmed : undefined;
 }
 
-/** Stable, URL-safe key for a destination room ("Main bedroom" → "main-bedroom"). */
+/**
+ * Collision-proof key for a destination room: the room's own name, folded
+ * only for case, spacing and Unicode form ("Main  Bedroom " and "main bedroom"
+ * are one room; "Suite 1.2" and "Suite 1/2" stay two). It round-trips through
+ * the packet URL (`room=`), so it never drops characters.
+ */
 export function manifestRoomKey(room?: string | null) {
   const name = cleanRoom(room);
   if (!name) return UNASSIGNED_ROOM_KEY;
-  const slug = name
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
-    .replace(/^-+|-+$/g, "");
-  return slug && slug !== UNASSIGNED_ROOM_KEY ? slug : `room-${slug || "x"}`;
+  return `${ROOM_KEY_PREFIX}${name.normalize("NFC").toLowerCase()}`;
 }
 
 const READY: ReadonlySet<ManifestBoxState> = new Set([

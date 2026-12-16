@@ -3,12 +3,18 @@
 /**
  * The packing manifest for one move, framed for a working page (home, move
  * summary, Packets). It reuses the page's `boxes.listForMove` result, so it
- * adds no query. Each room opens the mover packet on that room; the amber
- * count opens it on the boxes that need handling.
+ * adds only a yes/no access check. Each room opens the mover packet on that
+ * room and the amber count opens it on the boxes that need handling, but only
+ * for people who can open the packet: a guest sees the same plan without
+ * links they could not follow.
  */
 import Link from "next/link";
+import { useQuery } from "convex/react";
 import { ChevronRight } from "lucide-react";
 import { useMemo } from "react";
+
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { PackingManifestFrame } from "@/components/packing-manifest/packing-manifest";
@@ -40,8 +46,12 @@ export function MoveManifestPanel({
     () => (boxes ? buildPackingManifest(manifestInputsFromBoxList(boxes)) : null),
     [boxes],
   );
+  const canOpenPacket = useQuery(api.moverPackets.canReadPacket, {
+    householdId: householdId as Id<"households">,
+    moveId: moveId as Id<"moves">,
+  });
 
-  if (!manifest) {
+  if (!manifest || canOpenPacket === undefined) {
     // Holds the plan's footprint so the page does not jump when boxes arrive.
     return (
       <div role="status" aria-label="Loading packing manifest" className="space-y-2">
@@ -59,10 +69,10 @@ export function MoveManifestPanel({
       manifest={manifest}
       title={title}
       headingId={headingId}
-      roomHref={(room) => packetPath({ room: room.key })}
-      handlingHref={packetPath({ handlingOnly: true })}
+      roomHref={canOpenPacket ? (room) => packetPath({ room: room.key }) : undefined}
+      handlingHref={canOpenPacket ? packetPath({ handlingOnly: true }) : undefined}
       action={
-        manifest.totals.boxes ? (
+        canOpenPacket && manifest.totals.boxes ? (
           <Link
             href={packetPath()}
             className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-sm font-medium text-primary underline-offset-4 hover:underline"

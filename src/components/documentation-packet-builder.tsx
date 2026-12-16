@@ -38,6 +38,7 @@ import {
 import { buildClaimPacketPath } from "@/lib/claim-packet";
 import { buildPcsPacketPath } from "@/lib/pcs-packet";
 import { buildEmployerPacketPath } from "@/lib/employer-packet";
+import { useShortViewport } from "@/lib/use-short-viewport";
 import {
   buildSubManifestPath,
   subManifestKindForProfileType,
@@ -243,6 +244,7 @@ export function DocumentationPacketBuilder({
   const [draftDestinationFilter, setDraftDestinationFilter] = useState("");
   const [linkRole, setLinkRole] = useState<ShareLinkRole>("viewer");
   const [expiresInDays, setExpiresInDays] = useState("30");
+  const shortViewport = useShortViewport();
   const [createdToken, setCreatedToken] = useState<string | null>(null);
   const [packetTask, setPacketTask] = useHashTab<PacketBuilderTask>(
     "configure",
@@ -617,6 +619,7 @@ export function DocumentationPacketBuilder({
             type="button"
             size="sm"
             variant="outline"
+            className="h-auto min-h-8 max-w-full whitespace-normal"
             disabled={
               !moveId || !missingMoveProfiles.length || busy === "ensure"
             }
@@ -632,15 +635,15 @@ export function DocumentationPacketBuilder({
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-2">
           <Stat label="Profiles" value={activeProfiles.length} />
           <Stat label="Active links" value={activeLinks.length} />
           <Stat label="Missing defaults" value={missingMoveProfiles.length} />
         </div>
 
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 lg:grid-cols-[minmax(0,1fr)_220px]">
+        <div className="flex flex-wrap gap-2">
           <select
-            className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-10 min-w-0 grow basis-48 rounded-md border border-input bg-background px-3 text-sm"
             value={profileType}
             aria-label="Documentation profile type"
             onChange={(event) =>
@@ -655,6 +658,7 @@ export function DocumentationPacketBuilder({
           </select>
           <Button
             type="button"
+            className="h-auto min-h-10 grow whitespace-normal sm:grow-0 lg:basis-[220px]"
             disabled={!moveId || busy === `create-${profileType}`}
             onClick={() => void handleCreateProfile()}
           >
@@ -678,8 +682,8 @@ export function DocumentationPacketBuilder({
             <Skeleton className="h-16 w-5/6" />
           </div>
         ) : activeProfiles.length ? (
-          <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
-            <div className="grid grid-cols-2 gap-2 xl:grid-cols-1 xl:content-start">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))] gap-2 xl:grid-cols-1 xl:content-start">
               {activeProfiles.map((profile) => (
                 <button
                   key={profile._id}
@@ -712,7 +716,9 @@ export function DocumentationPacketBuilder({
                 }
                 className="gap-4"
               >
-                <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-4">
+                {/* Two tabs a row on a phone, four on a desk, one a row at
+                    large text sizes: the grid stacks before it clips. */}
+                <TabsList className="grid h-auto w-full grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))]">
                     {packetBuilderTasks.map((task) => {
                       const active = packetTask === task.value;
                       const count = packetTaskCounts[task.value];
@@ -725,7 +731,7 @@ export function DocumentationPacketBuilder({
                             task.value,
                             count,
                           )}`}
-                          className="min-h-11 gap-2"
+                          className="h-auto min-h-11 gap-2 whitespace-normal"
                         >
                           <span>{task.label}</span>
                           <Badge
@@ -747,7 +753,7 @@ export function DocumentationPacketBuilder({
                   id="packet-configure"
                   className="space-y-4"
                 >
-                  <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px]">
+                  <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1fr)_220px]">
                     <Input
                       value={effectiveName}
                       onChange={(event) => {
@@ -757,7 +763,7 @@ export function DocumentationPacketBuilder({
                       aria-label="Packet profile name"
                     />
                     <select
-                      className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                      className="h-10 min-w-0 rounded-md border border-input bg-background px-3 text-sm"
                       value={effectiveImageRule}
                       aria-label="Documentation image rule"
                       onChange={(event) => {
@@ -775,7 +781,7 @@ export function DocumentationPacketBuilder({
                     </select>
                   </div>
 
-                  <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
                     <OptionGroup
                       title="Fields"
                       options={documentationFieldOptions}
@@ -812,7 +818,7 @@ export function DocumentationPacketBuilder({
 
                   <div className="rounded-md border border-border p-3">
                     <h3 className="text-sm font-medium">Filters</h3>
-                    <div className="mt-3 grid gap-3 md:grid-cols-2">
+                    <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
                       <Input
                         value={effectiveRoomFilter}
                         onChange={(event) => {
@@ -843,7 +849,7 @@ export function DocumentationPacketBuilder({
                         </Badge>
                       ))}
                     </div>
-                    <div className="mt-3 grid gap-3 md:grid-cols-2">
+                    <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
                       <PreviewList
                         title="Hidden sensitive fields"
                         values={preview.hiddenSensitiveFields}
@@ -872,11 +878,18 @@ export function DocumentationPacketBuilder({
                   </div>
 
                   {/* Thumb-reachable on a phone: the bar rides above the tab bar
-                      while the form scrolls, and sits inline on a desk. */}
-                  <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-10 flex gap-2 rounded-lg border border-border bg-background/95 p-2 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+                      while the form scrolls, and sits inline on a desk or when
+                      large text leaves no room for a pinned bar. */}
+                  <div
+                    className={`z-10 flex flex-wrap gap-2 rounded-lg border border-border bg-background/95 p-2 lg:static lg:border-0 lg:bg-transparent lg:p-0 ${
+                      shortViewport
+                        ? ""
+                        : "sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] backdrop-blur lg:backdrop-blur-none"
+                    }`}
+                  >
                     <Button
                       type="button"
-                      className="flex-1 lg:flex-none"
+                      className="h-auto min-h-11 grow basis-32 whitespace-normal lg:grow-0 lg:basis-auto"
                       disabled={busy === "save" || !effectiveFields.length}
                       onClick={() => void handleSaveProfile()}
                     >
@@ -885,6 +898,7 @@ export function DocumentationPacketBuilder({
                     <Button
                       type="button"
                       variant="outline"
+                      className="h-auto min-h-11 grow whitespace-normal lg:grow-0"
                       disabled={busy === `archive-${selectedProfile._id}`}
                       onClick={() =>
                         void handleArchiveProfile(selectedProfile._id)
@@ -1349,7 +1363,7 @@ function OptionGroup<TValue extends string>({
   return (
     <div className="rounded-md border border-border p-3">
       <h3 className="text-sm font-medium">{title}</h3>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
         {options.map(([value, label]) => (
           <label key={value} className="flex pointer-coarse:min-h-11 items-center gap-2 text-sm">
             <input

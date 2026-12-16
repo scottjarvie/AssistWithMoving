@@ -8,6 +8,7 @@ const apiMock = vi.hoisted(() => ({
   moveQuestions:{summaryForMove:"questions"}, queue:{counts:"queue"},
   transportResources: { listForMove: "transportResources.listForMove" },
   moves: { householdMemberCount: "moves.householdMemberCount" },
+  moverPackets: { canReadPacket: "moverPackets.canReadPacket" },
 }));
 
 // Reconfigured per test before render.
@@ -36,6 +37,7 @@ vi.mock("convex/react", () => ({
   useQuery: (query: string) =>
     query === "boxes" || query === "items" ? [] :
     query === "queue" ? {waitingForAi:3,working:1} :
+    query === apiMock.moverPackets.canReadPacket ? true :
     query === "questions" ? {counts:{openPrompts:4,critical:2}, topPrompts:[{question:"How far is the move?"}]} :
     query === apiMock.transportResources.listForMove
       ? state.transport

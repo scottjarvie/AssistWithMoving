@@ -158,7 +158,7 @@ function RoomBlock({
   const head = (
     <>
       <span className="sr-only">{spoken}</span>
-      <span className="pm-room-name" aria-hidden="true">
+      <span className="pm-room-name" dir="auto" aria-hidden="true">
         {room.name}
       </span>
       <span className="pm-room-count" aria-hidden="true">

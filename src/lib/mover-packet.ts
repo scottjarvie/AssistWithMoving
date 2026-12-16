@@ -21,8 +21,26 @@ export function buildMoverPacketPath({
   return `/app/mover-packet?${params.toString()}`;
 }
 
-export function moverPacketFilename(mode: MoverPacketMode) {
-  return `assistwithmoving-mover-${mode}.csv`;
+/**
+ * The CSV name says what the copy covers: `…-owner.csv` for the whole packet,
+ * `…-owner-kitchen-needs-handling.csv` for one room's handling boxes.
+ */
+export function moverPacketFilename(
+  mode: MoverPacketMode,
+  scope?: { roomName?: string | null; handlingOnly?: boolean },
+) {
+  const parts = [`assistwithmoving-mover-${mode}`];
+  if (scope?.roomName) {
+    const room = scope.roomName
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40);
+    parts.push(room || "room");
+  }
+  if (scope?.handlingOnly) parts.push("needs-handling");
+  return `${parts.join("-")}.csv`;
 }
 
 /** The one-word mode name for the phone toolbar. */

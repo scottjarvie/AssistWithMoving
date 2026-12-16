@@ -4,14 +4,47 @@ import type { Doc } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import { boxVolumeCuFt } from "./lib/estimateEngine";
 import {
-  buildMoverReadinessChecklist,
   moverBoxExceptionLevel,
   moverFlagsForItem,
   shouldShowMoverContents,
   shouldShowMoverPrivateFields,
+  summarizeMoverPacketBoxes,
   type MoverPacketMode,
 } from "./lib/moverPacket";
+import { AuthenticationRequiredError, AuthorizationError } from "./lib/auth";
 import { requireMovePermission } from "./lib/permissions";
+
+/**
+ * Read-only yes/no: may the signed-in viewer open this move's mover packet?
+ * Guests (inventory:read only) can see the packing manifest but not the
+ * packet, so the manifest hides its packet links when this is false. It
+ * reveals nothing beyond the caller's own access and grants nothing.
+ */
+export const canReadPacket = query({
+  args: {
+    householdId: v.id("households"),
+    moveId: v.id("moves"),
+  },
+  handler: async (ctx, args) => {
+    try {
+      await requireMovePermission(
+        ctx,
+        args.householdId,
+        args.moveId,
+        "documentation:read"
+      );
+      return true;
+    } catch (error) {
+      if (
+        error instanceof AuthorizationError ||
+        error instanceof AuthenticationRequiredError
+      ) {
+        return false;
+      }
+      throw error;
+    }
+  },
+});
 
 export const getForMove = query({
   args: {
@@ -129,18 +162,6 @@ export const getForMove = query({
         ],
       };
     });
-    const summary = {
-      boxCount: packetBoxes.length,
-      itemCount: packetBoxes.reduce((total, box) => total + box.itemCount, 0),
-      clearCount: packetBoxes.filter((box) => box.exceptionLevel === "clear")
-        .length,
-      attentionCount: packetBoxes.filter(
-        (box) => box.exceptionLevel === "attention"
-      ).length,
-      blockerCount: packetBoxes.filter((box) => box.exceptionLevel === "blocker")
-        .length,
-      unassignedCount: packetBoxes.filter((box) => !box.assignedResource).length,
-    };
     const visibility = {
       contentsShown: showContents,
       privateFieldsShown: showPrivate,
@@ -148,32 +169,10 @@ export const getForMove = query({
       serialsHidden: !showPrivate,
       privateNotesHidden: !showPrivate,
     };
-    const handoffReadyStatuses = new Set([
-      "packed",
-      "sealed",
-      "staged",
-      "loaded",
-      "delivered",
-      "missing",
-      "damaged",
-    ]);
-    const readinessChecklist = buildMoverReadinessChecklist({
-      mode,
-      visibility,
-      summary,
-      counts: {
-        boxesWithoutDestinationCount: packetBoxes.filter(
-          (box) => !box.destinationRoom
-        ).length,
-        boxesWithHandlingFlagsCount: packetBoxes.filter((box) => box.flags.length > 0)
-          .length,
-        boxesWithWarningsCount: packetBoxes.filter((box) => box.warnings.length > 0)
-          .length,
-        boxesNotHandoffReadyCount: packetBoxes.filter(
-          (box) => !handoffReadyStatuses.has(box.status)
-        ).length,
-      },
-    });
+    const { summary, readinessChecklist } = summarizeMoverPacketBoxes(
+      packetBoxes,
+      { mode, visibility }
+    );
 
     return {
       mode,

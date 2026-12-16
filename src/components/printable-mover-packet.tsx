@@ -8,6 +8,7 @@ import { useMemo, useState, type ComponentProps } from "react";
 import { Download, Printer, ShieldCheck, X } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
+import { summarizeMoverPacketBoxes } from "../../convex/lib/moverPacket";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,12 +33,12 @@ import {
   type MoverPacketMode,
 } from "@/lib/mover-packet";
 import {
-  MANIFEST_STATE_LABEL,
   buildPackingManifest,
   manifestBoxState,
   manifestRoomKey,
   matchesManifestFilter,
 } from "@/lib/packing-manifest";
+import { useShortViewport } from "@/lib/use-short-viewport";
 
 export type MoverPacket = NonNullable<
   ReturnType<typeof useQuery<typeof api.moverPackets.getForMove>>
@@ -113,8 +114,9 @@ export function PrintableMoverPacket({
  * The mover packet itself: the room manifest on top, then the handoff checks,
  * the exception list and every load target. On a phone the boxes are label
  * rows and the mode, CSV and Print controls sit in one bar above the tab bar.
- * A room or the amber "needs handling" filter narrows every section, and
- * printing prints exactly what is showing (room-by-room packets).
+ * A room or the amber "needs handling" filter narrows every section, the
+ * counts, the CSV and the printed copy, so room-by-room packets carry only
+ * their own boxes.
  */
 export function MoverPacketView({
   householdId,
@@ -131,30 +133,42 @@ export function MoverPacketView({
   initialRoom?: string | null;
   initialHandlingOnly?: boolean;
 }) {
-  const [room, setRoom] = useState<string | null>(initialRoom ?? null);
+  const [room, setRoom] = useState<string | null>(initialRoom || null);
   const [handlingOnly, setHandlingOnly] = useState(initialHandlingOnly);
+  const shortViewport = useShortViewport();
 
   const manifest = useMemo(
-    () =>
-      buildPackingManifest(
-        (packet?.sections.allBoxes ?? []).map((box) => ({
-          id: box.boxId,
-          code: box.code,
-          status: box.status,
-          room: box.room,
-          destinationRoom: box.destinationRoom,
-          flags: box.flags,
-          warnings: box.warnings,
-        })),
-      ),
+    () => buildPackingManifest(packetManifestInputs(packet?.sections.allBoxes ?? [])),
     [packet],
   );
-  const selectedRoom = manifest.rooms.find((entry) => entry.key === room);
-  const filter = { room: selectedRoom ? room : null, handlingOnly };
-  const filtered = Boolean(filter.room || handlingOnly);
+  const selectedRoom = room
+    ? manifest.rooms.find((entry) => entry.key === room)
+    : undefined;
+  // A renamed or deleted room keeps its filter (so nothing widens silently)
+  // and says so, with a way back to every box.
+  const roomMissing = Boolean(packet && room && !selectedRoom);
+  const filter = { room, handlingOnly };
+  const filtered = Boolean(room || handlingOnly);
   const keep = (boxes: MoverBox[]) =>
     filtered ? boxes.filter((box) => matchesManifestFilter(box, filter)) : boxes;
-  const shownCount = packet ? keep(packet.sections.allBoxes).length : 0;
+  const scopedBoxes = packet ? keep(packet.sections.allBoxes) : [];
+  const scope = packet
+    ? filtered
+      ? summarizeMoverPacketBoxes(scopedBoxes, {
+          mode: packet.mode,
+          visibility: packet.visibility,
+        })
+      : { summary: packet.summary, readinessChecklist: packet.readinessChecklist }
+    : null;
+  const scopeLabel = [
+    selectedRoom?.name ?? (roomMissing ? "room not found" : null),
+    handlingOnly ? "needs handling" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const printManifest = filtered
+    ? buildPackingManifest(packetManifestInputs(scopedBoxes))
+    : manifest;
   const roomHandling = selectedRoom
     ? selectedRoom.handling
     : manifest.totals.handling;
@@ -177,6 +191,12 @@ export function MoverPacketView({
     );
   }
 
+  // Fixed above the tab bar on a phone, unless the text is so large (or the
+  // screen so short) that a fixed bar would cover the page: then it scrolls.
+  const toolbarPlacement = shortViewport
+    ? "w-full"
+    : "fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 border-t border-border bg-background/95 px-4 py-2 backdrop-blur lg:static lg:inset-auto lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none";
+
   return (
     <div className="p-4 pb-24 sm:p-6 sm:pb-24 lg:pb-6">
       <style>{`
@@ -189,15 +209,16 @@ export function MoverPacketView({
           .packet-table th, .packet-table td { border-color: #111 !important; }
         }
       `}</style>
-      <div className="print-hidden flex justify-end lg:mb-5">
+      <div className="print-hidden mb-4 flex justify-end lg:mb-5">
         <div
           role="toolbar"
           aria-label="Packet mode and output"
-          className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 flex items-center gap-2 border-t border-border bg-background/95 px-4 py-2 backdrop-blur lg:static lg:inset-auto lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none"
+          data-placement={shortViewport ? "inline" : "bar"}
+          className={`flex flex-wrap items-center gap-2 ${toolbarPlacement}`}
         >
           <nav
             aria-label="Packet mode"
-            className="flex min-w-0 flex-1 rounded-md border border-edge p-0.5 lg:flex-none"
+            className="flex min-w-0 grow basis-40 flex-wrap rounded-md border border-edge p-0.5 lg:grow-0 lg:basis-auto"
           >
             {MODES.map((entry) => (
               <Link
@@ -206,22 +227,18 @@ export function MoverPacketView({
                   householdId,
                   moveId,
                   mode: entry,
-                  room: filter.room,
+                  room,
                   handlingOnly,
                 })}
                 aria-current={entry === mode ? "page" : undefined}
-                aria-label={moverModeLabel(entry)}
-                className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[4px] px-2 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground lg:flex-none lg:px-3"
+                className="inline-flex min-h-11 min-w-11 flex-1 items-center justify-center gap-1.5 rounded-[4px] px-2 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground lg:flex-none lg:px-3"
               >
                 {entry !== "owner" ? (
                   <ShieldCheck className="hidden size-4 sm:block" aria-hidden="true" />
                 ) : null}
-                <span aria-hidden="true" className="lg:hidden">
-                  {moverModeShortLabel(entry)}
-                </span>
-                <span aria-hidden="true" className="hidden lg:inline">
-                  {moverModeLabel(entry)}
-                </span>
+                {/* The name is the visible word at each width (label in name). */}
+                <span className="lg:hidden">{moverModeShortLabel(entry)}</span>
+                <span className="hidden lg:inline">{moverModeLabel(entry)}</span>
               </Link>
             ))}
           </nav>
@@ -230,25 +247,36 @@ export function MoverPacketView({
             variant="outline"
             size="icon-touch"
             className="lg:h-11 lg:w-auto lg:gap-1.5 lg:px-3"
-            aria-label="Download CSV"
-            disabled={!packet}
+            aria-label={filtered ? `Download CSV: ${scopeLabel}` : "Download CSV"}
+            disabled={!packet || roomMissing}
             onClick={() =>
-              packet
-                ? downloadCsv(moverPacketFilename(mode), moverPacketToCsv(packet))
+              packet && scope
+                ? downloadCsv(
+                    moverPacketFilename(mode, {
+                      roomName: selectedRoom?.name,
+                      handlingOnly,
+                    }),
+                    moverPacketToCsv(packet, scopedBoxes, scope.readinessChecklist),
+                  )
                 : undefined
             }
           >
             <Download aria-hidden="true" />
             <span className="hidden lg:inline" aria-hidden="true">CSV</span>
           </Button>
-          <Button type="button" size="touch" onClick={() => window.print()}>
+          <Button
+            type="button"
+            size="icon-touch"
+            className="sm:h-11 sm:w-auto sm:gap-1.5 sm:px-4"
+            onClick={() => window.print()}
+          >
             <Printer aria-hidden="true" />
-            Print
+            <span className="sr-only sm:not-sr-only">Print</span>
           </Button>
         </div>
       </div>
 
-      {!packet ? (
+      {!packet || !scope ? (
         <div className="space-y-2" role="status" aria-label="Loading mover packet">
           <Skeleton className="h-40 w-full" />
           <Skeleton className="h-56 w-full" />
@@ -268,29 +296,52 @@ export function MoverPacketView({
               Values, serial numbers, private notes, and unrelated household
               records are hidden unless owner-private mode is selected.
             </p>
+            {filtered ? (
+              <p className="mt-3 text-sm font-semibold wrap-anywhere" data-testid="packet-scope">
+                This copy: <span dir="auto">{scopeLabel}</span>.{" "}
+                <span className="font-normal">
+                  Counts below cover only these{" "}
+                  <span className="font-mono">{scopedBoxes.length}</span> of{" "}
+                  <span className="font-mono">{manifest.totals.boxes}</span> boxes.
+                </span>
+              </p>
+            ) : null}
             <div className="mt-4 grid grid-cols-5 gap-2 sm:gap-3">
-              <Metric label="Boxes" value={packet.summary.boxCount} />
-              <Metric label="Items" value={packet.summary.itemCount} />
-              <Metric label="Clear" value={packet.summary.clearCount} />
-              <Metric label="Attention" value={packet.summary.attentionCount} />
-              <Metric label="Blockers" value={packet.summary.blockerCount} />
+              <Metric label="Boxes" value={scope.summary.boxCount} />
+              <Metric label="Items" value={scope.summary.itemCount} />
+              <Metric label="Clear" value={scope.summary.clearCount} />
+              <Metric label="Attention" value={scope.summary.attentionCount} />
+              <Metric label="Blockers" value={scope.summary.blockerCount} />
             </div>
           </section>
 
-          <div className="packet-section">
+          <div className={filtered ? "packet-section print:hidden" : "packet-section"}>
             <PackingManifestFrame
               manifest={manifest}
               title="Rooms"
               headingId="packet-rooms"
-              selectedRoom={filter.room}
+              selectedRoom={room}
               onSelectRoom={(next) => update({ room: next })}
             />
           </div>
+          {filtered ? (
+            // Paper gets only the rooms and box IDs in this copy.
+            <div className="packet-section hidden print:block" data-testid="packet-print-rooms">
+              <PackingManifestFrame
+                manifest={printManifest}
+                title="Rooms in this copy"
+                headingId="packet-rooms-print"
+                empty={<p className="text-sm">No boxes match this copy.</p>}
+              />
+            </div>
+          ) : null}
 
           <div
             role="group"
             aria-label="Filter boxes"
-            className="print-hidden sticky top-16 z-10 -mx-4 flex flex-wrap items-center gap-2 bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6"
+            className={`print-hidden z-10 -mx-4 flex flex-wrap items-center gap-2 bg-background/95 px-4 py-2 sm:-mx-6 sm:px-6 ${
+              shortViewport ? "" : "lg:sticky lg:top-16 lg:backdrop-blur"
+            }`}
           >
             <FilterChip
               pressed={!filtered}
@@ -310,29 +361,51 @@ export function MoverPacketView({
             {selectedRoom ? (
               <FilterChip
                 pressed
+                className="max-w-full min-w-11"
                 onClick={() => update({ room: null })}
                 aria-label={`${selectedRoom.name}: clear room filter`}
               >
-                {selectedRoom.name}
-                <X aria-hidden="true" className="size-4" />
+                <span dir="auto" className="min-w-0 truncate">
+                  {selectedRoom.name}
+                </span>
+                <X aria-hidden="true" className="size-4 shrink-0" />
               </FilterChip>
             ) : null}
             {filtered ? (
               <p className="ml-auto font-mono text-xs text-muted-foreground" role="status">
-                {shownCount}/{manifest.totals.boxes} boxes
+                {scopedBoxes.length}/{manifest.totals.boxes} boxes
               </p>
             ) : null}
           </div>
 
-          {filtered ? (
-            <p className="hidden text-sm font-semibold print:block">
-              This copy shows {selectedRoom ? selectedRoom.name : "every room"}
-              {handlingOnly ? ", boxes that need handling" : ""}:{" "}
-              {shownCount} of {manifest.totals.boxes} boxes.
-            </p>
+          {roomMissing ? (
+            <section
+              aria-labelledby="packet-room-missing"
+              className="packet-section rounded-md border-2 border-dashed border-edge p-4"
+            >
+              <h2 id="packet-room-missing" className="text-lg font-bold">
+                Room not found
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                No boxes are going to this room now. It may have been renamed
+                or emptied, so this copy shows no boxes.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="touch"
+                className="print-hidden mt-3 h-auto max-w-full whitespace-normal"
+                onClick={() => update({ room: null })}
+              >
+                Show all boxes
+              </Button>
+            </section>
           ) : null}
 
-          <ReadinessChecklist items={packet.readinessChecklist} />
+          <ReadinessChecklist
+            items={scope.readinessChecklist}
+            scopeLabel={filtered ? scopeLabel : undefined}
+          />
 
           <section className="packet-section rounded-md border border-border p-4">
             <h2 className="text-xl font-bold tracking-tight">Exception list</h2>
@@ -392,6 +465,18 @@ export function MoverPacketView({
   );
 }
 
+function packetManifestInputs(boxes: readonly MoverBox[]) {
+  return boxes.map((box) => ({
+    id: box.boxId,
+    code: box.code,
+    status: box.status,
+    room: box.room,
+    destinationRoom: box.destinationRoom,
+    flags: box.flags,
+    warnings: box.warnings,
+  }));
+}
+
 function FilterChip({
   pressed,
   tone,
@@ -426,8 +511,11 @@ function Metric({ label, value }: { label: string; value: string | number }) {
 
 function ReadinessChecklist({
   items,
+  scopeLabel,
 }: {
   items: MoverPacket["readinessChecklist"];
+  /** Set when the checks cover a filtered copy, not the whole move. */
+  scopeLabel?: string;
 }) {
   return (
     <section className="packet-section rounded-md border border-border p-4">
@@ -440,6 +528,11 @@ function ReadinessChecklist({
             Use this as a moving-company, helper, or load-crew handoff checklist
             before boxes leave the house.
           </p>
+          {scopeLabel ? (
+            <p className="mt-1 text-sm font-semibold wrap-anywhere">
+              Checks for this copy only: <span dir="auto">{scopeLabel}</span>
+            </p>
+          ) : null}
         </div>
         <Badge variant="outline">{items.length} checks</Badge>
       </div>
@@ -524,14 +617,15 @@ function BoxLabelRow({
     >
       <div className="flex items-center gap-2">
         <span className="font-mono text-base font-semibold">{box.code}</span>
+        {/* The exact status, as in the table: "missing" and "damaged" differ. */}
         <span className="pm-label-state">
           <StateGlyph state={state} />
-          {MANIFEST_STATE_LABEL[state]}
+          {box.status}
         </span>
         <span className="pm-label-dest" title="Destination room">
           <span className="pm-dest-square" aria-hidden="true" />
           <span className="sr-only">to </span>
-          {box.destinationRoom ?? "No room yet"}
+          <span dir="auto">{box.destinationRoom ?? "No room yet"}</span>
         </span>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
@@ -621,7 +715,12 @@ function BoxTable({
   );
 }
 
-function moverPacketToCsv(packet: MoverPacket) {
+/** The CSV of exactly what is showing: these boxes and these checks. */
+export function moverPacketToCsv(
+  packet: Pick<MoverPacket, "visibility">,
+  boxes: readonly MoverBox[],
+  readinessChecklist: MoverPacket["readinessChecklist"],
+) {
   const header = [
     "section",
     "box_code",
@@ -637,10 +736,10 @@ function moverPacketToCsv(packet: MoverPacket) {
     ...(packet.visibility.contentsShown ? ["contents"] : []),
   ];
   const rows = [
-    ...packet.readinessChecklist.map((entry) =>
+    ...readinessChecklist.map((entry) =>
       checklistRow(entry, packet.visibility.contentsShown)
     ),
-    ...packet.sections.allBoxes.map((box) => [
+    ...boxes.map((box) => [
       "Box",
       box.code,
       box.status,
