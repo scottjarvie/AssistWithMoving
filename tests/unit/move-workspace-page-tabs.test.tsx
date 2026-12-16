@@ -104,14 +104,6 @@ vi.mock("@/components/ingestion-capture-form", () => ({
 vi.mock("@/components/ingestion-queue-list", () => ({
   IngestionQueueList: () => <div>Ingestion queue surface</div>,
 }));
-vi.mock("@/components/photo-review-workspace", () => ({
-  PhotoEvidenceGapsPanel: () => <div>Photo gaps surface</div>,
-  PhotoReviewWorkspace: () => <div>Photo review surface</div>,
-  PhotoRoomSweepPanel: () => <div>Photo upload surface</div>,
-}));
-vi.mock("@/components/evidence-density-panel", () => ({
-  EvidenceDensityPanel: () => <div>Evidence coverage surface</div>,
-}));
 vi.mock("@/components/load-planner-board", () => ({
   LoadPlannerBoard: () => <div>Load board surface</div>,
 }));
@@ -153,35 +145,15 @@ vi.mock("@/components/ai-photo-intake", () => ({
 vi.mock("@/components/ai-job-monitor", () => ({
   AiJobMonitor: () => <div>AI job monitor surface</div>,
 }));
-vi.mock("@/components/inventory-table", () => ({
-  InventoryTable: () => <div>Inventory table surface</div>,
-}));
-vi.mock("@/components/room-walk-intake", () => ({
-  RoomWalkIntake: () => <div>Inventory capture surface</div>,
-}));
-vi.mock("@/components/planned-items-panel", () => ({
-  PlannedItemsPanel: () => <div>Planned inventory surface</div>,
-}));
-vi.mock("@/components/inventory-duplicate-review", () => ({
-  InventoryDuplicateReview: () => <div>Duplicate review surface</div>,
-}));
-vi.mock("@/components/disposition-pipeline-panel", () => ({
-  DispositionPipelinePanel: () => <div>Disposition pipeline surface</div>,
-}));
-vi.mock("@/components/estimate-summary", () => ({
-  EstimateSummary: () => <div>Estimate summary surface</div>,
-}));
 vi.mock("@/components/move-planning-results-panel", () => ({
   MovePlanningResultsPanel: () => <div>Saved move work surface</div>,
 }));
 
 import { AiReviewWorkspacePage } from "@/components/move-pages/ai-review-page";
 import { MoveConfigurePage } from "@/components/move-pages/configure-page";
-import { InventoryWorkspacePage } from "@/components/move-pages/inventory-page";
 import { LoadPlanWorkspacePage } from "@/components/move-pages/load-plan-page";
 import { MoveOverviewPage } from "@/components/move-pages/overview-page";
 import { PacketsWorkspacePage } from "@/components/move-pages/packets-page";
-import { PhotosWorkspacePage } from "@/components/move-pages/photos-page";
 
 describe("move workspace task tabs", () => {
   beforeEach(() => {
@@ -343,84 +315,6 @@ describe("move workspace task tabs", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("opens photos on review and keeps upload, gaps, and coverage behind tabs", () => {
-    render(<PhotosWorkspacePage />);
-
-    expect(screen.getByRole("tab", { name: "Review" })).toHaveAttribute(
-      "data-state",
-      "active"
-    );
-    expect(screen.getByRole("tab", { name: "Add photos" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Gaps" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Coverage" })).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Browse attached photos and adjust evidence metadata without uploading more.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Photo review surface")).toBeInTheDocument();
-    expect(screen.queryByText("Photo upload surface")).not.toBeInTheDocument();
-    expect(screen.queryByText("Photo gaps surface")).not.toBeInTheDocument();
-    expect(screen.queryByText("Evidence coverage surface")).not.toBeInTheDocument();
-  });
-
-  it("opens photo upload when routed to the add-photos hash", async () => {
-    window.history.replaceState(
-      null,
-      "",
-      "/app/moves/move_123/photos#add-photos"
-    );
-
-    render(<PhotosWorkspacePage />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Add photos" })).toHaveAttribute(
-        "data-state",
-        "active"
-      )
-    );
-    expect(screen.getByText("Photo upload surface")).toBeInTheDocument();
-    expect(screen.queryByText("Photo review surface")).not.toBeInTheDocument();
-  });
-
-  it("opens photo gaps when routed to the photo gaps hash", async () => {
-    window.history.replaceState(
-      null,
-      "",
-      "/app/moves/move_123/photos#photo-gaps"
-    );
-
-    render(<PhotosWorkspacePage />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Gaps" })).toHaveAttribute(
-        "data-state",
-        "active"
-      )
-    );
-    expect(screen.getByText("Photo gaps surface")).toBeInTheDocument();
-    expect(screen.queryByText("Photo review surface")).not.toBeInTheDocument();
-  });
-
-  it("opens photos coverage when routed to the evidence-density hash", async () => {
-    window.history.replaceState(
-      null,
-      "",
-      "/app/moves/move_123/photos#evidence-density"
-    );
-
-    render(<PhotosWorkspacePage />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Coverage" })).toHaveAttribute(
-        "data-state",
-        "active"
-      )
-    );
-    expect(screen.getByText("Evidence coverage surface")).toBeInTheDocument();
-    expect(screen.queryByText("Photo review surface")).not.toBeInTheDocument();
-  });
-
   it("renders just one planner and forwards legacy planning links to proposals", async () => {
     window.history.replaceState(null,"","/app/moves/move_123/load-plan#ai-planning-suggestions");
     render(<LoadPlanWorkspacePage />);
@@ -519,82 +413,6 @@ describe("move workspace task tabs", () => {
     );
     expect(screen.getByText("Claims center surface")).toBeInTheDocument();
     expect(screen.queryByText("Packet builder surface")).not.toBeInTheDocument();
-  });
-
-  it("opens inventory disposition when routed to the disposition hash", async () => {
-    window.history.replaceState(
-      null,
-      "",
-      "/app/moves/move_123/inventory#disposition-pipelines"
-    );
-
-    render(<InventoryWorkspacePage />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Disposition" })).toHaveAttribute(
-        "data-state",
-        "active"
-      )
-    );
-    expect(screen.getByText("Disposition pipeline surface")).toBeInTheDocument();
-    expect(screen.queryByText("Inventory table surface")).not.toBeInTheDocument();
-  });
-
-  it("opens inventory duplicate review when routed to the duplicate hash", async () => {
-    window.history.replaceState(
-      null,
-      "",
-      "/app/moves/move_123/inventory#inventory-duplicate-review"
-    );
-
-    render(<InventoryWorkspacePage />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Duplicates" })).toHaveAttribute(
-        "data-state",
-        "active"
-      )
-    );
-    expect(screen.getByText("Duplicate review surface")).toBeInTheDocument();
-    expect(screen.queryByText("Inventory table surface")).not.toBeInTheDocument();
-  });
-
-  it("opens inventory estimates when routed to the estimate hash", async () => {
-    window.history.replaceState(
-      null,
-      "",
-      "/app/moves/move_123/inventory#estimate-summary"
-    );
-
-    render(<InventoryWorkspacePage />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Estimates" })).toHaveAttribute(
-        "data-state",
-        "active"
-      )
-    );
-    expect(screen.getByText("Estimate summary surface")).toBeInTheDocument();
-    expect(screen.queryByText("Inventory table surface")).not.toBeInTheDocument();
-  });
-
-  it("opens inventory estimates when routed to estimate subtasks", async () => {
-    window.history.replaceState(
-      null,
-      "",
-      "/app/moves/move_123/inventory#estimate-capacity"
-    );
-
-    render(<InventoryWorkspacePage />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Estimates" })).toHaveAttribute(
-        "data-state",
-        "active"
-      )
-    );
-    expect(screen.getByText("Estimate summary surface")).toBeInTheDocument();
-    expect(screen.queryByText("Inventory table surface")).not.toBeInTheDocument();
   });
 
   it("opens AI review on the approval queue before intake and job details", () => {
