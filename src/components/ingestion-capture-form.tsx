@@ -1,6 +1,7 @@
 "use client";
 
 import { CaptureBar } from "./capture-bar";
+import { FilePickFeedback } from "./file-pick-feedback";
 import { PendingFileItem, PendingFileList } from "./pending-file-list";
 import { useDraftFiles, useWebFileDraft } from "@/lib/use-web-file-draft";
 import { type ChangeEvent, useRef, useState } from "react";
@@ -87,6 +88,9 @@ export function IngestionCaptureForm({
   const [scope, setScope] = useState<CaptureScope>("combined");
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [fileRefusal, setFileRefusal] = useState<string | null>(null);
+  const pickerFocus = useRef<{ focus: () => void } | null>(null);
+  const chooseFilesButton = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const canAttachMedia = Boolean(householdId && moveId && !saving);
@@ -111,11 +115,14 @@ export function IngestionCaptureForm({
 
   function attach(files: File[]) {
     if (!files.length || !canAttachMedia) return;
-    check(files, accept, setStatus, () => currentFiles.current.length);
+    setStatus(null);
+    setFileRefusal(null);
+    check(files, accept, setFileRefusal, () => currentFiles.current.length);
   }
 
   function accept(files: File[]) {
     setStatus(null);
+    setFileRefusal(null);
     const accepted: PendingAttachment[] = [];
     for (const file of files) {
       const validation = validateMediaUploadFile(
@@ -146,13 +153,14 @@ export function IngestionCaptureForm({
 
     setSaving(true);
     setStatus(null);
+    setFileRefusal(null);
 
     try {
       // Check the whole draft before the first entry, including when splitting photos.
       if (attachments.length > 0) {
         const refusal = await refusalForCount(attachments.length);
         if (refusal) {
-          setStatus(refusal);
+          setFileRefusal(refusal);
           return;
         }
       }
@@ -244,11 +252,11 @@ export function IngestionCaptureForm({
       onCreated?.({ entryCount });
     } catch (error) {
       // createEntry failed — keep the form intact so the user can retry.
-      setStatus(
-        error instanceof ConvexError && typeof error.data === "string"
-          ? error.data
-          : "Could not save this capture. Check your connection and retry.",
-      );
+      if (error instanceof ConvexError && typeof error.data === "string") {
+        setFileRefusal(error.data);
+      } else {
+        setStatus("Could not save this capture. Check your connection and retry.");
+      }
     } finally {
       setSaving(false);
     }
@@ -256,38 +264,38 @@ export function IngestionCaptureForm({
 
   const media = (
     <>
-      {attachments.length ? (
-        <PendingFileList
-          files={attachments}
-          className="grid grid-cols-1 gap-2 sm:grid-cols-2"
-          renderFile={(attachment, index) => (
-            <PendingFileItem
-              key={`${attachment.file.name}-${index}`}
-              name={attachment.file.name}
-              disabled={saving}
-              onRemove={() => updateFiles((current) => current.filter((_, i) => i !== index))}
-              className="flex min-h-14 items-center gap-2 rounded-md border border-border bg-background py-1.5 pr-12 pl-2 text-xs"
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                {attachmentIcon(attachment.kind)}
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">
-                    {attachment.file.name}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {formatFileSize(attachment.file.size)}
-                  </span>
+      <PendingFileList
+        files={attachments}
+        pickerFocus={moveTitle ? pickerFocus : chooseFilesButton}
+        className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+        renderFile={(attachment, index) => (
+          <PendingFileItem
+            key={`${attachment.file.name}-${index}`}
+            name={attachment.file.name}
+            index={index}
+            disabled={saving}
+            onRemove={() => updateFiles((current) => current.filter((_, i) => i !== index))}
+            className="flex min-h-14 items-center gap-2 rounded-md border border-border bg-background py-1.5 pr-12 pl-2 text-xs"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              {attachmentIcon(attachment.kind)}
+              <span className="min-w-0">
+                <span className="block truncate font-medium">
+                  {attachment.file.name}
+                </span>
+                <span className="text-muted-foreground">
+                  {formatFileSize(attachment.file.size)}
                 </span>
               </span>
-              <Badge variant="outline" className="ml-auto max-[240px]:hidden">
-                {photoFileMimeType(attachment.file) === "application/pdf"
-                  ? "PDF"
-                  : attachment.kind}
-              </Badge>
-            </PendingFileItem>
-          )}
-        />
-      ) : null}
+            </span>
+            <Badge variant="outline" className="ml-auto max-[240px]:hidden">
+              {photoFileMimeType(attachment.file) === "application/pdf"
+                ? "PDF"
+                : attachment.kind}
+            </Badge>
+          </PendingFileItem>
+        )}
+      />
       {scopeChoiceVisible ? (
         <div className="rounded-md bg-muted/40 p-2 sm:p-3">
           <p className="text-xs font-medium text-foreground">
@@ -385,7 +393,10 @@ export function IngestionCaptureForm({
         }
         options={options}
         clearOptions={() => setItemKind("")}
-        status={pending ? "Checking file limit…" : status}
+        status={status}
+        checkingFiles={pending}
+        fileRefusal={fileRefusal}
+        focusPickerRef={pickerFocus}
         hasFiles={attachments.length > 0}
       />
     );
@@ -447,6 +458,7 @@ export function IngestionCaptureForm({
                 variant="outline"
                 className="h-auto min-h-11 max-w-full whitespace-normal"
                 disabled={!canAttachMedia}
+                ref={chooseFilesButton}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <FileImage aria-hidden="true" />
@@ -485,6 +497,7 @@ export function IngestionCaptureForm({
             disabled={!canAttachMedia}
             onChange={handleFilesChange}
           />
+          <FilePickFeedback refusal={fileRefusal} checking={pending} className="mt-2" />
         </div>
 
         {media}
@@ -501,7 +514,7 @@ export function IngestionCaptureForm({
             onChange={(event) => setInstructions(event.target.value)}
             aria-label="Directions/Requests"
             rows={2}
-            className="min-h-16 w-full min-w-0 resize-none px-3 py-2 text-base md:text-base"
+            className="min-h-32 w-full min-w-0 resize-none px-3 py-2 text-base md:text-base"
             autoCapitalize="sentences"
             autoCorrect="on"
             disabled={!householdId || !moveId || saving}
@@ -534,13 +547,13 @@ export function IngestionCaptureForm({
           ) : null}
         </div>
 
-        {status || pending ? (
+        {status ? (
           <p
             className="text-xs text-muted-foreground"
             role="status"
             aria-live="polite"
           >
-            {pending ? "Checking file limit…" : status}
+            {status}
           </p>
         ) : null}
       </CardContent>

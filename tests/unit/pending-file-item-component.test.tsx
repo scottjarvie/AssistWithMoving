@@ -7,11 +7,14 @@ import { TASTE_PRESS_HOLD_MS } from "@/components/tasteKit/contract";
 function renderFile() {
   const remove = vi.fn();
   const view = render(
-    <ul>
-      <PendingFileItem name="draft.jpg" disabled={false} onRemove={remove}>
-        <span>draft.jpg</span>
-      </PendingFileItem>
-    </ul>,
+    <>
+      <button type="button">Outside</button>
+      <ul>
+        <PendingFileItem name="draft.jpg" index={0} disabled={false} onRemove={remove}>
+          <span>draft.jpg</span>
+        </PendingFileItem>
+      </ul>
+    </>,
   );
   const row = screen.getByRole("listitem");
   const pointer = { pointerType: "touch", clientX: 20, clientY: 20, button: 0 };
@@ -24,17 +27,28 @@ describe("Pending file actions", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("opens actions on a stationary hold and waits for explicit Remove", async () => {
-    const { row, remove, pointer, press, hold } = renderFile();
+  it("keeps actions open after a 730 ms hold, release and delayed synthetic click", async () => {
+    const { row, remove, pointer, press } = renderFile();
     press();
     fireEvent.pointerMove(row, { ...pointer, clientX: 30 });
-    await hold();
+    await act(async () => { vi.advanceTimersByTime(730); });
     const menu = screen.getByRole("dialog", { name: "File actions for draft.jpg" });
     fireEvent.pointerUp(row, pointer);
+    const outside = screen.getByRole("button", { name: "Outside" });
+    fireEvent.focusIn(outside);
+    expect(fireEvent.click(outside, { detail: 1 })).toBe(false);
+    expect(fireEvent.click(screen.getByRole("button", { name: "Actions for draft.jpg" }), { detail: 1 })).toBe(false);
+    await act(async () => { vi.advanceTimersByTime(500); });
+
+    expect(menu).toBeVisible();
     expect(remove).not.toHaveBeenCalled();
     expect(fireEvent.contextMenu(row)).toBe(false);
-    fireEvent.click(within(menu).getByRole("button", { name: "Remove" }));
+    const removeButton = within(menu).getByRole("button", { name: "Remove" });
+    fireEvent.pointerDown(removeButton, pointer);
+    fireEvent.pointerUp(removeButton, pointer);
+    fireEvent.click(removeButton, { detail: 1 });
     expect(remove).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("cancels a hold on drift, scroll, pointer cancel, or unmount", async () => {

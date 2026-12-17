@@ -76,7 +76,7 @@ export async function webFileDraftRefusal(
   const pro = effective.plan === "pro";
   const limit = pro ? 200 : 50;
   return fileCount > limit
-    ? `The ${pro ? "Pro" : "Free"} plan allows up to ${limit} files in an unsent draft. Remove files or choose fewer.`
+    ? `Nothing was added. The ${pro ? "Pro" : "Free"} plan allows up to ${limit} files at a time. Remove some files or choose fewer.`
     : null;
 }
 

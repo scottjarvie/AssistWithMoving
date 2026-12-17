@@ -34,6 +34,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { FilePickFeedback } from "@/components/file-pick-feedback";
 import { PhotoLightbox } from "@/components/photo-lightbox";
 
 type QueueEntry = FunctionReturnType<
@@ -155,7 +156,7 @@ export function QueueEntryDetailSheet({
   onOpenChange,
   busy,
   editable,
-  filePickStatus,
+  filePickFeedback,
   onChangeStatus,
   onSaveInstructions,
   onAddImages,
@@ -169,7 +170,7 @@ export function QueueEntryDetailSheet({
   onOpenChange: (open: boolean) => void;
   busy: boolean;
   editable: boolean;
-  filePickStatus: string | null;
+  filePickFeedback: { message?: string | null } | null;
   onChangeStatus: (
     status: "queued" | "resolved" | "discarded",
   ) => void | Promise<void>;
@@ -218,7 +219,7 @@ export function QueueEntryDetailSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
-        <DialogHeader className="pr-12">
+        <DialogHeader className="pr-12 max-[240px]:p-2 max-[240px]:pr-12">
           <DialogTitle className="flex flex-wrap items-center gap-2">
             {index != null ? `Capture ${index}` : "Capture"}
             {entry.claimedByAgentLabel ? (
@@ -310,23 +311,9 @@ export function QueueEntryDetailSheet({
           ) : null}
         </div>
 
-        <DialogFooter className="flex-row flex-wrap items-center gap-2 border-t border-border">
-          {filePickStatus && (
-            <p role="status" className="basis-full wrap-anywhere text-sm text-muted-foreground">
-              {filePickStatus}
-            </p>
-          )}
-          {editable ? (
-            <>
-              <Button
-                type="button"
-                size="sm"
-                className="min-h-11"
-                disabled={busy || !dirty}
-                onClick={() => void handleSave()}
-              >
-                Save directions
-              </Button>
+        <DialogFooter className="shrink-0 border-t border-border max-[240px]:p-2">
+          {editable && (
+            <div className="grid min-w-0 justify-items-start gap-1">
               <Button
                 type="button"
                 size="sm"
@@ -338,30 +325,66 @@ export function QueueEntryDetailSheet({
                 <ImagePlus aria-hidden="true" />
                 Add images
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => void handleTerminal("discarded")}
-              >
-                <Trash2 aria-hidden="true" />
-                Discard
-              </Button>
-            </>
-          ) : null}
+              {filePickFeedback && (
+                <FilePickFeedback
+                  refusal={filePickFeedback.message}
+                  checking={filePickFeedback.message === undefined}
+                  reveal={false}
+                  className="max-[240px]:max-h-[25dvh] max-[240px]:overflow-y-auto max-[240px]:text-xs max-[240px]:leading-4"
+                />
+              )}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2 max-[240px]:max-h-11 max-[240px]:overflow-y-auto">
+            {editable ? (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="min-h-11"
+                  disabled={busy || !dirty}
+                  onClick={() => void handleSave()}
+                >
+                  Save directions
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => void handleTerminal("discarded")}
+                >
+                  <Trash2 aria-hidden="true" />
+                  Discard
+                </Button>
+              </>
+            ) : null}
 
-          {entry.status === "processed" || entry.needsInput ? (
-            <>
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy}
-                onClick={() => void handleTerminal("resolved")}
-              >
-                <CheckCircle2 aria-hidden="true" />
-                Mark resolved
-              </Button>
+            {entry.status === "processed" || entry.needsInput ? (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void handleTerminal("resolved")}
+                >
+                  <CheckCircle2 aria-hidden="true" />
+                  Mark resolved
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void handleTerminal("queued")}
+                >
+                  <RotateCcw aria-hidden="true" />
+                  Requeue
+                </Button>
+              </>
+            ) : null}
+
+            {entry.status === "discarded" ? (
               <Button
                 type="button"
                 size="sm"
@@ -370,33 +393,20 @@ export function QueueEntryDetailSheet({
                 onClick={() => void handleTerminal("queued")}
               >
                 <RotateCcw aria-hidden="true" />
-                Requeue
+                Restore
               </Button>
-            </>
-          ) : null}
+            ) : null}
 
-          {entry.status === "discarded" ? (
             <Button
               type="button"
               size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void handleTerminal("queued")}
+              variant="ghost"
+              className="ms-auto"
+              onClick={() => onOpenChange(false)}
             >
-              <RotateCcw aria-hidden="true" />
-              Restore
+              Close
             </Button>
-          ) : null}
-
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="ms-auto"
-            onClick={() => onOpenChange(false)}
-          >
-            Close
-          </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

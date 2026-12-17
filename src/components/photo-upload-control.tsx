@@ -1,6 +1,7 @@
 "use client";
 import { uploadRefusal } from "@/lib/upload-refusal";
 import { useDraftFiles, useWebFileDraft } from "@/lib/use-web-file-draft";
+import { FilePickFeedback } from "./file-pick-feedback";
 import { PendingFileItem, PendingFileList } from "./pending-file-list";
 
 import { type ChangeEvent, useCallback, useRef, useState } from "react";
@@ -75,12 +76,15 @@ export function PhotoUploadControl({
   const [caption, setCaption] = useState("");
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState<string | null>(null);
+  const [fileRefusal, setFileRefusal] = useState<string | null>(null);
   const [uploadSessionId, setUploadSessionId] =
     useState<Id<"photoUploadSessions"> | null>(null);
   const [uploading, setUploading] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const uploadSessionRef = useRef<Id<"photoUploadSessions"> | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const choosePhotosButton = useRef<HTMLButtonElement>(null);
+  const disabledMessage = uploadDisabled ? uploadDisabledMessage : null;
   const selectedCount = files.length;
 
   function clearFileInput() {
@@ -90,15 +94,19 @@ export function PhotoUploadControl({
   }
 
   function checkSelectedFiles(files: File[]) {
+    if (!files.length) return;
+    setStatus(null);
+    setFileRefusal(null);
     check(
       files,
       acceptSelectedFiles,
-      setStatus,
+      setFileRefusal,
       () => multiple ? currentFiles.current.length : 0,
     );
   }
 
   function acceptSelectedFiles(nextFiles: File[]) {
+    setFileRefusal(null);
     for (const selectedFile of nextFiles) {
       const validation = validatePhotoUploadFile(selectedFile, imageCap);
       if (!validation.ok) {
@@ -134,6 +142,7 @@ export function PhotoUploadControl({
     }
     setUploading(true);
     setStatus(null);
+    setFileRefusal(null);
     setProgress(0);
 
     const abortController = new AbortController();
@@ -145,7 +154,7 @@ export function PhotoUploadControl({
       const refusal = await refusalForCount(files.length);
       if (abortController.signal.aborted) return;
       if (refusal) {
-        setStatus(refusal);
+        setFileRefusal(refusal);
         return;
       }
       for (const [index, selectedFile] of files.entries()) {
@@ -331,6 +340,7 @@ export function PhotoUploadControl({
               variant="outline"
               className="h-auto min-h-11 max-w-full whitespace-normal"
               disabled={!canSelectFiles}
+              ref={choosePhotosButton}
               onClick={() => fileInputRef.current?.click()}
             >
               <FileImage aria-hidden="true" />
@@ -349,34 +359,37 @@ export function PhotoUploadControl({
             onChange={handleFileChange}
           />
 
-          {uploadDisabled && uploadDisabledMessage ? (
-            <div className="mt-3 rounded-md border border-border/70 bg-background/70 px-3 py-2 text-xs text-muted-foreground">
-              {uploadDisabledMessage}
-            </div>
-          ) : selectedCount > 0 ? (
-            <div className="mt-3 space-y-2">
+          <FilePickFeedback refusal={fileRefusal} checking={pending} className="mt-2" />
+          <div className="mt-3 space-y-2">
+            {disabledMessage ? (
+              <div className="rounded-md border border-border/70 bg-background/70 px-3 py-2 text-xs text-muted-foreground">
+                {disabledMessage}
+              </div>
+            ) : selectedCount > 0 ? (
               <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
                 <FileImage className="size-3.5 shrink-0" aria-hidden="true" />
                 <span className="min-w-0 wrap-anywhere">{formatSelectedFiles(files)}</span>
               </div>
-              <PendingFileList
-                files={files}
-                className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2"
-                renderFile={(file, index) => (
-                  <SelectedFileTile
-                    key={`${file.name}:${file.size}:${file.lastModified}:${index}`}
-                    file={file}
-                    onRemove={() => updateFiles((current) => current.filter((_, i) => i !== index))}
-                    disabled={uploading}
-                  />
-                )}
-              />
-            </div>
-          ) : (
-            <div className="mt-3 rounded-md border border-border/70 bg-background/70 px-3 py-2 text-xs text-muted-foreground">
-              Drop photos here or choose files.
-            </div>
-          )}
+            ) : (
+              <div className="rounded-md border border-border/70 bg-background/70 px-3 py-2 text-xs text-muted-foreground">
+                Drop photos here or choose files.
+              </div>
+            )}
+            <PendingFileList
+              files={disabledMessage ? [] : files}
+              pickerFocus={choosePhotosButton}
+              className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2"
+              renderFile={(file, index) => (
+                <SelectedFileTile
+                  key={`${file.name}:${file.size}:${file.lastModified}:${index}`}
+                  file={file}
+                  index={index}
+                  onRemove={() => updateFiles((current) => current.filter((_, i) => i !== index))}
+                  disabled={uploading}
+                />
+              )}
+            />
+          </div>
         </div>
 
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2">
@@ -435,21 +448,22 @@ export function PhotoUploadControl({
           />
         </div>
       ) : null}
-      {status || pending ? (
+      {status ? (
         <p
           className="mt-2 text-xs text-muted-foreground"
           role="status"
           aria-live="polite"
         >
-          {pending ? "Checking file limit…" : status}
+          {status}
         </p>
       ) : null}
     </div>
   );
 }
 
-function SelectedFileTile({ file, onRemove, disabled }: {
+function SelectedFileTile({ file, index, onRemove, disabled }: {
   file: File;
+  index: number;
   onRemove: () => void;
   disabled: boolean;
 }) {
@@ -466,6 +480,7 @@ function SelectedFileTile({ file, onRemove, disabled }: {
   return (
     <PendingFileItem
       name={file.name}
+      index={index}
       onRemove={onRemove}
       disabled={disabled}
       className="overflow-hidden rounded-md border border-border bg-background"

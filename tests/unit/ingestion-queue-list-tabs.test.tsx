@@ -709,7 +709,7 @@ it("refuses an oversize attachment attempt on a saved entry and accepts a smalle
   const picker = row.querySelector("input[type=file]")!;
   const file = new File(["photo"], "new.jpg", { type: "image/jpeg" });
   fireEvent.change(picker, { target: { files: Array(51).fill(file) } });
-  expect(await within(row).findByText("Free plans allow 50 files.")).toBeVisible();
+  expect(await within(row).findByRole("alert")).toHaveTextContent("Free plans allow 50 files.");
   expect(uploadStub.enqueue).not.toHaveBeenCalled();
   expect(queueData.mutation).not.toHaveBeenCalled();
 
@@ -736,14 +736,30 @@ it("announces checking and refusal inside the open saved-entry dialog", async ()
   const row = screen.getByText("Holiday bins need inventory.").closest("li")!;
   await user.click(row);
   const dialog = screen.getByRole("dialog");
-  await user.click(within(dialog).getByRole("button", { name: "Add images" }));
+  const add = within(dialog).getByRole("button", { name: "Add images" });
+  await user.click(add);
   const file = new File(["photo"], "new.jpg", { type: "image/jpeg" });
   fireEvent.change(row.querySelector("input[type=file]")!, { target: { files: Array(51).fill(file) } });
 
   expect(await within(dialog).findByText("Checking file limit…")).toBeVisible();
   await waitFor(() => expect(resolveCheck).toBeTypeOf("function"));
-  resolveCheck("The Free plan allows up to 50 files in an unsent draft.");
-  expect(await within(dialog).findByText(/The Free plan allows up to 50 files/)).toBeVisible();
+  const refusal = "Nothing was added. The Free plan allows up to 50 files at a time. Remove some files or choose fewer.";
+  resolveCheck(refusal);
+  const alert = await within(dialog).findByRole("alert");
+  expect(alert).toHaveTextContent(refusal);
+  expect(add.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(uploadStub.enqueue).not.toHaveBeenCalled();
   expect(queueData.mutation).not.toHaveBeenCalled();
+
+  await user.type(within(dialog).getByLabelText("Directions"), " One more note.");
+  await user.click(within(dialog).getByRole("button", { name: "Save directions" }));
+  await waitFor(() => expect(within(dialog).queryByRole("alert")).toBeNull());
+
+  draftQuery.mockResolvedValueOnce(refusal);
+  await user.click(add);
+  fireEvent.change(row.querySelector("input[type=file]")!, { target: { files: Array(51).fill(file) } });
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(refusal);
+  await user.keyboard("{Escape}");
+  await user.click(row);
+  expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
 });

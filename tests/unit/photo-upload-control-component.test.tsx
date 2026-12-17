@@ -221,22 +221,56 @@ describe("PhotoUploadControl", () => {
     fireEvent.drop(picker, {
       dataTransfer: { files: Array.from({ length: 50 }, (_, i) => file(`drop-${i}.jpg`)) },
     });
-    expect(await screen.findByText("Free plans allow 50 files.")).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Free plans allow 50 files.");
     const actions = screen.getByRole("button", { name: "Actions for keep.jpg" });
     expect(actions).toBeVisible();
     expect(caption).toHaveValue("Keep my caption\nSecond line");
     expect(photoUploadData.initUpload).not.toHaveBeenCalled();
-    await user.upload(picker, file("fits.jpg"));
-    expect(await screen.findByText("2 photos selected")).toBeVisible();
-    expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([1, 51, 2]);
+    await user.upload(picker, [file("fits.jpg"), file("last.jpg")]);
+    expect(await screen.findByText("3 photos selected")).toBeVisible();
+    expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([1, 51, 3]);
 
     actions.focus();
     await user.keyboard("{Enter}");
     const menu = screen.getByRole("dialog", { name: "File actions for keep.jpg" });
-    expect(screen.getByText("2 photos selected")).toBeVisible();
+    expect(screen.getByText("3 photos selected")).toBeVisible();
     expect(menu).toContainElement(document.activeElement as HTMLElement);
     await user.keyboard("{Enter}");
     expect(screen.queryByRole("button", { name: "Actions for keep.jpg" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Actions for fits.jpg" })).toBeVisible();
+    const next = screen.getByRole("button", { name: "Actions for fits.jpg" });
+    expect(next).toHaveFocus();
+
+    screen.getByRole("button", { name: "Actions for last.jpg" }).focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("button", { name: "Actions for last.jpg" })).not.toBeInTheDocument();
+    expect(next).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Choose photos" })).toHaveFocus();
+  });
+
+  it("rechecks the draft before starting photo uploads and preserves the selection on refusal", async () => {
+    const user = userEvent.setup();
+    render(
+      <PhotoUploadControl
+        householdId={"household_123" as Id<"households">}
+        moveId={"move_123" as Id<"moves">}
+        label="Item photos"
+        multiple
+      />,
+    );
+    const files = Array.from({ length: 51 }, (_, i) => new File(["image"], `photo-${i}.jpg`, { type: "image/jpeg" }));
+    await user.upload(screen.getByLabelText("Item photos"), files);
+    expect(await screen.findByText("51 photos selected")).toBeVisible();
+    const refusal = "Nothing was added. The Free plan allows up to 50 files at a time. Remove some files or choose fewer.";
+    draftQuery.mockResolvedValueOnce(refusal);
+    await user.click(screen.getByRole("button", { name: "Upload 51" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(refusal);
+    expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([51, 51]);
+    expect(photoUploadData.initUpload).not.toHaveBeenCalled();
+    expect(screen.getByText("51 photos selected")).toBeVisible();
   });
 });

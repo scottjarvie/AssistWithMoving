@@ -257,16 +257,16 @@ describe("IngestionCaptureForm", () => {
     const note = screen.getByLabelText("Directions/Requests");
     await user.type(note, "Keep this note");
     const picker = screen.getByLabelText("Choose media files");
-    const oldFiles = Array.from({ length: 49 }, (_, i) => imageFile(`before-${i}.jpg`));
     const voice = new File(["voice memo"], "voice.m4a", { type: "audio/mp4" });
+    const oldFiles = [voice, ...Array.from({ length: 48 }, (_, i) => imageFile(`before-${i}.jpg`))];
     fireEvent.change(picker, { target: { files: oldFiles } });
-    fireEvent.change(picker, { target: { files: [voice, imageFile("too-many.jpg")] } });
+    fireEvent.change(picker, { target: { files: [imageFile("new.jpg"), imageFile("too-many.jpg")] } });
 
     expect(screen.getByRole("status")).toHaveTextContent("Checking file limit");
     expect(screen.getByRole("button", { name: "Add note to queue" })).toBeDisabled();
     await waitFor(() => expect(approveFirst).toBeTypeOf("function"));
     await act(async () => approveFirst(null));
-    expect(await screen.findByText("Free plans allow 50 files.")).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Free plans allow 50 files.");
     expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([49, 51]);
     expect(note).toHaveValue("Keep this note");
     expect(captureData.createEntry).not.toHaveBeenCalled();
@@ -279,10 +279,11 @@ describe("IngestionCaptureForm", () => {
     await user.click(screen.getByRole("button", { name: "Collapse" }));
     expect(within(list).getAllByRole("listitem")).toHaveLength(20);
 
-    await user.upload(picker, voice);
+    const lastPhoto = imageFile("fits.jpg");
+    await user.upload(picker, lastPhoto);
     await user.click(screen.getByRole("button", { name: "Add 50 files to queue" }));
     await waitFor(() => expect(captureData.enqueue).toHaveBeenCalledTimes(1));
-    expect(captureData.enqueue.mock.calls[0]![1].map(({ file }: { file: File }) => file)).toEqual([...oldFiles, voice]);
+    expect(captureData.enqueue.mock.calls[0]![1].map(({ file }: { file: File }) => file)).toEqual([...oldFiles, lastPhoto]);
   });
 
   it("preserves a capture-bar draft after an oversize drop or a network failure", async () => {
@@ -298,7 +299,7 @@ describe("IngestionCaptureForm", () => {
     expect(await screen.findByText("keep.jpg")).toBeVisible();
     draftQuery.mockResolvedValueOnce("Pro plans allow 200 files.").mockRejectedValueOnce(new Error("offline"));
     drop([imageFile("too-many.jpg")]);
-    expect(await screen.findByText("Pro plans allow 200 files.")).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Pro plans allow 200 files.");
     drop([imageFile("offline.jpg")]);
     expect(await screen.findByText("Could not check the file limit. Try again.")).toBeVisible();
     expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([200, 201, 201]);
@@ -313,4 +314,21 @@ describe("IngestionCaptureForm", () => {
     expect(captureData.createEntry).not.toHaveBeenCalled();
     expect(captureData.enqueue).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { moveTitle: undefined, pickerName: "Choose media files", control: "Choose files" },
+    { moveTitle: "Kitchen", pickerName: "Choose attachments", control: "Photos / files" },
+  ])("returns keyboard focus to $control after removing the last file", async ({ moveTitle, pickerName, control }) => {
+    const user = userEvent.setup();
+    render(<IngestionCaptureForm householdId={household} moveId={move} moveTitle={moveTitle} />);
+    await user.upload(screen.getByLabelText(pickerName), imageFile("last.jpg"));
+    const actions = await screen.findByRole("button", { name: "Actions for last.jpg" });
+    actions.focus();
+    await user.keyboard("{Enter}");
+    const menu = screen.getByRole("dialog", { name: "File actions for last.jpg" });
+    expect(within(menu).getByRole("button", { name: "Remove" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByRole("button", { name: control })).toHaveFocus());
+  });
+
 });
