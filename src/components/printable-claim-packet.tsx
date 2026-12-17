@@ -2,15 +2,12 @@
 
 import { csvCell, downloadCsv } from "@/lib/csv";
 import { PrintMovePicker, usePrintMove } from "./print-move";
-import Link from "next/link";
 import { useQuery } from "convex/react";
-import { Download, Printer, ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   buildClaimPacketPath,
   claimPacketFilename,
@@ -18,6 +15,16 @@ import {
   formatClaimTimestamp,
   type ClaimPacketMode,
 } from "@/lib/claim-packet";
+
+import {
+  PacketInfo,
+  PacketLoading,
+  PacketMetric,
+  PacketMoveOverview,
+  PacketSummary,
+  PacketTable,
+  PrintablePacketLayout,
+} from "./printable-packet-presentation";
 
 type ClaimPacket = NonNullable<
   ReturnType<typeof useQuery<typeof api.claimPackets.getForMove>>
@@ -32,7 +39,11 @@ export function PrintableClaimPacket({
   moveId?: string;
   mode?: ClaimPacketMode;
 }) {
-  const { householdId, moveId, loading: loadingMove } = usePrintMove(requestedHousehold, requestedMove);
+  const {
+    householdId,
+    moveId,
+    loading: loadingMove,
+  } = usePrintMove(requestedHousehold, requestedMove);
   const packet = useQuery(
     api.claimPackets.getForMove,
     householdId && moveId
@@ -41,310 +52,208 @@ export function PrintableClaimPacket({
           moveId: moveId as Id<"moves">,
           mode,
         }
-      : "skip"
+      : "skip",
   );
   const ownerMode = mode === "owner";
 
   if (!householdId || !moveId) return <PrintMovePicker loading={loadingMove} />;
 
   return (
-    <div className="p-4 sm:p-6">
-      <style>{`
-        @media print {
-          header, aside, .print-hidden { display: none !important; }
-          main { padding: 0 !important; }
-          body { background: white !important; }
-          .packet-page { color: #111 !important; }
-          .packet-section { break-inside: avoid; page-break-inside: avoid; }
-          .packet-table th, .packet-table td { border-color: #111 !important; }
-        }
-      `}</style>
-      <div className="print-hidden mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-3xl font-semibold tracking-tight">
-            Insurance and claims packet
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            Build a focused evidence packet for damaged, missing, high-value,
-            or review-needed items.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant={!ownerMode ? "default" : "outline"}>
-            <Link href={buildClaimPacketPath({ householdId, moveId })}>
-              <ShieldAlert aria-hidden="true" />
-              Submission
-            </Link>
-          </Button>
-          <Button asChild variant={ownerMode ? "default" : "outline"}>
-            <Link
-              href={buildClaimPacketPath({
-                householdId,
-                moveId,
-                mode: "owner",
-              })}
-            >
-              Owner
-            </Link>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!packet}
-            onClick={() =>
-              packet
-                ? downloadCsv(claimPacketFilename(mode), claimPacketToCsv(packet))
-                : undefined
-            }
-          >
-            <Download aria-hidden="true" />
-            CSV
-          </Button>
-          <Button type="button" onClick={() => window.print()}>
-            <Printer aria-hidden="true" />
-            Print
-          </Button>
-        </div>
-      </div>
-
+    <PrintablePacketLayout
+      title="Insurance and claims packet"
+      description="Build a focused evidence packet for damaged, missing, high-value, or review-needed items."
+      recipientLabel="Submission"
+      recipientIcon={<ShieldAlert aria-hidden="true" />}
+      recipientHref={buildClaimPacketPath({ householdId, moveId })}
+      ownerHref={buildClaimPacketPath({ householdId, moveId, mode: "owner" })}
+      ownerMode={ownerMode}
+      onDownload={
+        packet
+          ? () =>
+              downloadCsv(claimPacketFilename(mode), claimPacketToCsv(packet))
+          : undefined
+      }
+    >
       {!packet ? (
-        <div className="space-y-2">
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-40 w-4/5" />
-        </div>
+        <PacketLoading />
       ) : (
         <div className="packet-page space-y-5">
-          <section className="packet-section rounded-md border border-border p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h1 className="text-3xl font-semibold tracking-normal">
-                  Assist With Moving Insurance and Claims Packet
-                </h1>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {packet.disclaimer}
-                </p>
-              </div>
-              <Badge variant={ownerMode ? "outline" : "secondary"}>
-                {ownerMode ? "owner audit" : "claim submission"}
-              </Badge>
-            </div>
-            <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5">
-              <Metric label="Claim items" value={packet.summary.claimItemCount} />
-              <Metric label="Photos" value={packet.summary.evidencePhotoCount} />
-              <Metric label="Warnings" value={packet.summary.warningCount} />
-              <Metric
-                label="High severity"
-                value={packet.summary.highSeverityCount}
-              />
-              <Metric
-                label="Avg score"
-                value={`${packet.summary.averageEvidenceScore}/100`}
-              />
-            </div>
-          </section>
+          <PacketSummary
+            title="Assist With Moving Insurance and Claims Packet"
+            disclaimer={packet.disclaimer}
+            audience={ownerMode ? "owner audit" : "claim submission"}
+            ownerMode={ownerMode}
+          >
+            <PacketMetric
+              label="Claim items"
+              value={packet.summary.claimItemCount}
+            />
+            <PacketMetric
+              label="Photos"
+              value={packet.summary.evidencePhotoCount}
+            />
+            <PacketMetric
+              label="Warnings"
+              value={packet.summary.warningCount}
+            />
+            <PacketMetric
+              label="High severity"
+              value={packet.summary.highSeverityCount}
+            />
+            <PacketMetric
+              label="Avg score"
+              value={`${packet.summary.averageEvidenceScore}/100`}
+            />
+          </PacketSummary>
 
-          <section className="packet-section rounded-md border border-border p-4">
-            <h2 className="text-xl font-semibold tracking-normal">Move overview</h2>
-            <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <Info label="Move" value={packet.move.title} />
-              <Info label="Origin" value={packet.move.origin ?? "Not set"} />
-              <Info
-                label="Destination"
-                value={packet.move.destination ?? "Not set"}
-              />
-              <Info
-                label="Window"
-                value={[packet.move.dateStart, packet.move.dateEnd]
-                  .filter(Boolean)
-                  .join(" to ") || "Not set"}
-              />
-            </div>
+          <PacketMoveOverview move={packet.move}>
             <div className="mt-3 grid grid-cols-2 gap-3">
-              <Info
+              <PacketInfo
                 label="Declared value"
                 value={formatClaimCurrency(packet.summary.totalValueCents)}
               />
-              <Info
+              <PacketInfo
                 label="Replacement value"
                 value={formatClaimCurrency(
-                  packet.summary.totalReplacementValueCents
+                  packet.summary.totalReplacementValueCents,
                 )}
               />
             </div>
-          </section>
+          </PacketMoveOverview>
 
-          <TotalsSection title="Severity summary" rows={packet.sections.severityTotals} />
-          <TotalsSection title="Status summary" rows={packet.sections.statusTotals} />
+          <TotalsSection
+            title="Severity summary"
+            rows={packet.sections.severityTotals}
+          />
+          <TotalsSection
+            title="Status summary"
+            rows={packet.sections.statusTotals}
+          />
           <TotalsSection
             title="Condition summary"
             rows={packet.sections.conditionTotals}
           />
 
-          <section className="packet-section rounded-md border border-border p-4">
-            <h2 className="text-xl font-semibold tracking-normal">
-              Claim evidence items
-            </h2>
-            <div
-              className="mt-3 overflow-x-auto"
-              role="region"
-              aria-label="Claim evidence items table"
-              tabIndex={0}
-            >
-              <table className="packet-table w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border">
-                    <th className="px-2 py-2">Item</th>
-                    <th className="px-2 py-2">Status</th>
-                    <th className="px-2 py-2">Condition</th>
-                    <th className="px-2 py-2">Severity</th>
-                    <th className="px-2 py-2">Value</th>
-                    <th className="px-2 py-2">Serial/model</th>
-                    <th className="px-2 py-2">Evidence</th>
-                    <th className="px-2 py-2">Warnings</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {packet.sections.claimItems.map((item) => (
-                    <tr
-                      key={item.itemId}
-                      className="border-b border-border align-top last:border-b-0"
-                    >
-                      <td className="px-2 py-2">
-                        <p className="font-medium">{item.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {[item.room, item.category].filter(Boolean).join(" / ") ||
-                            "Uncategorized"}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {item.claim.relevanceReasons.join(", ")}
-                        </p>
-                      </td>
-                      <td className="px-2 py-2">{item.status}</td>
-                      <td className="px-2 py-2">{item.condition}</td>
-                      <td className="px-2 py-2">
-                        <Badge variant={severityVariant(item.claim.severity)}>
-                          {item.claim.severity}
-                        </Badge>
-                      </td>
-                      <td className="px-2 py-2">
-                        <p>{formatClaimCurrency(item.claim.valueCents)}</p>
-                        <p className="text-xs text-muted-foreground">
-                          repl.{" "}
-                          {formatClaimCurrency(
-                            item.claim.replacementValueCents
-                          )}
-                        </p>
-                      </td>
-                      <td className="px-2 py-2">
-                        {[item.claim.serialNumber, item.claim.modelNumber]
-                          .filter(Boolean)
-                          .join(" / ") || "Not documented"}
-                      </td>
-                      <td className="px-2 py-2">
-                        <p>{item.photoEvidence.length} photos</p>
-                        <p className="text-xs text-muted-foreground">
-                          score {item.claim.evidenceScore}/100
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {item.boxTrail.map((box) => box.code).join(", ") ||
-                            "unboxed"}
-                        </p>
-                      </td>
-                      <td className="px-2 py-2">
-                        {item.claim.evidenceWarnings.length ? (
-                          <ul className="list-inside list-disc space-y-1">
-                            {item.claim.evidenceWarnings.map((warning) => (
-                              <li key={warning}>{warning}</li>
-                            ))}
-                          </ul>
-                        ) : (
-                          "No packet warnings"
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <PacketTable
+            title="Claim evidence items"
+            rows={packet.sections.claimItems}
+            rowKey={(item) => item.itemId}
+            alignTop
+            columns={[
+              [
+                "Item",
+                (item) => (
+                  <>
+                    <p className="font-medium">{item.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {[item.room, item.category].filter(Boolean).join(" / ") ||
+                        "Uncategorized"}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {item.claim.relevanceReasons.join(", ")}
+                    </p>
+                  </>
+                ),
+              ],
+              ["Status", (item) => item.status],
+              ["Condition", (item) => item.condition],
+              [
+                "Severity",
+                (item) => (
+                  <Badge variant={severityVariant(item.claim.severity)}>
+                    {item.claim.severity}
+                  </Badge>
+                ),
+              ],
+              [
+                "Value",
+                (item) => (
+                  <>
+                    <p>{formatClaimCurrency(item.claim.valueCents)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      repl.{" "}
+                      {formatClaimCurrency(item.claim.replacementValueCents)}
+                    </p>
+                  </>
+                ),
+              ],
+              [
+                "Serial/model",
+                (item) =>
+                  [item.claim.serialNumber, item.claim.modelNumber]
+                    .filter(Boolean)
+                    .join(" / ") || "Not documented",
+              ],
+              [
+                "Evidence",
+                (item) => (
+                  <>
+                    <p>{item.photoEvidence.length} photos</p>
+                    <p className="text-xs text-muted-foreground">
+                      score {item.claim.evidenceScore}/100
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {item.boxTrail.map((box) => box.code).join(", ") ||
+                        "unboxed"}
+                    </p>
+                  </>
+                ),
+              ],
+              [
+                "Warnings",
+                (item) =>
+                  item.claim.evidenceWarnings.length ? (
+                    <ul className="list-inside list-disc space-y-1">
+                      {item.claim.evidenceWarnings.map((warning) => (
+                        <li key={warning}>{warning}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    "No packet warnings"
+                  ),
+              ],
+            ]}
+          />
 
-          <section className="packet-section rounded-md border border-border p-4">
-            <h2 className="text-xl font-semibold tracking-normal">
-              Photo evidence metadata
-            </h2>
-            <div
-              className="mt-3 overflow-x-auto"
-              role="region"
-              aria-label="Photo evidence metadata table"
-              tabIndex={0}
-            >
-              <table className="packet-table w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border">
-                    <th className="px-2 py-2">Item</th>
-                    <th className="px-2 py-2">Type</th>
-                    <th className="px-2 py-2">Verification</th>
-                    <th className="px-2 py-2">Captured</th>
-                    <th className="px-2 py-2">Uploaded</th>
-                    <th className="px-2 py-2">Caption</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {packet.sections.claimItems.flatMap((item) =>
-                    item.photoEvidence.map((photo) => (
-                      <tr
-                        key={photo.photoId}
-                        className="border-b border-border last:border-b-0"
-                      >
-                        <td className="px-2 py-2 font-medium">{item.name}</td>
-                        <td className="px-2 py-2">{photo.photoType}</td>
-                        <td className="px-2 py-2">
-                          {photo.verificationStatus}
-                        </td>
-                        <td className="px-2 py-2">
-                          {formatClaimTimestamp(photo.capturedAt)}
-                        </td>
-                        <td className="px-2 py-2">
-                          {formatClaimTimestamp(photo.uploadedAt)}
-                        </td>
-                        <td className="px-2 py-2">
-                          {photo.caption ?? "No caption"}
-                          {ownerMode && photo.owner?.notes ? (
-                            <span className="block text-xs text-muted-foreground">
-                              Owner note: {photo.owner.notes}
-                            </span>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <PacketTable
+            title="Photo evidence metadata"
+            rows={packet.sections.claimItems.flatMap((item) =>
+              item.photoEvidence.map((photo) => ({
+                itemName: item.name,
+                photo,
+              })),
+            )}
+            rowKey={({ photo }) => photo.photoId}
+            columns={[
+              ["Item", ({ itemName }) => itemName, "font-medium"],
+              ["Type", ({ photo }) => photo.photoType],
+              ["Verification", ({ photo }) => photo.verificationStatus],
+              [
+                "Captured",
+                ({ photo }) => formatClaimTimestamp(photo.capturedAt),
+              ],
+              [
+                "Uploaded",
+                ({ photo }) => formatClaimTimestamp(photo.uploadedAt),
+              ],
+              [
+                "Caption",
+                ({ photo }) => (
+                  <>
+                    {photo.caption ?? "No caption"}
+                    {ownerMode && photo.owner?.notes ? (
+                      <span className="block text-xs text-muted-foreground">
+                        Owner note: {photo.owner.notes}
+                      </span>
+                    ) : null}
+                  </>
+                ),
+              ],
+            ]}
+          />
         </div>
       )}
-    </div>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="border-t border-border pt-2">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 font-mono text-xl font-semibold wrap-anywhere sm:text-2xl">{value}</p>
-    </div>
-  );
-}
-
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs font-medium text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-1 text-sm">{value}</p>
-    </div>
+    </PrintablePacketLayout>
   );
 }
 
@@ -356,40 +265,20 @@ function TotalsSection({
   rows: ClaimPacket["sections"]["severityTotals"];
 }) {
   return (
-    <section className="packet-section rounded-md border border-border p-4">
-      <h2 className="text-xl font-semibold tracking-normal">{title}</h2>
-      <div
-        className="mt-3 overflow-x-auto"
-        role="region"
-        aria-label={`${title} table`}
-        tabIndex={0}
-      >
-        <table className="packet-table w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-border">
-              <th className="px-2 py-2">Bucket</th>
-              <th className="px-2 py-2">Items</th>
-              <th className="px-2 py-2">Declared value</th>
-              <th className="px-2 py-2">Replacement value</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.key} className="border-b border-border last:border-b-0">
-                <td className="px-2 py-2 font-medium">{row.label}</td>
-                <td className="px-2 py-2">{row.itemCount}</td>
-                <td className="px-2 py-2">
-                  {formatClaimCurrency(row.valueCents)}
-                </td>
-                <td className="px-2 py-2">
-                  {formatClaimCurrency(row.replacementValueCents)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <PacketTable
+      title={title}
+      rows={rows}
+      rowKey={(row) => row.key}
+      columns={[
+        ["Bucket", (row) => row.label, "font-medium"],
+        ["Items", (row) => row.itemCount],
+        ["Declared value", (row) => formatClaimCurrency(row.valueCents)],
+        [
+          "Replacement value",
+          (row) => formatClaimCurrency(row.replacementValueCents),
+        ],
+      ]}
+    />
   );
 }
 
