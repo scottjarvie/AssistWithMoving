@@ -2,15 +2,11 @@
 
 import { csvCell, downloadCsv } from "@/lib/csv";
 import { PrintMovePicker, usePrintMove } from "./print-move";
-import Link from "next/link";
 import { useQuery } from "convex/react";
-import { Download, Printer, Rows3 } from "lucide-react";
+import { Rows3 } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   buildSubManifestPath,
   formatSubManifestCurrency,
@@ -18,6 +14,17 @@ import {
   type SubManifestKind,
   type SubManifestMode,
 } from "@/lib/sub-manifest";
+
+import {
+  PacketInfo,
+  PacketLoading,
+  PacketMetric,
+  PacketMoveOverview,
+  PacketSummary,
+  PacketTable,
+  PrintablePacketLayout,
+  formatPacketNumber,
+} from "./printable-packet-presentation";
 
 type SubManifest = NonNullable<
   ReturnType<typeof useQuery<typeof api.subManifests.getForMove>>
@@ -34,7 +41,11 @@ export function PrintableSubManifest({
   kind: SubManifestKind;
   mode?: SubManifestMode;
 }) {
-  const { householdId, moveId, loading: loadingMove } = usePrintMove(requestedHousehold, requestedMove);
+  const {
+    householdId,
+    moveId,
+    loading: loadingMove,
+  } = usePrintMove(requestedHousehold, requestedMove);
   const packet = useQuery(
     api.subManifests.getForMove,
     householdId && moveId
@@ -44,273 +55,168 @@ export function PrintableSubManifest({
           kind,
           mode,
         }
-      : "skip"
+      : "skip",
   );
   const ownerMode = mode === "owner";
 
   if (!householdId || !moveId) return <PrintMovePicker loading={loadingMove} />;
 
   return (
-    <div className="p-4 sm:p-6">
-      <style>{`
-        @media print {
-          header, aside, .print-hidden { display: none !important; }
-          main { padding: 0 !important; }
-          body { background: white !important; }
-          .packet-page { color: #111 !important; }
-          .packet-section { break-inside: avoid; page-break-inside: avoid; }
-          .packet-table th, .packet-table td { border-color: #111 !important; }
-        }
-      `}</style>
-      <div className="print-hidden mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-3xl font-semibold tracking-tight">
-            {labelForKind(kind)}
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            Print or download a scoped manifest without exposing unrelated move
-            inventory.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant={!ownerMode ? "default" : "outline"}>
-            <Link href={buildSubManifestPath({ householdId, moveId, kind })}>
-              <Rows3 aria-hidden="true" />
-              Recipient
-            </Link>
-          </Button>
-          <Button asChild variant={ownerMode ? "default" : "outline"}>
-            <Link
-              href={buildSubManifestPath({
-                householdId,
-                moveId,
-                kind,
-                mode: "owner",
-              })}
-            >
-              Owner
-            </Link>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!packet}
-            onClick={() =>
-              packet
-                ? downloadCsv(
-                    subManifestFilename(kind, mode),
-                    subManifestToCsv(packet)
-                  )
-                : undefined
-            }
-          >
-            <Download aria-hidden="true" />
-            CSV
-          </Button>
-          <Button type="button" onClick={() => window.print()}>
-            <Printer aria-hidden="true" />
-            Print
-          </Button>
-        </div>
-      </div>
-
+    <PrintablePacketLayout
+      title={labelForKind(kind)}
+      description="Print or download a scoped manifest without exposing unrelated move inventory."
+      recipientLabel="Recipient"
+      recipientIcon={<Rows3 aria-hidden="true" />}
+      recipientHref={buildSubManifestPath({ householdId, moveId, kind })}
+      ownerHref={buildSubManifestPath({
+        householdId,
+        moveId,
+        kind,
+        mode: "owner",
+      })}
+      ownerMode={ownerMode}
+      onDownload={
+        packet
+          ? () =>
+              downloadCsv(
+                subManifestFilename(kind, mode),
+                subManifestToCsv(packet),
+              )
+          : undefined
+      }
+    >
       {!packet ? (
-        <div className="space-y-2">
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-40 w-4/5" />
-        </div>
+        <PacketLoading />
       ) : (
         <div className="packet-page space-y-5">
-          <section className="packet-section rounded-md border border-border p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h1 className="text-3xl font-semibold tracking-normal">
-                  Assist With Moving {packet.title}
-                </h1>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {packet.disclaimer}
-                </p>
-              </div>
-              <Badge variant={ownerMode ? "outline" : "secondary"}>
-                {ownerMode ? "owner private" : "recipient safe"}
-              </Badge>
-            </div>
-            <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5">
-              <Metric label="Items" value={packet.summary.itemCount} />
-              <Metric label="Quantity" value={packet.summary.quantity} />
-              <Metric label="Boxes" value={packet.summary.boxCount} />
-              <Metric label="Photos" value={packet.summary.photoCount} />
-              <Metric
-                label="Weight"
-                value={`${formatNumber(packet.summary.estimatedWeightLb)} lb`}
-              />
-            </div>
-          </section>
+          <PacketSummary
+            title={<>Assist With Moving {packet.title}</>}
+            disclaimer={packet.disclaimer}
+            audience={ownerMode ? "owner private" : "recipient safe"}
+            ownerMode={ownerMode}
+          >
+            <PacketMetric label="Items" value={packet.summary.itemCount} />
+            <PacketMetric label="Quantity" value={packet.summary.quantity} />
+            <PacketMetric label="Boxes" value={packet.summary.boxCount} />
+            <PacketMetric label="Photos" value={packet.summary.photoCount} />
+            <PacketMetric
+              label="Weight"
+              value={`${formatPacketNumber(packet.summary.estimatedWeightLb)} lb`}
+            />
+          </PacketSummary>
 
-          <section className="packet-section rounded-md border border-border p-4">
-            <h2 className="text-xl font-semibold tracking-normal">Move overview</h2>
-            <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <Info label="Move" value={packet.move.title} />
-              <Info label="Origin" value={packet.move.origin ?? "Not set"} />
-              <Info
-                label="Destination"
-                value={packet.move.destination ?? "Not set"}
-              />
-              <Info
-                label="Window"
-                value={[packet.move.dateStart, packet.move.dateEnd]
-                  .filter(Boolean)
-                  .join(" to ") || "Not set"}
-              />
-            </div>
+          <PacketMoveOverview move={packet.move}>
             {ownerMode ? (
               <div className="mt-3">
-                <Info
+                <PacketInfo
                   label="Owner value"
-                  value={formatSubManifestCurrency(packet.summary.totalValueCents)}
+                  value={formatSubManifestCurrency(
+                    packet.summary.totalValueCents,
+                  )}
                 />
               </div>
             ) : null}
-          </section>
+          </PacketMoveOverview>
 
-          <TotalsSection title="Disposition summary" rows={packet.sections.dispositionTotals} ownerMode={ownerMode} />
-          <TotalsSection title="Status summary" rows={packet.sections.statusTotals} ownerMode={ownerMode} />
-          <TotalsSection title="Room summary" rows={packet.sections.roomTotals} ownerMode={ownerMode} />
+          <TotalsSection
+            title="Disposition summary"
+            rows={packet.sections.dispositionTotals}
+            ownerMode={ownerMode}
+          />
+          <TotalsSection
+            title="Status summary"
+            rows={packet.sections.statusTotals}
+            ownerMode={ownerMode}
+          />
+          <TotalsSection
+            title="Room summary"
+            rows={packet.sections.roomTotals}
+            ownerMode={ownerMode}
+          />
 
-          <section className="packet-section rounded-md border border-border p-4">
-            <h2 className="text-xl font-semibold tracking-normal">Box map</h2>
-            <div
-              className="mt-3 overflow-x-auto"
-              role="region"
-              aria-label="Box map table"
-              tabIndex={0}
-            >
-              <table className="packet-table w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border">
-                    <th className="px-2 py-2">Box</th>
-                    <th className="px-2 py-2">Room</th>
-                    <th className="px-2 py-2">Status</th>
-                    <th className="px-2 py-2">Resource</th>
-                    <th className="px-2 py-2">Zone</th>
-                    <th className="px-2 py-2">Weight</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {packet.sections.boxes.map((box) => (
-                    <tr key={box.boxId} className="border-b border-border last:border-b-0">
-                      <td className="px-2 py-2 font-medium">
-                        {box.code}
-                        {box.label ? (
-                          <span className="block text-xs text-muted-foreground">
-                            {box.label}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="px-2 py-2">{box.room ?? "unset"}</td>
-                      <td className="px-2 py-2">{box.status}</td>
-                      <td className="px-2 py-2">
-                        {box.assignedResource ?? "unassigned"}
-                      </td>
-                      <td className="px-2 py-2">{box.assignedZone ?? "any"}</td>
-                      <td className="px-2 py-2">
-                        {formatOptionalNumber(box.estimatedWeightLb)} lb
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <PacketTable
+            title="Box map"
+            rows={packet.sections.boxes}
+            rowKey={(box) => box.boxId}
+            columns={[
+              [
+                "Box",
+                (box) => (
+                  <>
+                    {box.code}
+                    {box.label ? (
+                      <span className="block text-xs text-muted-foreground">
+                        {box.label}
+                      </span>
+                    ) : null}
+                  </>
+                ),
+                "font-medium",
+              ],
+              ["Room", (box) => box.room ?? "unset"],
+              ["Status", (box) => box.status],
+              ["Resource", (box) => box.assignedResource ?? "unassigned"],
+              ["Zone", (box) => box.assignedZone ?? "any"],
+              [
+                "Weight",
+                (box) => <>{formatOptionalNumber(box.estimatedWeightLb)} lb</>,
+              ],
+            ]}
+          />
 
-          <section className="packet-section rounded-md border border-border p-4">
-            <h2 className="text-xl font-semibold tracking-normal">Manifest items</h2>
-            <div
-              className="mt-3 overflow-x-auto"
-              role="region"
-              aria-label="Manifest items table"
-              tabIndex={0}
-            >
-              <table className="packet-table w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border">
-                    <th className="px-2 py-2">Item</th>
-                    <th className="px-2 py-2">Room</th>
-                    <th className="px-2 py-2">Qty</th>
-                    <th className="px-2 py-2">Disposition</th>
-                    <th className="px-2 py-2">Status</th>
-                    <th className="px-2 py-2">Condition</th>
-                    <th className="px-2 py-2">Boxes</th>
-                    <th className="px-2 py-2">Photos</th>
-                    {ownerMode ? <th className="px-2 py-2">Owner fields</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {packet.sections.items.map((item) => (
-                    <tr
-                      key={item.itemId}
-                      className="border-b border-border align-top last:border-b-0"
-                    >
-                      <td className="px-2 py-2">
-                        <p className="font-medium">{item.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {item.description ?? item.listing.description ?? "No description"}
-                        </p>
-                      </td>
-                      <td className="px-2 py-2">{item.room ?? "unset"}</td>
-                      <td className="px-2 py-2">{item.quantity}</td>
-                      <td className="px-2 py-2">{item.disposition}</td>
-                      <td className="px-2 py-2">{item.status}</td>
-                      <td className="px-2 py-2">{item.condition}</td>
-                      <td className="px-2 py-2">
-                        {item.boxTrail.map((box) => box.code).join(", ") ||
-                          "unboxed"}
-                      </td>
-                      <td className="px-2 py-2">{item.photoCount}</td>
-                      {ownerMode ? (
-                        <td className="px-2 py-2">
-                          <p>{formatSubManifestCurrency(item.owner?.valueCents)}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {[item.owner?.serialNumber, item.owner?.modelNumber]
-                              .filter(Boolean)
-                              .join(" / ") || "No serial/model"}
-                          </p>
-                          {item.owner?.privateNotes ? (
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              {item.owner.privateNotes}
-                            </p>
-                          ) : null}
-                        </td>
-                      ) : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <PacketTable
+            title="Manifest items"
+            rows={packet.sections.items}
+            rowKey={(item) => item.itemId}
+            alignTop
+            columns={[
+              [
+                "Item",
+                (item) => (
+                  <>
+                    <p className="font-medium">{item.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {item.description ??
+                        item.listing.description ??
+                        "No description"}
+                    </p>
+                  </>
+                ),
+              ],
+              ["Room", (item) => item.room ?? "unset"],
+              ["Qty", (item) => item.quantity],
+              ["Disposition", (item) => item.disposition],
+              ["Status", (item) => item.status],
+              ["Condition", (item) => item.condition],
+              [
+                "Boxes",
+                (item) =>
+                  item.boxTrail.map((box) => box.code).join(", ") || "unboxed",
+              ],
+              ["Photos", (item) => item.photoCount],
+              ownerMode && [
+                "Owner fields",
+                (item) => (
+                  <>
+                    <p>{formatSubManifestCurrency(item.owner?.valueCents)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {[item.owner?.serialNumber, item.owner?.modelNumber]
+                        .filter(Boolean)
+                        .join(" / ") || "No serial/model"}
+                    </p>
+                    {item.owner?.privateNotes ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {item.owner.privateNotes}
+                      </p>
+                    ) : null}
+                  </>
+                ),
+              ],
+            ]}
+          />
         </div>
       )}
-    </div>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="border-t border-border pt-2">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 font-mono text-xl font-semibold wrap-anywhere sm:text-2xl">{value}</p>
-    </div>
-  );
-}
-
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs font-medium text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-1 text-sm">{value}</p>
-    </div>
+    </PrintablePacketLayout>
   );
 }
 
@@ -324,40 +230,20 @@ function TotalsSection({
   ownerMode: boolean;
 }) {
   return (
-    <section className="packet-section rounded-md border border-border p-4">
-      <h2 className="text-xl font-semibold tracking-normal">{title}</h2>
-      <div
-        className="mt-3 overflow-x-auto"
-        role="region"
-        aria-label={`${title} table`}
-        tabIndex={0}
-      >
-        <table className="packet-table w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-border">
-              <th className="px-2 py-2">Bucket</th>
-              <th className="px-2 py-2">Items</th>
-              <th className="px-2 py-2">Quantity</th>
-              {ownerMode ? <th className="px-2 py-2">Owner value</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.key} className="border-b border-border last:border-b-0">
-                <td className="px-2 py-2 font-medium">{row.label}</td>
-                <td className="px-2 py-2">{row.itemCount}</td>
-                <td className="px-2 py-2">{row.quantity}</td>
-                {ownerMode ? (
-                  <td className="px-2 py-2">
-                    {formatSubManifestCurrency(row.valueCents)}
-                  </td>
-                ) : null}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <PacketTable
+      title={title}
+      rows={rows}
+      rowKey={(row) => row.key}
+      columns={[
+        ["Bucket", (row) => row.label, "font-medium"],
+        ["Items", (row) => row.itemCount],
+        ["Quantity", (row) => row.quantity],
+        ownerMode && [
+          "Owner value",
+          (row) => formatSubManifestCurrency(row.valueCents),
+        ],
+      ]}
+    />
   );
 }
 
@@ -391,7 +277,6 @@ function subManifestToCsv(packet: SubManifest) {
     .join("\n");
 }
 
-
 function labelForKind(kind: SubManifestKind) {
   switch (kind) {
     case "donation":
@@ -403,13 +288,7 @@ function labelForKind(kind: SubManifestKind) {
   }
 }
 
-function formatNumber(value: number) {
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 1,
-  }).format(value);
-}
-
 function formatOptionalNumber(value: number | undefined) {
   if (typeof value !== "number") return "not set";
-  return formatNumber(value);
+  return formatPacketNumber(value);
 }

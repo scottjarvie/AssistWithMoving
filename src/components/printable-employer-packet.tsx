@@ -2,28 +2,29 @@
 
 import { csvCell, downloadCsv } from "@/lib/csv";
 import { PrintMovePicker, usePrintMove } from "./print-move";
-import Link from "next/link";
 import { useConvexAuth, useQuery } from "convex/react";
-import { Download, Printer, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   buildEmployerPacketPath,
   employerPacketFilename,
   formatEmployerCurrency,
   type EmployerPacketMode,
 } from "@/lib/employer-packet";
+
+import {
+  PacketLoading,
+  PacketMetric,
+  PacketMoveOverview,
+  PacketReadinessChecklist,
+  PacketSignIn,
+  PacketSummary,
+  PacketTable,
+  PrintablePacketLayout,
+  formatPacketNumber,
+} from "./printable-packet-presentation";
 
 type EmployerPacket = NonNullable<
   ReturnType<typeof useQuery<typeof api.employerPackets.getForMove>>
@@ -38,7 +39,11 @@ export function PrintableEmployerPacket({
   moveId?: string;
   mode?: EmployerPacketMode;
 }) {
-  const { householdId, moveId, loading: loadingMove } = usePrintMove(requestedHousehold, requestedMove);
+  const {
+    householdId,
+    moveId,
+    loading: loadingMove,
+  } = usePrintMove(requestedHousehold, requestedMove);
   const auth = useConvexAuth();
   const packet = useQuery(
     api.employerPackets.getForMove,
@@ -48,318 +53,137 @@ export function PrintableEmployerPacket({
           moveId: moveId as Id<"moves">,
           mode,
         }
-      : "skip"
+      : "skip",
   );
   const ownerMode = mode === "owner";
 
   if (!householdId || !moveId) return <PrintMovePicker loading={loadingMove} />;
 
   return (
-    <div className="p-4 sm:p-6">
-      <style>{`
-        @media print {
-          header, aside, .print-hidden { display: none !important; }
-          main { padding: 0 !important; }
-          body { background: white !important; }
-          .packet-page { color: #111 !important; }
-          .packet-section { break-inside: avoid; page-break-inside: avoid; }
-          .packet-table th, .packet-table td { border-color: #111 !important; }
-        }
-      `}</style>
-      <div className="print-hidden mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-3xl font-semibold tracking-tight">
-            Employer relocation packet
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            Print or download a clean relocation-benefit summary without full
-            private household details.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant={!ownerMode ? "default" : "outline"}>
-            <Link href={buildEmployerPacketPath({ householdId, moveId })}>
-              <ShieldCheck aria-hidden="true" />
-              Submission
-            </Link>
-          </Button>
-          <Button asChild variant={ownerMode ? "default" : "outline"}>
-            <Link
-              href={buildEmployerPacketPath({
-                householdId,
-                moveId,
-                mode: "owner",
-              })}
-            >
-              Owner
-            </Link>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!packet}
-            onClick={() =>
-              packet
-                ? downloadCsv(
-                    employerPacketFilename(mode),
-                    employerPacketToCsv(packet)
-                  )
-                : undefined
-            }
-          >
-            <Download aria-hidden="true" />
-            CSV
-          </Button>
-          <Button type="button" onClick={() => window.print()}>
-            <Printer aria-hidden="true" />
-            Print
-          </Button>
-        </div>
-      </div>
-
+    <PrintablePacketLayout
+      title="Employer relocation packet"
+      description="Print or download a clean relocation-benefit summary without full private household details."
+      recipientLabel="Submission"
+      recipientIcon={<ShieldCheck aria-hidden="true" />}
+      recipientHref={buildEmployerPacketPath({ householdId, moveId })}
+      ownerHref={buildEmployerPacketPath({
+        householdId,
+        moveId,
+        mode: "owner",
+      })}
+      ownerMode={ownerMode}
+      onDownload={
+        packet
+          ? () =>
+              downloadCsv(
+                employerPacketFilename(mode),
+                employerPacketToCsv(packet),
+              )
+          : undefined
+      }
+    >
       {auth.isLoading ? (
-        <div className="space-y-2">
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-40 w-4/5" />
-        </div>
+        <PacketLoading />
       ) : !auth.isAuthenticated ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Sign in required</CardTitle>
-            <CardDescription>
-              Sign in before exporting an employer relocation packet for this
-              move.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline">
-              <Link href="/sign-in">
-                <ShieldCheck aria-hidden="true" />
-                Sign in
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
+        <PacketSignIn description="Sign in before exporting an employer relocation packet for this move." />
       ) : !packet ? (
-        <div className="space-y-2">
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-40 w-4/5" />
-        </div>
+        <PacketLoading />
       ) : (
         <div className="packet-page space-y-5">
-          <section className="packet-section rounded-md border border-border p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h1 className="text-3xl font-semibold tracking-normal">
-                  Assist With Moving Employer Relocation Packet
-                </h1>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {packet.disclaimer}
-                </p>
-              </div>
-              <Badge variant={ownerMode ? "outline" : "secondary"}>
-                {ownerMode ? "owner private" : "submission friendly"}
-              </Badge>
-            </div>
-            <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5">
-              <Metric label="Items" value={packet.summary.itemCount} />
-              <Metric label="Boxes" value={packet.summary.boxCount} />
-              <Metric label="Resources" value={packet.summary.resourceCount} />
-              <Metric
-                label="Weight"
-                value={`${formatNumber(packet.summary.shipmentWeightLb)} lb`}
-              />
-              <Metric
-                label="Volume"
-                value={`${formatNumber(packet.summary.shipmentVolumeCuFt)} cu ft`}
-              />
-            </div>
-          </section>
+          <PacketSummary
+            title="Assist With Moving Employer Relocation Packet"
+            disclaimer={packet.disclaimer}
+            audience={ownerMode ? "owner private" : "submission friendly"}
+            ownerMode={ownerMode}
+          >
+            <PacketMetric label="Items" value={packet.summary.itemCount} />
+            <PacketMetric label="Boxes" value={packet.summary.boxCount} />
+            <PacketMetric
+              label="Resources"
+              value={packet.summary.resourceCount}
+            />
+            <PacketMetric
+              label="Weight"
+              value={`${formatPacketNumber(packet.summary.shipmentWeightLb)} lb`}
+            />
+            <PacketMetric
+              label="Volume"
+              value={`${formatPacketNumber(packet.summary.shipmentVolumeCuFt)} cu ft`}
+            />
+          </PacketSummary>
 
-          <section className="packet-section rounded-md border border-border p-4">
-            <h2 className="text-xl font-semibold tracking-normal">Move overview</h2>
-            <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <Info label="Move" value={packet.move.title} />
-              <Info label="Origin" value={packet.move.origin ?? "Not set"} />
-              <Info
-                label="Destination"
-                value={packet.move.destination ?? "Not set"}
-              />
-              <Info
-                label="Window"
-                value={[packet.move.dateStart, packet.move.dateEnd]
-                  .filter(Boolean)
-                  .join(" to ") || "Not set"}
-              />
-            </div>
-          </section>
+          <PacketMoveOverview move={packet.move} />
 
-          <ReadinessChecklist items={packet.readinessChecklist} />
+          <PacketReadinessChecklist
+            title="Employer packet readiness"
+            description="Use this as a relocation-benefit preparation checklist; verify requirements with the employer or relocation administrator."
+            items={packet.readinessChecklist}
+          />
 
-          <TotalsSection title="Relocation categories" rows={packet.sections.categoryTotals} ownerMode={ownerMode} />
-          <TotalsSection title="Disposition summary" rows={packet.sections.dispositionTotals} ownerMode={ownerMode} />
-          <TotalsSection title="Status summary" rows={packet.sections.statusTotals} ownerMode={ownerMode} />
+          <TotalsSection
+            title="Relocation categories"
+            rows={packet.sections.categoryTotals}
+            ownerMode={ownerMode}
+          />
+          <TotalsSection
+            title="Disposition summary"
+            rows={packet.sections.dispositionTotals}
+            ownerMode={ownerMode}
+          />
+          <TotalsSection
+            title="Status summary"
+            rows={packet.sections.statusTotals}
+            ownerMode={ownerMode}
+          />
 
-          <section className="packet-section rounded-md border border-border p-4">
-            <h2 className="text-xl font-semibold tracking-normal">
-              Shipment/resource summary
-            </h2>
-            <div
-              className="mt-3 overflow-x-auto"
-              role="region"
-              aria-label="Shipment/resource summary table"
-              tabIndex={0}
-            >
-              <table className="packet-table w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border">
-                    <th className="px-2 py-2">Resource</th>
-                    <th className="px-2 py-2">Type</th>
-                    <th className="px-2 py-2">Boxes</th>
-                    <th className="px-2 py-2">Weight</th>
-                    <th className="px-2 py-2">Volume</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {packet.sections.resourceSummaries.map((resource) => (
-                    <tr key={resource.resourceId} className="border-b border-border last:border-b-0">
-                      <td className="px-2 py-2 font-medium">{resource.name}</td>
-                      <td className="px-2 py-2">{resource.type}</td>
-                      <td className="px-2 py-2">{resource.boxCount}</td>
-                      <td className="px-2 py-2">
-                        {formatNumber(resource.estimatedWeightLb)} lb
-                      </td>
-                      <td className="px-2 py-2">
-                        {formatNumber(resource.estimatedVolumeCuFt)} cu ft
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <PacketTable
+            title="Shipment/resource summary"
+            rows={packet.sections.resourceSummaries}
+            rowKey={(resource) => resource.resourceId}
+            columns={[
+              ["Resource", (resource) => resource.name, "font-medium"],
+              ["Type", (resource) => resource.type],
+              ["Boxes", (resource) => resource.boxCount],
+              [
+                "Weight",
+                (resource) => (
+                  <>{formatPacketNumber(resource.estimatedWeightLb)} lb</>
+                ),
+              ],
+              [
+                "Volume",
+                (resource) => (
+                  <>{formatPacketNumber(resource.estimatedVolumeCuFt)} cu ft</>
+                ),
+              ],
+            ]}
+          />
 
-          <section className="packet-section rounded-md border border-border p-4">
-            <h2 className="text-xl font-semibold tracking-normal">
-              Shipment items
-            </h2>
-            <div
-              className="mt-3 overflow-x-auto"
-              role="region"
-              aria-label="Shipment items table"
-              tabIndex={0}
-            >
-              <table className="packet-table w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border">
-                    <th className="px-2 py-2">Item</th>
-                    <th className="px-2 py-2">Room</th>
-                    <th className="px-2 py-2">Qty</th>
-                    <th className="px-2 py-2">Disposition</th>
-                    <th className="px-2 py-2">Status</th>
-                    <th className="px-2 py-2">Boxes</th>
-                    <th className="px-2 py-2">Weight</th>
-                    {ownerMode ? <th className="px-2 py-2">Private value</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {packet.sections.shipmentItems.map((item) => (
-                    <tr key={item.itemId} className="border-b border-border last:border-b-0">
-                      <td className="px-2 py-2 font-medium">{item.name}</td>
-                      <td className="px-2 py-2">{item.room ?? "unset"}</td>
-                      <td className="px-2 py-2">{item.quantity}</td>
-                      <td className="px-2 py-2">{item.disposition}</td>
-                      <td className="px-2 py-2">{item.status}</td>
-                      <td className="px-2 py-2">
-                        {item.boxCodes.join(", ") || "unboxed"}
-                      </td>
-                      <td className="px-2 py-2">
-                        {formatNumber(item.estimatedWeightLb)} lb
-                      </td>
-                      {ownerMode ? (
-                        <td className="px-2 py-2">
-                          {formatEmployerCurrency(item.private?.valueCents)}
-                        </td>
-                      ) : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <PacketTable
+            title="Shipment items"
+            rows={packet.sections.shipmentItems}
+            rowKey={(item) => item.itemId}
+            columns={[
+              ["Item", (item) => item.name, "font-medium"],
+              ["Room", (item) => item.room ?? "unset"],
+              ["Qty", (item) => item.quantity],
+              ["Disposition", (item) => item.disposition],
+              ["Status", (item) => item.status],
+              ["Boxes", (item) => item.boxCodes.join(", ") || "unboxed"],
+              [
+                "Weight",
+                (item) => <>{formatPacketNumber(item.estimatedWeightLb)} lb</>,
+              ],
+              ownerMode && [
+                "Private value",
+                (item) => formatEmployerCurrency(item.private?.valueCents),
+              ],
+            ]}
+          />
         </div>
       )}
-    </div>
+    </PrintablePacketLayout>
   );
-}
-
-function Metric({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="border-t border-border pt-2">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 font-mono text-xl font-semibold wrap-anywhere sm:text-2xl">{value}</p>
-    </div>
-  );
-}
-
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs font-medium text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-1 text-sm">{value}</p>
-    </div>
-  );
-}
-
-function ReadinessChecklist({
-  items,
-}: {
-  items: EmployerPacket["readinessChecklist"];
-}) {
-  return (
-    <section className="packet-section rounded-md border border-border p-4">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="text-xl font-semibold tracking-normal">
-            Employer packet readiness
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Use this as a relocation-benefit preparation checklist; verify
-            requirements with the employer or relocation administrator.
-          </p>
-        </div>
-        <Badge variant="outline">{items.length} checks</Badge>
-      </div>
-      <div className="grid gap-2 md:grid-cols-2">
-        {items.map((item) => (
-          <div key={item.key} className="border-t border-border pt-2">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <p className="text-sm font-medium">{item.label}</p>
-              <ChecklistStatus status={item.status} />
-            </div>
-            <p className="mt-2 text-sm text-muted-foreground">{item.detail}</p>
-            <p className="mt-2 text-xs text-muted-foreground">{item.action}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function ChecklistStatus({
-  status,
-}: {
-  status: EmployerPacket["readinessChecklist"][number]["status"];
-}) {
-  if (status === "missing") {
-    return <Badge variant="destructive">missing</Badge>;
-  }
-  if (status === "attention") {
-    return <Badge variant="secondary">attention</Badge>;
-  }
-  return <Badge variant="outline">ready</Badge>;
 }
 
 function TotalsSection({
@@ -372,48 +196,28 @@ function TotalsSection({
   ownerMode: boolean;
 }) {
   return (
-    <section className="packet-section rounded-md border border-border p-4">
-      <h2 className="text-xl font-semibold tracking-normal">{title}</h2>
-      <div
-        className="mt-3 overflow-x-auto"
-        role="region"
-        aria-label={`${title} table`}
-        tabIndex={0}
-      >
-        <table className="packet-table w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-border">
-              <th className="px-2 py-2">Category</th>
-              <th className="px-2 py-2">Items</th>
-              <th className="px-2 py-2">Quantity</th>
-              <th className="px-2 py-2">Weight</th>
-              <th className="px-2 py-2">Volume</th>
-              {ownerMode ? <th className="px-2 py-2">Private value</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.key} className="border-b border-border last:border-b-0">
-                <td className="px-2 py-2 font-medium">{row.label}</td>
-                <td className="px-2 py-2">{row.itemCount}</td>
-                <td className="px-2 py-2">{row.quantity}</td>
-                <td className="px-2 py-2">
-                  {formatNumber(row.estimatedWeightLb)} lb
-                </td>
-                <td className="px-2 py-2">
-                  {formatNumber(row.estimatedVolumeCuFt)} cu ft
-                </td>
-                {ownerMode ? (
-                  <td className="px-2 py-2">
-                    {formatEmployerCurrency(row.valueCents)}
-                  </td>
-                ) : null}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <PacketTable
+      title={title}
+      rows={rows}
+      rowKey={(row) => row.key}
+      columns={[
+        ["Category", (row) => row.label, "font-medium"],
+        ["Items", (row) => row.itemCount],
+        ["Quantity", (row) => row.quantity],
+        [
+          "Weight",
+          (row) => <>{formatPacketNumber(row.estimatedWeightLb)} lb</>,
+        ],
+        [
+          "Volume",
+          (row) => <>{formatPacketNumber(row.estimatedVolumeCuFt)} cu ft</>,
+        ],
+        ownerMode && [
+          "Private value",
+          (row) => formatEmployerCurrency(row.valueCents),
+        ],
+      ]}
+    />
   );
 }
 
@@ -463,11 +267,4 @@ function checklistRow(entry: EmployerPacket["readinessChecklist"][number]) {
     entry.detail,
     entry.action,
   ];
-}
-
-
-function formatNumber(value: number) {
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 1,
-  }).format(value);
 }

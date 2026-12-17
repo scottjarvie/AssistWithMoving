@@ -2,22 +2,11 @@
 
 import { csvCell, downloadCsv } from "@/lib/csv";
 import { PrintMovePicker, usePrintMove } from "./print-move";
-import Link from "next/link";
 import { useConvexAuth, useQuery } from "convex/react";
-import { Download, Printer, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   buildPcsPacketPath,
   formatPcsCurrency,
@@ -25,6 +14,19 @@ import {
   pcsPacketFilename,
   type PcsPacketMode,
 } from "@/lib/pcs-packet";
+
+import {
+  PacketInfo,
+  PacketLoading,
+  PacketMetric,
+  PacketReadinessChecklist,
+  PacketSection,
+  PacketSignIn,
+  PacketSummary,
+  PacketTable,
+  PrintablePacketLayout,
+  formatPacketNumber,
+} from "./printable-packet-presentation";
 
 type PcsPacket = NonNullable<
   ReturnType<typeof useQuery<typeof api.pcsPackets.getForMove>>
@@ -40,7 +42,11 @@ export function PrintablePcsPacket({
   moveId?: string;
   mode?: PcsPacketMode;
 }) {
-  const { householdId, moveId, loading: loadingMove } = usePrintMove(requestedHousehold, requestedMove);
+  const {
+    householdId,
+    moveId,
+    loading: loadingMove,
+  } = usePrintMove(requestedHousehold, requestedMove);
   const auth = useConvexAuth();
   const packet = useQuery(
     api.pcsPackets.getForMove,
@@ -50,164 +56,103 @@ export function PrintablePcsPacket({
           moveId: moveId as Id<"moves">,
           mode,
         }
-      : "skip"
+      : "skip",
   );
   const ownerMode = mode === "owner";
 
   if (!householdId || !moveId) return <PrintMovePicker loading={loadingMove} />;
 
   return (
-    <div className="p-4 sm:p-6">
-      <style>{`
-        @media print {
-          header, aside, .print-hidden { display: none !important; }
-          main { padding: 0 !important; }
-          body { background: white !important; }
-          .packet-page { color: #111 !important; }
-          .packet-section { break-inside: avoid; page-break-inside: avoid; }
-          .packet-table th, .packet-table td { border-color: #111 !important; }
-        }
-      `}</style>
-      <div className="print-hidden mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-3xl font-semibold tracking-tight">PCS packet</h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            Print or download a PCS-focused record for HHG, PPM, pro gear,
-            claims evidence, and transportation-office reference.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant={!ownerMode ? "default" : "outline"}>
-            <Link href={buildPcsPacketPath({ householdId, moveId })}>
-              <ShieldCheck aria-hidden="true" />
-              Submission
-            </Link>
-          </Button>
-          <Button asChild variant={ownerMode ? "default" : "outline"}>
-            <Link href={buildPcsPacketPath({ householdId, moveId, mode: "owner" })}>
-              Owner
-            </Link>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!packet}
-            onClick={() =>
-              packet
-                ? downloadCsv(pcsPacketFilename(mode), pcsPacketToCsv(packet))
-                : undefined
-            }
-          >
-            <Download aria-hidden="true" />
-            CSV
-          </Button>
-          <Button type="button" onClick={() => window.print()}>
-            <Printer aria-hidden="true" />
-            Print
-          </Button>
-        </div>
-      </div>
-
+    <PrintablePacketLayout
+      title="PCS packet"
+      description="Print or download a PCS-focused record for HHG, PPM, pro gear, claims evidence, and transportation-office reference."
+      recipientLabel="Submission"
+      recipientIcon={<ShieldCheck aria-hidden="true" />}
+      recipientHref={buildPcsPacketPath({ householdId, moveId })}
+      ownerHref={buildPcsPacketPath({ householdId, moveId, mode: "owner" })}
+      ownerMode={ownerMode}
+      onDownload={
+        packet
+          ? () => downloadCsv(pcsPacketFilename(mode), pcsPacketToCsv(packet))
+          : undefined
+      }
+    >
       {auth.isLoading ? (
-        <div className="space-y-2">
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-40 w-4/5" />
-        </div>
+        <PacketLoading />
       ) : !auth.isAuthenticated ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Sign in required</CardTitle>
-            <CardDescription>
-              Sign in before exporting a PCS packet for this move.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild variant="outline">
-              <Link href="/sign-in">
-                <ShieldCheck aria-hidden="true" />
-                Sign in
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
+        <PacketSignIn description="Sign in before exporting a PCS packet for this move." />
       ) : !packet ? (
-        <div className="space-y-2">
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-40 w-4/5" />
-        </div>
+        <PacketLoading />
       ) : (
         <div className="packet-page space-y-5">
-          <section className="packet-section rounded-md border border-border p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h1 className="text-3xl font-semibold tracking-normal">
-                  Assist With Moving PCS Support Packet
-                </h1>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {packet.disclaimer}
-                </p>
-              </div>
-              <Badge variant={ownerMode ? "outline" : "secondary"}>
-                {ownerMode ? "owner private" : "submission friendly"}
-              </Badge>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Metric label="Items" value={packet.summary.itemCount} />
-              <Metric label="Boxes" value={packet.summary.boxCount} />
-              <Metric
-                label="Weight"
-                value={`${formatNumber(packet.summary.totalEstimatedWeightLb)} lb`}
-              />
-              <Metric
-                label="Allowance left"
-                value={
-                  typeof packet.summary.allowanceRemainingLb === "number"
-                    ? `${formatNumber(packet.summary.allowanceRemainingLb)} lb`
-                    : "Not set"
-                }
-              />
-            </div>
-          </section>
+          <PacketSummary
+            title="Assist With Moving PCS Support Packet"
+            disclaimer={packet.disclaimer}
+            audience={ownerMode ? "owner private" : "submission friendly"}
+            ownerMode={ownerMode}
+            metricGridClassName="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4"
+          >
+            <PacketMetric label="Items" value={packet.summary.itemCount} />
+            <PacketMetric label="Boxes" value={packet.summary.boxCount} />
+            <PacketMetric
+              label="Weight"
+              value={`${formatPacketNumber(packet.summary.totalEstimatedWeightLb)} lb`}
+            />
+            <PacketMetric
+              label="Allowance left"
+              value={
+                typeof packet.summary.allowanceRemainingLb === "number"
+                  ? `${formatPacketNumber(packet.summary.allowanceRemainingLb)} lb`
+                  : "Not set"
+              }
+            />
+          </PacketSummary>
 
-          <section className="packet-section rounded-md border border-border p-4">
-            <h2 className="text-xl font-semibold tracking-normal">
-              PCS reference
-            </h2>
+          <PacketSection title="PCS reference">
             <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-3">
-              <Info label="Move" value={packet.move.title} />
-              <Info label="Origin" value={formatPcsValue(packet.move.origin)} />
-              <Info
+              <PacketInfo label="Move" value={packet.move.title} />
+              <PacketInfo
+                label="Origin"
+                value={formatPcsValue(packet.move.origin)}
+              />
+              <PacketInfo
                 label="Destination"
                 value={formatPcsValue(packet.move.destination)}
               />
-              <Info label="Branch" value={formatPcsValue(packet.move.pcsBranch)} />
-              <Info
+              <PacketInfo
+                label="Branch"
+                value={formatPcsValue(packet.move.pcsBranch)}
+              />
+              <PacketInfo
                 label="Shipment"
                 value={formatPcsValue(packet.move.pcsShipmentType)}
               />
-              <Info
+              <PacketInfo
                 label="Dependents"
                 value={formatPcsValue(packet.move.pcsDependentStatus)}
               />
-              <Info
+              <PacketInfo
                 label="Rank/pay grade"
                 value={formatPcsValue(packet.move.pcsRankPayGrade)}
               />
-              <Info
+              <PacketInfo
                 label="Orders/reference"
                 value={formatPcsValue(packet.move.pcsOrdersNumber)}
               />
-              <Info
+              <PacketInfo
                 label="Weight allowance"
                 value={
                   packet.move.moveLevelWeightAllowanceLb
-                    ? `${formatNumber(packet.move.moveLevelWeightAllowanceLb)} lb`
+                    ? `${formatPacketNumber(packet.move.moveLevelWeightAllowanceLb)} lb`
                     : "Not set"
                 }
               />
             </div>
             <div className="mt-4 grid gap-3 lg:grid-cols-2">
-              <Note title="Allowance notes" value={packet.move.pcsAllowanceNotes} />
+              <Note
+                title="Allowance notes"
+                value={packet.move.pcsAllowanceNotes}
+              />
               <Note
                 title="Transportation office notes"
                 value={packet.move.pcsTransportationOfficeNotes}
@@ -218,61 +163,80 @@ export function PrintablePcsPacket({
               />
               <Note title="Pro gear notes" value={packet.move.proGearNotes} />
             </div>
-          </section>
+          </PacketSection>
 
-          <section className="packet-section rounded-md border border-border p-4">
-            <h2 className="text-xl font-semibold tracking-normal">
-              Packet sections
-            </h2>
+          <PacketSection title="Packet sections">
             <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <Metric label="HHG" value={packet.summary.hhgCount} />
-              <Metric label="PPM / personal" value={packet.summary.ppmCount} />
-              <Metric label="Pro gear" value={packet.summary.proGearCount} />
-              <Metric
+              <PacketMetric label="HHG" value={packet.summary.hhgCount} />
+              <PacketMetric
+                label="PPM / personal"
+                value={packet.summary.ppmCount}
+              />
+              <PacketMetric
+                label="Pro gear"
+                value={packet.summary.proGearCount}
+              />
+              <PacketMetric
                 label="Claims evidence"
                 value={packet.summary.claimsEvidenceCount}
               />
-              <Metric label="High value" value={packet.summary.highValueCount} />
-              <Metric label="Sensitive" value={packet.summary.sensitiveCount} />
-              <Metric label="Exceptions" value={packet.summary.exceptionCount} />
-              <Metric
+              <PacketMetric
+                label="High value"
+                value={packet.summary.highValueCount}
+              />
+              <PacketMetric
+                label="Sensitive"
+                value={packet.summary.sensitiveCount}
+              />
+              <PacketMetric
+                label="Exceptions"
+                value={packet.summary.exceptionCount}
+              />
+              <PacketMetric
                 label="PCS evidence photos"
                 value={packet.summary.pcsEvidencePhotoCount}
               />
             </div>
-          </section>
+          </PacketSection>
 
-          <ReadinessChecklist items={packet.readinessChecklist} />
+          <PacketReadinessChecklist
+            title="PCS documentation readiness"
+            description="Use this as a preparation checklist; verify official requirements with the transportation office or current guidance."
+            items={packet.readinessChecklist}
+          />
 
-          <ItemTable title="HHG inventory" items={packet.sections.hhgItems} ownerMode={ownerMode} />
-          <ItemTable title="PPM / personal transport" items={packet.sections.ppmItems} ownerMode={ownerMode} />
-          <ItemTable title="Pro gear" items={packet.sections.proGearItems} ownerMode={ownerMode} />
-          <ItemTable title="High-value / sensitive" items={[...packet.sections.highValueItems, ...packet.sections.sensitiveItems]} ownerMode={ownerMode} />
-          <ItemTable title="Claims evidence" items={packet.sections.claimsEvidenceItems} ownerMode={ownerMode} />
+          <ItemTable
+            title="HHG inventory"
+            items={packet.sections.hhgItems}
+            ownerMode={ownerMode}
+          />
+          <ItemTable
+            title="PPM / personal transport"
+            items={packet.sections.ppmItems}
+            ownerMode={ownerMode}
+          />
+          <ItemTable
+            title="Pro gear"
+            items={packet.sections.proGearItems}
+            ownerMode={ownerMode}
+          />
+          <ItemTable
+            title="High-value / sensitive"
+            items={[
+              ...packet.sections.highValueItems,
+              ...packet.sections.sensitiveItems,
+            ]}
+            ownerMode={ownerMode}
+          />
+          <ItemTable
+            title="Claims evidence"
+            items={packet.sections.claimsEvidenceItems}
+            ownerMode={ownerMode}
+          />
           <BoxTable boxes={packet.sections.boxes} />
         </div>
       )}
-    </div>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="border-t border-border pt-2">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 font-mono text-xl font-semibold wrap-anywhere sm:text-2xl">{value}</p>
-    </div>
-  );
-}
-
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs font-medium text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-1 text-sm">{value}</p>
-    </div>
+    </PrintablePacketLayout>
   );
 }
 
@@ -287,55 +251,6 @@ function Note({ title, value }: { title: string; value?: string }) {
   );
 }
 
-function ReadinessChecklist({
-  items,
-}: {
-  items: PcsPacket["readinessChecklist"];
-}) {
-  return (
-    <section className="packet-section rounded-md border border-border p-4">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="text-xl font-semibold tracking-normal">
-            PCS documentation readiness
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Use this as a preparation checklist; verify official requirements
-            with the transportation office or current guidance.
-          </p>
-        </div>
-        <Badge variant="outline">{items.length} checks</Badge>
-      </div>
-      <div className="grid gap-2 md:grid-cols-2">
-        {items.map((item) => (
-          <div key={item.key} className="border-t border-border pt-2">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <p className="text-sm font-medium">{item.label}</p>
-              <ChecklistStatus status={item.status} />
-            </div>
-            <p className="mt-2 text-sm text-muted-foreground">{item.detail}</p>
-            <p className="mt-2 text-xs text-muted-foreground">{item.action}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function ChecklistStatus({
-  status,
-}: {
-  status: PcsPacket["readinessChecklist"][number]["status"];
-}) {
-  if (status === "missing") {
-    return <Badge variant="destructive">missing</Badge>;
-  }
-  if (status === "attention") {
-    return <Badge variant="secondary">attention</Badge>;
-  }
-  return <Badge variant="outline">ready</Badge>;
-}
-
 function ItemTable({
   title,
   items,
@@ -346,118 +261,71 @@ function ItemTable({
   ownerMode: boolean;
 }) {
   return (
-    <section className="packet-section rounded-md border border-border p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-semibold tracking-normal">{title}</h2>
-        <Badge variant="outline">{items.length} items</Badge>
-      </div>
-      <div
-        className="overflow-x-auto"
-        role="region"
-        aria-label={`${title} table`}
-        tabIndex={0}
-      >
-        <table className="packet-table w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-border">
-              <th className="px-2 py-2">Item</th>
-              <th className="px-2 py-2">Room</th>
-              <th className="px-2 py-2">Qty</th>
-              <th className="px-2 py-2">Condition</th>
-              <th className="px-2 py-2">Box</th>
-              <th className="px-2 py-2">Weight</th>
-              <th className="px-2 py-2">Flags</th>
-              {ownerMode ? <th className="px-2 py-2">Private</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.itemId} className="border-b border-border last:border-b-0">
-                <td className="px-2 py-2 font-medium">{item.name}</td>
-                <td className="px-2 py-2">{item.room ?? "unset"}</td>
-                <td className="px-2 py-2">{item.quantity}</td>
-                <td className="px-2 py-2">{item.condition}</td>
-                <td className="px-2 py-2">{item.boxCodes.join(", ") || "unboxed"}</td>
-                <td className="px-2 py-2">
-                  {typeof item.estimatedWeightLb === "number"
-                    ? `${formatNumber(item.estimatedWeightLb)} lb`
-                    : "missing"}
-                </td>
-                <td className="px-2 py-2">{item.flags.join(", ") || "none"}</td>
-                {ownerMode ? (
-                  <td className="px-2 py-2">
-                    {formatPcsCurrency(item.sensitive?.valueCents)}
-                    {item.sensitive?.serialNumber
-                      ? ` / SN ${item.sensitive.serialNumber}`
-                      : ""}
-                  </td>
-                ) : null}
-              </tr>
-            ))}
-            {!items.length ? (
-              <tr>
-                <td
-                  colSpan={ownerMode ? 8 : 7}
-                  className="px-2 py-4 text-muted-foreground"
-                >
-                  No items in this section.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <PacketTable
+      title={title}
+      rows={items}
+      rowKey={(item) => item.itemId}
+      showItemCount
+      emptyMessage="No items in this section."
+      columns={[
+        ["Item", (item) => item.name, "font-medium"],
+        ["Room", (item) => item.room ?? "unset"],
+        ["Qty", (item) => item.quantity],
+        ["Condition", (item) => item.condition],
+        ["Box", (item) => item.boxCodes.join(", ") || "unboxed"],
+        [
+          "Weight",
+          (item) =>
+            typeof item.estimatedWeightLb === "number"
+              ? `${formatPacketNumber(item.estimatedWeightLb)} lb`
+              : "missing",
+        ],
+        ["Flags", (item) => item.flags.join(", ") || "none"],
+        ownerMode && [
+          "Private",
+          (item) => (
+            <>
+              {formatPcsCurrency(item.sensitive?.valueCents)}
+              {item.sensitive?.serialNumber
+                ? ` / SN ${item.sensitive.serialNumber}`
+                : ""}
+            </>
+          ),
+        ],
+      ]}
+    />
   );
 }
 
 function BoxTable({ boxes }: { boxes: PcsPacket["sections"]["boxes"] }) {
   return (
-    <section className="packet-section rounded-md border border-border p-4">
-      <h2 className="text-xl font-semibold tracking-normal">Box/load summary</h2>
-      <div
-        className="mt-3 overflow-x-auto"
-        role="region"
-        aria-label="Box/load summary table"
-        tabIndex={0}
-      >
-        <table className="packet-table w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-border">
-              <th className="px-2 py-2">Code</th>
-              <th className="px-2 py-2">Status</th>
-              <th className="px-2 py-2">From</th>
-              <th className="px-2 py-2">To</th>
-              <th className="px-2 py-2">Resource</th>
-              <th className="px-2 py-2">Items</th>
-              <th className="px-2 py-2">Weight</th>
-              <th className="px-2 py-2">Warnings</th>
-            </tr>
-          </thead>
-          <tbody>
-            {boxes.map((box) => (
-              <tr key={box.boxId} className="border-b border-border last:border-b-0">
-                <td className="px-2 py-2 font-medium whitespace-nowrap">{box.code}</td>
-                <td className="px-2 py-2">{box.status}</td>
-                <td className="px-2 py-2">{box.room ?? "unset"}</td>
-                <td className="px-2 py-2">{box.destinationRoom ?? "unset"}</td>
-                <td className="px-2 py-2">
-                  {[box.assignedResource, box.assignedZone].filter(Boolean).join(" / ") ||
-                    "unassigned"}
-                </td>
-                <td className="px-2 py-2">{box.itemCount}</td>
-                <td className="px-2 py-2">
-                  {typeof box.estimatedWeightLb === "number"
-                    ? `${formatNumber(box.estimatedWeightLb)} lb`
-                    : "missing"}
-                </td>
-                <td className="px-2 py-2">{box.warnings.join(", ") || "none"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <PacketTable
+      title="Box/load summary"
+      rows={boxes}
+      rowKey={(box) => box.boxId}
+      columns={[
+        ["Code", (box) => box.code, "font-medium whitespace-nowrap"],
+        ["Status", (box) => box.status],
+        ["From", (box) => box.room ?? "unset"],
+        ["To", (box) => box.destinationRoom ?? "unset"],
+        [
+          "Resource",
+          (box) =>
+            [box.assignedResource, box.assignedZone]
+              .filter(Boolean)
+              .join(" / ") || "unassigned",
+        ],
+        ["Items", (box) => box.itemCount],
+        [
+          "Weight",
+          (box) =>
+            typeof box.estimatedWeightLb === "number"
+              ? `${formatPacketNumber(box.estimatedWeightLb)} lb`
+              : "missing",
+        ],
+        ["Warnings", (box) => box.warnings.join(", ") || "none"],
+      ]}
+    />
   );
 }
 
@@ -481,7 +349,7 @@ function pcsPacketToCsv(packet: PcsPacket) {
     ...packet.sections.proGearItems.map((item) => rowFor("Pro gear", item)),
     ...packet.sections.highValueItems.map((item) => rowFor("High value", item)),
     ...packet.sections.claimsEvidenceItems.map((item) =>
-      rowFor("Claims evidence", item)
+      rowFor("Claims evidence", item),
     ),
   ];
   return [header, ...rows]
@@ -517,11 +385,4 @@ function checklistRow(entry: PcsPacket["readinessChecklist"][number]) {
     entry.detail,
     entry.action,
   ];
-}
-
-
-function formatNumber(value: number) {
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 1,
-  }).format(value);
 }
