@@ -271,6 +271,51 @@ describe("PhotoUploadControl", () => {
     expect(screen.getByRole("button", { name: "Choose photos" })).toHaveFocus();
   });
 
+  it("removes one file for a held Enter and one per later Enter or Space press", async () => {
+    const user = userEvent.setup();
+    render(
+      <PhotoUploadControl
+        householdId={"household_123" as Id<"households">}
+        moveId={"move_123" as Id<"moves">}
+        label="Item photos"
+        multiple
+      />,
+    );
+    await user.upload(screen.getByLabelText("Item photos"), ["first", "second", "third", "fourth"].map(
+      (name) => new File(["image"], `${name}.jpg`, { type: "image/jpeg" }),
+    ));
+
+    const first = await screen.findByRole("button", { name: "Remove first.jpg" });
+    first.focus();
+    await user.keyboard("{Enter>}");
+    expect(first).not.toBeInTheDocument();
+
+    for (let repeat = 0; repeat < 3; repeat += 1) {
+      const target = document.activeElement!;
+      // JSDOM needs the button's default keyboard click simulated explicitly.
+      if (fireEvent.keyDown(target, { key: "Enter", code: "Enter", repeat: true })) {
+        fireEvent.click(target);
+      }
+    }
+    await user.keyboard("{/Enter}");
+
+    const remaining = () => screen.queryAllByRole("button", { name: /^Remove .*\.jpg$/ });
+    expect(remaining()).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Remove second.jpg" })).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    expect(remaining()).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Remove third.jpg" })).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    expect(remaining()).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Remove fourth.jpg" })).toHaveFocus();
+
+    await user.keyboard(" ");
+    expect(remaining()).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Choose photos" })).toHaveFocus();
+  });
+
   it("rechecks the draft before starting photo uploads and preserves the selection on refusal", async () => {
     const user = userEvent.setup();
     render(

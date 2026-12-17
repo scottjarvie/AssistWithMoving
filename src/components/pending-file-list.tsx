@@ -120,6 +120,9 @@ function RemoveFileButton({ name, disabled, onRemove }: {
       aria-label={`Remove ${name}`}
       data-pending-file-action
       disabled={disabled}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && event.repeat) event.preventDefault();
+      }}
       onPointerDown={(event) => {
         cancelContact();
         contact.current = null;
