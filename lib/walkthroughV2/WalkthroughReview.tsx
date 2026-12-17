@@ -1,4 +1,4 @@
-// assist-walkthrough-v2-review-ui v2.1.0 sha256:09537d3ca84c9ca776d7b1cfb324ddedd8ec680288cc5214b5580ec1fccb5774
+// assist-walkthrough-v2-review-ui v2.1.1 sha256:4b1cc5b23487b72bebfac82e66bce0f725e01fab93fd850329393b72c902da26
 // Synced from assistwithlife shared/walkthrough-v2/WalkthroughReview.tsx. Do not edit here; change it upstream and re-sync.
 "use client";
 
@@ -15,7 +15,7 @@ import {
 } from "./review";
 import "./walkthrough-review.css";
 
-export const WALKTHROUGH_V2_REVIEW_UI_VERSION = "2.1.0";
+export const WALKTHROUGH_V2_REVIEW_UI_VERSION = "2.1.1";
 
 export type WalkthroughReviewProps = {
   capture: WalkthroughCaptureBundle;
@@ -173,6 +173,7 @@ export function WalkthroughReview({
               <button
                 type="button" className="wtr-toggle" disabled={busy || (item.removed && !counts.canAdd)}
                 aria-label={`${item.removed ? "Restore" : "Remove"} ${describe(item, number).toLowerCase()}`}
+                onKeyDown={(event) => { if (event.key === "Enter" && event.repeat) event.preventDefault(); }}
                 onClick={() => toggle(item)}
               >
                 {item.removed ? "Restore" : "Remove"}
@@ -304,6 +305,7 @@ function Lightbox({ items, index, urls, numbers, fallbackRatio, busy, canRestore
         </button>
         <button
           type="button" className="wtr-button" disabled={busy || (item.removed && !canRestore)}
+          onKeyDown={(event) => { if (event.key === "Enter" && event.repeat) event.preventDefault(); }}
           onClick={() => onToggle(item)}
         >
           {item.removed ? "Restore photo" : "Remove photo"}
