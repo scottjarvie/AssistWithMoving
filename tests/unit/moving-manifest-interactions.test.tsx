@@ -48,6 +48,9 @@ function capture(locked = false) {
       options="Kind"
       clearOptions={vi.fn()}
       status={null}
+      checkingFiles={false}
+      fileRefusal={null}
+      focusPickerRef={null}
       hasFiles={false}
     />,
   );

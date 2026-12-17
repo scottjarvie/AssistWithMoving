@@ -36,12 +36,14 @@ import {
   type UploadJob,
   useMediaUpload,
 } from "@/components/media-upload-provider";
+import { FilePickFeedback } from "@/components/file-pick-feedback";
 import { QueueEntryDetailSheet } from "@/components/queue-entry-detail-sheet";
 import {
   mediaKindForMimeType,
   photoFileMimeType,
   validateMediaUploadFile,
 } from "@/lib/photo-upload";
+import { useWebFileDraft } from "@/lib/use-web-file-draft";
 import { toastError, toastSaved } from "@/lib/toast";
 import { toastWithUndo } from "@/lib/toast-undo";
 import { cn } from "@/lib/utils";
@@ -289,6 +291,19 @@ export function IngestionQueueList({
   const [editingText, setEditingText] = useState("");
   const [busyEntryId, setBusyEntryId] =
     useState<Id<"ingestionQueueEntries"> | null>(null);
+  const { check } = useWebFileDraft(householdId, moveId);
+  const [fileFeedback, setFileFeedback] = useState<{
+    entryId: Id<"ingestionQueueEntries">;
+    selection: symbol;
+    // Undefined while checking, null when approved.
+    message?: string | null;
+  } | null>(null);
+  function feedbackFor(entryId: Id<"ingestionQueueEntries"> | null) {
+    return fileFeedback?.entryId === entryId ? fileFeedback : null;
+  }
+  function clearFileFeedback(entryId: Id<"ingestionQueueEntries"> | null) {
+    setFileFeedback((current) => current?.entryId === entryId ? null : current);
+  }
   const [message, setMessage] = useState<string | null>(null);
   // One hidden file input per entry, lazily keyed so the F3 "Add images" button
   // can open the native picker for the entry it belongs to.
@@ -388,6 +403,7 @@ export function IngestionQueueList({
         entryId,
         instructions: text,
       });
+      clearFileFeedback(entryId);
       setEditingEntryId(null);
       setEditingText("");
       toastSaved("Directions saved");
@@ -417,28 +433,40 @@ export function IngestionQueueList({
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
     if (!householdId || !moveId || files.length === 0) return;
-    setMessage(null);
+    const selection = Symbol();
+    setFileFeedback({ entryId: entry._id, selection });
+    function report(message: string | null) {
+      setFileFeedback((current) => current?.selection === selection ? { ...current, message } : current);
+    }
+    check(
+      files,
+      (approved) => report(addImages(entry._id, approved)),
+      report,
+    );
+  }
 
+  function addImages(entryId: Id<"ingestionQueueEntries">, files: File[]) {
+    if (!householdId || !moveId) return null;
+    let message: string | null = null;
     const accepted: { file: File; kind: "image" | "audio" | "video" }[] = [];
     for (const file of files) {
       const validation = validateMediaUploadFile(file, Number.MAX_SAFE_INTEGER);
       const kind = mediaKindForMimeType(photoFileMimeType(file));
       if (!validation.ok || !kind) {
-        setMessage(
-          validation.message ?? `${file.name} is not a supported file.`,
-        );
+        message = validation.message ?? `${file.name} is not a supported file.`;
         continue;
       }
       accepted.push({ file, kind });
     }
-    if (accepted.length === 0) return;
+    if (accepted.length === 0) return message;
 
     // Hand the files to the background uploader. It appendMedia's each finished
     // photo onto this entry (never replacing, never requeuing needsInput). We do
     // NOT raise expectedMediaCount here — there's no mutation for that and the
     // live per-file spinners come from jobsForEntry, so the uploading status is
     // surfaced regardless of the coarse server rollup.
-    enqueue({ entryId: entry._id, householdId, moveId }, accepted);
+    enqueue({ entryId, householdId, moveId }, accepted);
+    return message;
   }
 
   async function dismissPendingUpload(entryId: Id<"ingestionQueueEntries">) {
@@ -461,6 +489,7 @@ export function IngestionQueueList({
   }
 
   function openDetail(entryId: Id<"ingestionQueueEntries">, position: number) {
+    clearFileFeedback(entryId);
     setDetailEntryId(entryId);
     setDetailIndex(position);
   }
@@ -486,6 +515,7 @@ export function IngestionQueueList({
             entry.status === "needsInput" ||
             entry.needsInput === true;
           const busy = busyEntryId === entry._id;
+          const feedback = detailEntryId === entry._id ? null : feedbackFor(entry._id);
 
           // Combine the server rollup (mediaUploadState, which survives reload)
           // with this client's live background jobs (which hold per-file
@@ -605,6 +635,7 @@ export function IngestionQueueList({
                         <Button
                           type="button"
                           size="sm"
+                          className="min-h-11"
                           variant="outline"
                           onClick={() => {
                             for (const job of retryableJobs) {
@@ -619,6 +650,7 @@ export function IngestionQueueList({
                         <Button
                           type="button"
                           size="sm"
+                          className="min-h-11"
                           variant="outline"
                           disabled={busy}
                           onClick={() =>
@@ -632,6 +664,7 @@ export function IngestionQueueList({
                       <Button
                         type="button"
                         size="sm"
+                        className="min-h-11"
                         variant="ghost"
                         disabled={busy}
                         onClick={() => void dismissPendingUpload(entry._id)}
@@ -761,6 +794,7 @@ export function IngestionQueueList({
                           <Button
                             type="button"
                             size="sm"
+                            className="min-h-11"
                             variant="outline"
                             disabled={busy}
                             aria-label="Add images"
@@ -849,6 +883,12 @@ export function IngestionQueueList({
                   ) : null}
                 </div>
               </div>
+
+              {feedback && <FilePickFeedback
+                refusal={feedback.message}
+                checking={feedback.message === undefined}
+                className="mt-2"
+              />}
 
               {/* F3: hidden picker for "Add images" — only mounted when the
                   entry is editable (queued/needsInput). */}
@@ -1109,12 +1149,14 @@ export function IngestionQueueList({
           open={detailEntry !== null}
           onOpenChange={(open) => {
             if (!open) {
+              clearFileFeedback(detailEntryId);
               setDetailEntryId(null);
               setDetailIndex(null);
             }
           }}
           busy={detailEntryId !== null && busyEntryId === detailEntryId}
           editable={Boolean(detailEditable)}
+          filePickFeedback={feedbackFor(detailEntryId)}
           onChangeStatus={(status) => {
             if (detailEntryId) return changeStatus(detailEntryId, status);
           }}

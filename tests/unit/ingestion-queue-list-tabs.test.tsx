@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +13,7 @@ const apiMock = vi.hoisted(() => ({
   },
   // Entries with media resolve thumbnail URLs through this action.
   photos: {
+    checkWebFileDraft: "photos.checkWebFileDraft",
     getDisplayUrl: "photos.getDisplayUrl",
   },
   // The queue owner-picker reads available scopes; the mock returns undefined
@@ -62,7 +63,12 @@ vi.mock("sonner", () => ({
   toast: toastMock.toast,
 }));
 
+const draftQuery = vi.hoisted(() => vi.fn<
+  (query: string, args: { fileCount: number }) => Promise<string | null>
+>(async () => null));
+
 vi.mock("convex/react", () => ({
+  useConvex: () => ({ query: draftQuery }),
   useMutation: () => queueData.mutation,
   // Entries with media render thumbnails that resolve display URLs through a
   // Convex action; stub it so the lane assertions don't depend on image loads.
@@ -149,6 +155,8 @@ vi.mock("convex/react", () => ({
 import { IngestionQueueList } from "@/components/ingestion-queue-list";
 
 beforeEach(() => {
+  draftQuery.mockReset().mockResolvedValue(null);
+  uploadStub.enqueue.mockClear();
   queueData.flaggedClaim = false;
   queueData.mutation.mockReset();
   queueData.mutation.mockResolvedValue(undefined);
@@ -688,3 +696,79 @@ function queueEntry(value: Partial<Doc<"ingestionQueueEntries">>) {
     ...value,
   } as Doc<"ingestionQueueEntries">;
 }
+
+it("refuses an oversize attachment attempt on a saved entry and accepts a smaller retry", async () => {
+  draftQuery.mockResolvedValueOnce("Free plans allow 50 files.");
+  render(
+    <IngestionQueueList
+      householdId={"household_123" as Id<"households">}
+      moveId={"move_123" as Id<"moves">}
+    />,
+  );
+  const row = screen.getByText(/Which room is this from/).closest("li")!;
+  const picker = row.querySelector("input[type=file]")!;
+  const file = new File(["photo"], "new.jpg", { type: "image/jpeg" });
+  fireEvent.change(picker, { target: { files: Array(51).fill(file) } });
+  expect(await within(row).findByRole("alert")).toHaveTextContent("Free plans allow 50 files.");
+  expect(uploadStub.enqueue).not.toHaveBeenCalled();
+  expect(queueData.mutation).not.toHaveBeenCalled();
+
+  fireEvent.change(picker, { target: { files: [file] } });
+  await waitFor(() => expect(uploadStub.enqueue).toHaveBeenCalledWith(
+    expect.objectContaining({ entryId: "entry_needs_input" }),
+    [{ file, kind: "image" }],
+  ));
+  expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([51, 1]);
+});
+
+it("announces saved-entry refusal and clears the row alert on Escape", async () => {
+  const user = userEvent.setup();
+  let resolveCheck!: (message: string) => void;
+  draftQuery.mockImplementationOnce(() => new Promise((resolve) => { resolveCheck = resolve; }));
+  render(
+    <IngestionQueueList
+      householdId={"household_123" as Id<"households">}
+      moveId={"move_123" as Id<"moves">}
+    />,
+  );
+
+  await user.click(screen.getByRole("tab", { name: /Working/ }));
+  const row = screen.getByText("Holiday bins need inventory.").closest("li")!;
+  await user.click(row);
+  const dialog = screen.getByRole("dialog");
+  const add = within(dialog).getByRole("button", { name: "Add images" });
+  await user.click(add);
+  const file = new File(["photo"], "new.jpg", { type: "image/jpeg" });
+  fireEvent.change(row.querySelector("input[type=file]")!, { target: { files: Array(51).fill(file) } });
+
+  expect(await within(dialog).findByText("Checking file limit…")).toBeVisible();
+  await waitFor(() => expect(resolveCheck).toBeTypeOf("function"));
+  const refusal = "Nothing was added. The Free plan allows up to 50 files at a time. Remove some files or choose fewer.";
+  resolveCheck(refusal);
+  const alert = await within(dialog).findByRole("alert");
+  expect(alert).toHaveTextContent(refusal);
+  expect(add.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const directions = within(dialog).getByLabelText("Directions");
+  const save = within(dialog).getByRole("button", { name: "Save directions" });
+  const scroller = directions.closest(".overflow-y-auto");
+  expect(scroller).not.toBeNull();
+  for (const control of [add, alert, save]) {
+    expect(control.closest(".overflow-y-auto")).toBe(scroller);
+  }
+  expect(uploadStub.enqueue).not.toHaveBeenCalled();
+  expect(queueData.mutation).not.toHaveBeenCalled();
+
+  await user.type(directions, " One more note.");
+  await user.click(save);
+  await waitFor(() => expect(within(dialog).queryByRole("alert")).toBeNull());
+
+  draftQuery.mockResolvedValueOnce(refusal);
+  await user.click(add);
+  fireEvent.change(row.querySelector("input[type=file]")!, { target: { files: Array(51).fill(file) } });
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(refusal);
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(within(row).queryByRole("alert")).not.toBeInTheDocument();
+  await user.click(row);
+  expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
+});

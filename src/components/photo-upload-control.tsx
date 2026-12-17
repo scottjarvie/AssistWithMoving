@@ -1,5 +1,8 @@
 "use client";
 import { uploadRefusal } from "@/lib/upload-refusal";
+import { useDraftFiles, useWebFileDraft } from "@/lib/use-web-file-draft";
+import { FilePickFeedback } from "./file-pick-feedback";
+import { PendingFileItem, PendingFileList } from "./pending-file-list";
 
 import { type ChangeEvent, useCallback, useRef, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
@@ -8,7 +11,7 @@ import { Camera, FileImage, FileText, RotateCcw, Upload, X } from "lucide-react"
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   allowedPhotoMimeTypes,
   fileSha256Hex,
@@ -68,16 +71,20 @@ export function PhotoUploadControl({
   const cancelUploadSession = useMutation(api.photos.cancelUploadSession);
   const imageCap = useQuery(api.photos.uploadImageCap, householdId && moveId ? { householdId, moveId } : "skip");
   const operationIds = useRef(new WeakMap<File, string>());
-  const [files, setFiles] = useState<File[]>([]);
+  const { files, currentFiles, updateFiles } = useDraftFiles<File>();
+  const { check, refusalForCount, pending } = useWebFileDraft(householdId, moveId, !multiple);
   const [caption, setCaption] = useState("");
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState<string | null>(null);
+  const [fileRefusal, setFileRefusal] = useState<string | null>(null);
   const [uploadSessionId, setUploadSessionId] =
     useState<Id<"photoUploadSessions"> | null>(null);
   const [uploading, setUploading] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const uploadSessionRef = useRef<Id<"photoUploadSessions"> | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const choosePhotosButton = useRef<HTMLButtonElement>(null);
+  const disabledMessage = uploadDisabled ? uploadDisabledMessage : null;
   const selectedCount = files.length;
 
   function clearFileInput() {
@@ -86,38 +93,43 @@ export function PhotoUploadControl({
     }
   }
 
-  function acceptSelectedFiles(selectedFiles: FileList | File[] | null) {
-    setProgress(0);
+  function checkSelectedFiles(files: File[]) {
+    if (!files.length) return;
     setStatus(null);
-    setUploadSessionId(null);
-    uploadSessionRef.current = null;
+    setFileRefusal(null);
+    check(
+      files,
+      acceptSelectedFiles,
+      setFileRefusal,
+      () => multiple ? currentFiles.current.length : 0,
+    );
+  }
 
-    const nextFiles = Array.from(selectedFiles ?? []).slice(0, multiple ? undefined : 1);
-    if (nextFiles.length === 0) {
-      setFiles([]);
-      return;
-    }
-
+  function acceptSelectedFiles(nextFiles: File[]) {
+    setFileRefusal(null);
     for (const selectedFile of nextFiles) {
       const validation = validatePhotoUploadFile(selectedFile, imageCap);
       if (!validation.ok) {
-        setFiles([]);
-        clearFileInput();
         setStatus(validation.message ?? "Photo is not valid.");
         return;
       }
     }
 
-    setFiles(nextFiles);
+    setProgress(0);
     setStatus(null);
+    setUploadSessionId(null);
+    uploadSessionRef.current = null;
+    updateFiles((current) => multiple ? [...current, ...nextFiles] : nextFiles);
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    acceptSelectedFiles(event.target.files);
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    checkSelectedFiles(files);
   }
 
   async function handleUpload() {
-    if (!householdId || !moveId || files.length === 0) {
+    if (!householdId || !moveId || files.length === 0 || pending || uploading) {
       return;
     }
 
@@ -130,6 +142,7 @@ export function PhotoUploadControl({
     }
     setUploading(true);
     setStatus(null);
+    setFileRefusal(null);
     setProgress(0);
 
     const abortController = new AbortController();
@@ -138,6 +151,12 @@ export function PhotoUploadControl({
     let derivativeFailureCount = 0;
 
     try {
+      const refusal = await refusalForCount(files.length);
+      if (abortController.signal.aborted) return;
+      if (refusal) {
+        setFileRefusal(refusal);
+        return;
+      }
       for (const [index, selectedFile] of files.entries()) {
         setStatus(formatUploadStatus(index, files.length, selectedFile.name));
         const uploadedPhoto = await uploadSingleFile({
@@ -157,19 +176,21 @@ export function PhotoUploadControl({
 
       setProgress(100);
       setStatus(formatUploadSuccess(uploadedCount, derivativeFailureCount));
-      setFiles([]);
+      updateFiles(() => []);
       setCaption("");
       clearFileInput();
       setUploadSessionId(null);
       uploadSessionRef.current = null;
     } catch (error) {
       if (uploadedCount > 0) {
-        setFiles(files.slice(uploadedCount));
+        updateFiles(() => files.slice(uploadedCount));
       }
       setStatus(photoUploadFailureMessage(error, uploadedCount));
     } finally {
-      abortControllerRef.current = null;
-      setUploading(false);
+      if (abortControllerRef.current === abortController) {
+        abortControllerRef.current = null;
+        setUploading(false);
+      }
     }
   }
 
@@ -292,24 +313,24 @@ export function PhotoUploadControl({
 
   return (
     <div
-      className="rounded-md border border-border bg-card p-3"
+      className="min-w-0 rounded-md border border-border bg-card p-2 sm:p-3"
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
         if (canSelectFiles) {
-          acceptSelectedFiles(event.dataTransfer.files);
+          checkSelectedFiles(Array.from(event.dataTransfer.files));
         }
       }}
     >
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,0.7fr)]">
-        <div className="rounded-md bg-muted/40 p-4">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,0.7fr)]">
+        <div className="min-w-0 rounded-md bg-muted/40 p-2 sm:p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-sm font-medium">
-                <Camera className="size-4 text-primary" aria-hidden="true" />
-                {label}
+                <Camera className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                <span className="min-w-0 wrap-anywhere">{label}</span>
               </div>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              <p className="mt-1 wrap-anywhere text-xs leading-5 text-muted-foreground">
                 JPEG, PNG, WebP, HEIC, HEIF, and PDF. Web versions are prepared after upload.
               </p>
             </div>
@@ -317,61 +338,76 @@ export function PhotoUploadControl({
               type="button"
               size="sm"
               variant="outline"
+              className="h-auto min-h-11 max-w-full whitespace-normal"
               disabled={!canSelectFiles}
+              ref={choosePhotosButton}
               onClick={() => fileInputRef.current?.click()}
             >
               <FileImage aria-hidden="true" />
               {multiple ? "Choose photos" : "Choose photo"}
             </Button>
           </div>
-          <Input
+          <input
+            hidden
             ref={fileInputRef}
             type="file"
             accept={allowedPhotoMimeTypes.join(",") + ",.heic,.heif,.pdf"}
             capture={multiple ? undefined : "environment"}
             multiple={multiple}
             aria-label={label}
-            className="sr-only"
             disabled={!canSelectFiles}
             onChange={handleFileChange}
           />
 
-          {uploadDisabled && uploadDisabledMessage ? (
-            <div className="mt-3 rounded-md border border-border/70 bg-background/70 px-3 py-2 text-xs text-muted-foreground">
-              {uploadDisabledMessage}
-            </div>
-          ) : selectedCount > 0 ? (
-            <div className="mt-3 space-y-2">
-              <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                <FileImage className="size-3.5" aria-hidden="true" />
-                {formatSelectedFiles(files)}
+          <FilePickFeedback refusal={fileRefusal} checking={pending} className="mt-2" />
+          <div className="mt-3 space-y-2">
+            {disabledMessage ? (
+              <div className="rounded-md border border-border/70 bg-background/70 px-3 py-2 text-xs text-muted-foreground">
+                {disabledMessage}
               </div>
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2">
-                {files.map((file, index) => (
-                  <SelectedFileTile key={`${file.name}:${file.size}:${file.lastModified}:${index}`} file={file} />
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <div className="mt-3 rounded-md border border-border/70 bg-background/70 px-3 py-2 text-xs text-muted-foreground">
-              Drop photos here or choose files.
-            </div>
-          )}
+            ) : selectedCount > 0 ? (
+              <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                <FileImage className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 wrap-anywhere">{formatSelectedFiles(files)}</span>
+              </div>
+            ) : (
+              <div className="rounded-md border border-border/70 bg-background/70 px-3 py-2 text-xs text-muted-foreground">
+                Drop photos here or choose files.
+              </div>
+            )}
+            <PendingFileList
+              files={disabledMessage ? [] : files}
+              pickerFocus={choosePhotosButton}
+              className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2"
+              renderFile={(file, index) => (
+                <SelectedFileTile
+                  key={`${file.name}:${file.size}:${file.lastModified}:${index}`}
+                  file={file}
+                  index={index}
+                  onRemove={() => updateFiles((current) => current.filter((_, i) => i !== index))}
+                  disabled={uploading}
+                />
+              )}
+            />
+          </div>
         </div>
 
-        <div className="grid content-start gap-2">
-          <Input
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2">
+          <Textarea
+            rows={2}
             value={caption}
             disabled={uploading}
             onChange={(event) => setCaption(event.target.value)}
             placeholder="Caption (optional)"
             aria-label="Photo caption"
+            className="min-h-16 w-full min-w-0 resize-none px-3 text-base md:text-base"
           />
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               size="sm"
-              disabled={files.length === 0 || uploading || uploadDisabled}
+              className="h-auto min-h-11 max-w-full whitespace-normal"
+              disabled={files.length === 0 || pending || uploading || uploadDisabled}
               onClick={() => void handleUpload()}
             >
               <Upload aria-hidden="true" />
@@ -382,6 +418,7 @@ export function PhotoUploadControl({
                 type="button"
                 size="icon-sm"
                 variant="outline"
+                className="size-11"
                 onClick={() => void handleCancel()}
               >
                 <X aria-hidden="true" />
@@ -392,6 +429,8 @@ export function PhotoUploadControl({
                 type="button"
                 size="icon-sm"
                 variant="outline"
+                className="size-11"
+                disabled={pending}
                 onClick={() => void handleUpload()}
               >
                 <RotateCcw aria-hidden="true" />
@@ -422,7 +461,12 @@ export function PhotoUploadControl({
   );
 }
 
-function SelectedFileTile({ file }: { file: File }) {
+function SelectedFileTile({ file, index, onRemove, disabled }: {
+  file: File;
+  index: number;
+  onRemove: () => void;
+  disabled: boolean;
+}) {
   const setPreview = useCallback((element: HTMLImageElement | null) => {
     if (!element || typeof URL.createObjectURL !== "function") return;
     const url = URL.createObjectURL(file);
@@ -434,18 +478,24 @@ function SelectedFileTile({ file }: { file: File }) {
   const Icon = pdf ? FileText : FileImage;
 
   return (
-    <li className="min-w-0 overflow-hidden rounded-md border border-border bg-background">
+    <PendingFileItem
+      name={file.name}
+      index={index}
+      onRemove={onRemove}
+      disabled={disabled}
+      className="overflow-hidden rounded-md border border-border bg-background"
+    >
       <div className="relative grid aspect-[4/3] place-items-center bg-muted">
         <Icon className="size-6 text-muted-foreground" aria-hidden="true" />
         {pdf ? null : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img ref={setPreview} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" onError={(event) => { event.currentTarget.hidden = true; }} />
+          <img ref={setPreview} alt="" draggable={false} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" onError={(event) => { event.currentTarget.hidden = true; }} />
         )}
       </div>
       <p className="truncate px-2 py-1.5 text-xs text-muted-foreground" title={file.name}>
         {file.name} · {formatFileSize(file.size)}
       </p>
-    </li>
+    </PendingFileItem>
   );
 }
 

@@ -3,15 +3,18 @@
 import Link from "next/link";
 import {
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
   type DragEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import { useQuery } from "convex/react";
 import { ArrowUp, Camera, Mic, Paperclip, Video } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { FilePickFeedback } from "./file-pick-feedback";
 import { PackingRoute } from "./packing-route";
 
 type Target = {
@@ -82,6 +85,9 @@ export function CaptureBar({
   options,
   clearOptions,
   status,
+  checkingFiles,
+  fileRefusal,
+  focusPickerRef,
   hasFiles,
 }: {
   target: Target;
@@ -97,10 +103,14 @@ export function CaptureBar({
   options: ReactNode;
   clearOptions: () => void;
   status: string | null;
+  checkingFiles: boolean;
+  fileRefusal: string | null;
+  focusPickerRef: Ref<{ focus: () => void }>;
   hasFiles: boolean;
 }) {
   const form = useRef<HTMLFormElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const filesButton = useRef<HTMLButtonElement>(null);
   const kind = useRef<Picker>("files");
   const dragDepth = useRef(0);
   const [dragging, setDragging] = useState(false);
@@ -108,8 +118,15 @@ export function CaptureBar({
   const [choosing, setChoosing] = useState(false);
   const [depth, setDepth] = useState("Quick");
   const open = Boolean(
-    expanded || text || context || hasFiles || depth !== "Quick" || dragging,
+    expanded || text || context || hasFiles || depth !== "Quick" || dragging || checkingFiles || fileRefusal,
   );
+
+  useImperativeHandle(focusPickerRef, () => ({
+    focus() {
+      setExpanded(true);
+      requestAnimationFrame(() => filesButton.current?.focus());
+    },
+  }), []);
 
   useEffect(() => {
     if (!open) return;
@@ -218,7 +235,7 @@ export function CaptureBar({
           aria-label="Packing note or request"
           disabled={locked}
           placeholder="Drop a box photo, mover quote, or packing note…"
-          className="min-h-11 min-w-0 flex-1 resize-none rounded-lg bg-transparent px-2 py-2 text-base placeholder:text-muted-foreground"
+          className="field-sizing-content min-h-11 min-w-0 flex-1 resize-none rounded-lg bg-transparent px-2 py-2 text-base placeholder:text-muted-foreground"
           wrap={open ? "soft" : "off"}
         />
         <button
@@ -254,7 +271,7 @@ export function CaptureBar({
                 <Mic size={16} />
                 Voice
               </button>
-              <button type="button" onClick={() => pick("files")}>
+              <button ref={filesButton} type="button" onClick={() => pick("files")}>
                 <Paperclip size={16} />
                 Photos / files
               </button>
@@ -290,6 +307,7 @@ export function CaptureBar({
               </div>
               <PackingRoute className="ml-auto w-20" />
             </div>
+            <FilePickFeedback refusal={fileRefusal} checking={checkingFiles} />
             {choosing && (
               <ContextPicker
                 target={target}
