@@ -318,16 +318,13 @@ describe("IngestionCaptureForm", () => {
   it.each([
     { moveTitle: undefined, pickerName: "Choose media files", control: "Choose files" },
     { moveTitle: "Kitchen", pickerName: "Choose attachments", control: "Photos / files" },
-  ])("returns keyboard focus to $control after removing the last file", async ({ moveTitle, pickerName, control }) => {
+  ])("returns focus to $control after removing the last file with a pointer", async ({ moveTitle, pickerName, control }) => {
     const user = userEvent.setup();
     render(<IngestionCaptureForm householdId={household} moveId={move} moveTitle={moveTitle} />);
     await user.upload(screen.getByLabelText(pickerName), imageFile("last.jpg"));
-    const actions = await screen.findByRole("button", { name: "Actions for last.jpg" });
-    actions.focus();
-    await user.keyboard("{Enter}");
-    const menu = screen.getByRole("dialog", { name: "File actions for last.jpg" });
-    expect(within(menu).getByRole("button", { name: "Remove" })).toHaveFocus();
-    await user.keyboard("{Enter}");
+    const remove = await screen.findByRole("button", { name: "Remove last.jpg" });
+    fireEvent.click(remove, { detail: 1 });
+    expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(screen.getByRole("button", { name: control })).toHaveFocus());
   });
 

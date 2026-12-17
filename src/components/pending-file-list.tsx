@@ -10,12 +10,12 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type PointerEvent,
   type RefObject,
 } from "react";
 import { X } from "lucide-react";
 
-import { createPressHold, type PressHold } from "@/components/tasteKit/contract";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { TASTE_PRESS_HOLD_MS } from "@/components/tasteKit/contract";
 import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
@@ -79,8 +79,100 @@ export function PendingFileList<T>({
           </Button>
         )}
       </div>
-
     </FileListFocus.Provider>
+  );
+}
+
+function isTouchOrPen(pointerType: unknown) {
+  return pointerType === "touch" || pointerType === "pen";
+}
+
+type RemovalContact = {
+  pointerId: number;
+  x: number;
+  y: number;
+  startedAt: number;
+  active: boolean;
+  allowed: boolean;
+};
+
+function RemoveFileButton({ name, disabled, onRemove }: {
+  name: string;
+  disabled: boolean;
+  onRemove: () => void;
+}) {
+  const contact = useRef<RemovalContact | null>(null);
+  const cancelContact = useCallback(function cancelTouch() {
+    if (contact.current?.active) contact.current.allowed = false;
+    window.removeEventListener("scroll", cancelTouch, true);
+  }, []);
+
+  useEffect(() => cancelContact, [cancelContact, disabled]);
+
+  function movedTooFar(event: PointerEvent<HTMLButtonElement>, press: RemovalContact) {
+    return Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10;
+  }
+
+  return (
+    <button
+      type="button"
+      className="absolute top-0 right-0 grid size-11 items-start justify-items-end p-0.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+      aria-label={`Remove ${name}`}
+      data-pending-file-action
+      disabled={disabled}
+      onPointerDown={(event) => {
+        cancelContact();
+        contact.current = null;
+        if (event.button !== 0 || !isTouchOrPen(event.pointerType)) return;
+        contact.current = {
+          pointerId: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          startedAt: performance.now(),
+          active: true,
+          allowed: true,
+        };
+        window.addEventListener("scroll", cancelContact, true);
+      }}
+      onPointerMove={(event) => {
+        const press = contact.current;
+        if (press?.active && press.pointerId === event.pointerId && movedTooFar(event, press)) {
+          cancelContact();
+        }
+      }}
+      onPointerUp={(event) => {
+        const press = contact.current;
+        if (!press?.active || press.pointerId !== event.pointerId) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        press.allowed &&=
+          !movedTooFar(event, press) &&
+          performance.now() - press.startedAt < TASTE_PRESS_HOLD_MS &&
+          event.clientX >= bounds.left && event.clientX < bounds.right &&
+          event.clientY >= bounds.top && event.clientY < bounds.bottom;
+        press.active = false;
+        cancelContact();
+      }}
+      onPointerLeave={cancelContact}
+      onPointerCancel={cancelContact}
+      onLostPointerCapture={cancelContact}
+      onContextMenu={(event) => event.preventDefault()}
+      onClick={(event) => {
+        const press = contact.current;
+        const native = event.nativeEvent;
+        const touchClick = "pointerType" in native && isTouchOrPen(native.pointerType);
+        const pointerClick = event.detail > 0 || touchClick;
+        if (pointerClick && (press ? press.active || !press.allowed : touchClick)) {
+          event.preventDefault();
+          return;
+        }
+        contact.current = null;
+        onRemove();
+      }}
+    >
+      <span className="grid size-5 place-items-center rounded-full bg-secondary text-secondary-foreground shadow-sm">
+        <X className="size-3" aria-hidden="true" />
+      </span>
+    </button>
   );
 }
 
@@ -99,121 +191,20 @@ export function PendingFileItem({
   className?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
   const restoreAfterRemove = useContext(FileListFocus);
-  const press = useRef<PressHold | null>(null);
-  const ignoreRelease = useRef(false);
-  const removed = useRef(false);
 
-  const cancelHold = useCallback(function cancelHoldAndUnlisten() {
-    press.current?.cancel();
-    window.removeEventListener("scroll", cancelHoldAndUnlisten, true);
-  }, []);
-
-  const cancelReleaseClick = useCallback((event: MouseEvent) => {
-    if (event.detail > 0) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }
-  }, []);
-
-  const clearReleaseGuard = useCallback(function clearGuard() {
-    ignoreRelease.current = false;
-    window.removeEventListener("pointerdown", clearGuard, true);
-    window.removeEventListener("keydown", clearGuard, true);
-    window.removeEventListener("click", cancelReleaseClick, true);
-  }, [cancelReleaseClick]);
-
-  useEffect(() => () => {
-    cancelHold();
-    clearReleaseGuard();
-  }, [cancelHold, clearReleaseGuard, disabled]);
-
-  function changeOpen(next: boolean) {
-    if (!next) clearReleaseGuard();
-    setOpen(next);
+  function removeFile() {
+    restoreAfterRemove?.(index);
+    onRemove();
   }
 
   return (
     <li
       className={cn("relative min-h-11 min-w-0 select-none [-webkit-touch-callout:none]", className)}
-      onPointerDown={(event) => {
-        if (
-          disabled || open || event.button !== 0 ||
-          (event.pointerType !== "touch" && event.pointerType !== "pen") ||
-          (event.target instanceof Element && event.target.closest("button"))
-        ) return;
-        press.current ??= createPressHold({
-          tolerance: 10,
-          schedule: (callback, delay) => window.setTimeout(callback, delay),
-          cancel: (handle) => window.clearTimeout(handle as number),
-          onHold: () => {
-            // A held touch may still emit a click or focus event on release.
-            // Dismissal resumes on the next real pointer or keyboard action.
-            ignoreRelease.current = true;
-            window.addEventListener("pointerdown", clearReleaseGuard, true);
-            window.addEventListener("keydown", clearReleaseGuard, true);
-            window.addEventListener("click", cancelReleaseClick, true);
-            setOpen(true);
-          },
-        });
-        press.current.down(event.pointerType, event.clientX, event.clientY);
-        window.addEventListener("scroll", cancelHold, true);
-      }}
-      onPointerMove={(event) => press.current?.move(event.clientX, event.clientY)}
-      onPointerLeave={cancelHold}
-      onLostPointerCapture={cancelHold}
-      onPointerCancel={cancelHold}
-      onPointerUp={() => {
-        press.current?.up();
-        window.removeEventListener("scroll", cancelHold, true);
-      }}
       onContextMenu={(event) => event.preventDefault()}
     >
       {children}
-      <Popover open={open && !disabled} onOpenChange={changeOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="absolute top-0 right-0 grid size-11 items-start justify-items-end p-0.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
-            aria-label={`Actions for ${name}`}
-            data-pending-file-action
-            disabled={disabled}
-          >
-            <span className="grid size-5 place-items-center rounded-full bg-secondary text-secondary-foreground shadow-sm">
-              <X className="size-3" aria-hidden="true" />
-            </span>
-          </button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="end"
-          className="w-auto max-w-[calc(100dvw-1rem)] p-1"
-          aria-label={`File actions for ${name}`}
-          onOpenAutoFocus={(event) => {
-            if (ignoreRelease.current) event.preventDefault();
-          }}
-          onInteractOutside={(event) => {
-            if (ignoreRelease.current) event.preventDefault();
-          }}
-          onCloseAutoFocus={(event) => {
-            if (removed.current) event.preventDefault();
-          }}
-        >
-          <Button
-            type="button"
-            variant="ghost"
-            className="min-h-11 min-w-11"
-            onClick={(event) => {
-              removed.current = true;
-              changeOpen(false);
-              if (event.detail === 0) restoreAfterRemove?.(index);
-              onRemove();
-            }}
-          >
-            Remove
-          </Button>
-        </PopoverContent>
-      </Popover>
+      <RemoveFileButton name={name} disabled={disabled} onRemove={removeFile} />
     </li>
   );
 }

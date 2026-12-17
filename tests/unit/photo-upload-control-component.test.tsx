@@ -222,32 +222,52 @@ describe("PhotoUploadControl", () => {
       dataTransfer: { files: Array.from({ length: 50 }, (_, i) => file(`drop-${i}.jpg`)) },
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("Free plans allow 50 files.");
-    const actions = screen.getByRole("button", { name: "Actions for keep.jpg" });
-    expect(actions).toBeVisible();
+    const remove = screen.getByRole("button", { name: "Remove keep.jpg" });
+    expect(remove).toBeVisible();
     expect(caption).toHaveValue("Keep my caption\nSecond line");
     expect(photoUploadData.initUpload).not.toHaveBeenCalled();
     await user.upload(picker, [file("fits.jpg"), file("last.jpg")]);
     expect(await screen.findByText("3 photos selected")).toBeVisible();
     expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([1, 51, 3]);
 
-    actions.focus();
-    await user.keyboard("{Enter}");
-    const menu = screen.getByRole("dialog", { name: "File actions for keep.jpg" });
-    expect(screen.getByText("3 photos selected")).toBeVisible();
-    expect(menu).toContainElement(document.activeElement as HTMLElement);
-    await user.keyboard("{Enter}");
-    expect(screen.queryByRole("button", { name: "Actions for keep.jpg" })).not.toBeInTheDocument();
-    const next = screen.getByRole("button", { name: "Actions for fits.jpg" });
+    fireEvent.click(remove, { detail: 1 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove keep.jpg" })).not.toBeInTheDocument();
+    const next = screen.getByRole("button", { name: "Remove fits.jpg" });
     expect(next).toHaveFocus();
 
-    screen.getByRole("button", { name: "Actions for last.jpg" }).focus();
+    screen.getByRole("button", { name: "Remove last.jpg" }).focus();
     await user.keyboard("{Enter}");
-    await user.keyboard("{Enter}");
-    expect(screen.queryByRole("button", { name: "Actions for last.jpg" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove last.jpg" })).not.toBeInTheDocument();
     expect(next).toHaveFocus();
 
-    await user.keyboard("{Enter}");
-    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+    expect(screen.getByRole("button", { name: "Choose photos" })).toHaveFocus();
+  });
+
+  it("focuses the next Remove button and then the picker after detail=1 removal", async () => {
+    const user = userEvent.setup();
+    render(
+      <PhotoUploadControl
+        householdId={"household_123" as Id<"households">}
+        moveId={"move_123" as Id<"moves">}
+        label="Item photos"
+        multiple
+      />,
+    );
+    await user.upload(screen.getByLabelText("Item photos"), [
+      new File(["image"], "first.jpg", { type: "image/jpeg" }),
+      new File(["image"], "last.jpg", { type: "image/jpeg" }),
+    ]);
+    const first = await screen.findByRole("button", { name: "Remove first.jpg" });
+    fireEvent.click(first, { detail: 1 });
+
+    expect(first).not.toBeInTheDocument();
+    const next = screen.getByRole("button", { name: "Remove last.jpg" });
+    expect(next).toHaveFocus();
+
+    fireEvent.click(next, { detail: 1 });
+    expect(next).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Choose photos" })).toHaveFocus();
   });
 

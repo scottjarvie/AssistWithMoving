@@ -721,7 +721,7 @@ it("refuses an oversize attachment attempt on a saved entry and accepts a smalle
   expect(draftQuery.mock.calls.map(([, args]) => args.fileCount)).toEqual([51, 1]);
 });
 
-it("announces checking and refusal inside the open saved-entry dialog", async () => {
+it("announces saved-entry refusal and clears the row alert on Escape", async () => {
   const user = userEvent.setup();
   let resolveCheck!: (message: string) => void;
   draftQuery.mockImplementationOnce(() => new Promise((resolve) => { resolveCheck = resolve; }));
@@ -748,11 +748,18 @@ it("announces checking and refusal inside the open saved-entry dialog", async ()
   const alert = await within(dialog).findByRole("alert");
   expect(alert).toHaveTextContent(refusal);
   expect(add.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const directions = within(dialog).getByLabelText("Directions");
+  const save = within(dialog).getByRole("button", { name: "Save directions" });
+  const scroller = directions.closest(".overflow-y-auto");
+  expect(scroller).not.toBeNull();
+  for (const control of [add, alert, save]) {
+    expect(control.closest(".overflow-y-auto")).toBe(scroller);
+  }
   expect(uploadStub.enqueue).not.toHaveBeenCalled();
   expect(queueData.mutation).not.toHaveBeenCalled();
 
-  await user.type(within(dialog).getByLabelText("Directions"), " One more note.");
-  await user.click(within(dialog).getByRole("button", { name: "Save directions" }));
+  await user.type(directions, " One more note.");
+  await user.click(save);
   await waitFor(() => expect(within(dialog).queryByRole("alert")).toBeNull());
 
   draftQuery.mockResolvedValueOnce(refusal);
@@ -760,6 +767,8 @@ it("announces checking and refusal inside the open saved-entry dialog", async ()
   fireEvent.change(row.querySelector("input[type=file]")!, { target: { files: Array(51).fill(file) } });
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(refusal);
   await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(within(row).queryByRole("alert")).not.toBeInTheDocument();
   await user.click(row);
   expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
 });

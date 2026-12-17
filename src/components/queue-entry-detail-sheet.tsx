@@ -234,143 +234,157 @@ export function QueueEntryDetailSheet({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-4">
-          <QueueDetailGallery
-            householdId={householdId}
-            moveId={moveId}
-            mediaPhotoIds={entry.mediaPhotoIds}
-          />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="space-y-4 px-4 pb-4 max-[240px]:px-2">
+            <QueueDetailGallery
+              householdId={householdId}
+              moveId={moveId}
+              mediaPhotoIds={entry.mediaPhotoIds}
+            />
 
-          {entry.agentQuestion ? (
-            <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
-              Agent asks: {entry.agentQuestion}
-            </p>
-          ) : null}
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="queue-detail-directions"
-              className="text-sm font-medium text-foreground"
-            >
-              Directions
-            </label>
-            {editable ? (
-              <Textarea
-                id="queue-detail-directions"
-                value={draft}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                  setSaved(false);
-                }}
-                placeholder="Tell the agent what to do with this capture…"
-                rows={2}
-                className="min-h-24 md:text-base"
-              />
-            ) : entry.instructions ? (
-              <p className="text-sm leading-6">{entry.instructions}</p>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                No written directions — media only.
+            {entry.agentQuestion ? (
+              <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                Agent asks: {entry.agentQuestion}
               </p>
-            )}
-          </div>
-
-          {entry.agentSummary ? (
-            <div className="space-y-1.5">
-              <p className="text-sm font-medium text-foreground">
-                Agent result
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {entry.agentSummary}
-                {entry.resultItemIds?.length
-                  ? ` (${entry.resultItemIds.length} items proposed)`
-                  : ""}
-              </p>
-              {entry.resultItemIds?.length ? (
-                <Button asChild size="sm" variant="link" className="h-auto p-0">
-                  <Link href="/app/items#inventory-records">
-                    View{" "}
-                    {entry.resultItemIds.length === 1
-                      ? "the produced item"
-                      : `${entry.resultItemIds.length} produced items`}
-                    <ArrowUpRight aria-hidden="true" />
-                  </Link>
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-
-          {saved ? (
-            <p
-              className="text-xs text-muted-foreground"
-              role="status"
-              aria-live="polite"
-            >
-              Directions saved.
-            </p>
-          ) : null}
-        </div>
-
-        <DialogFooter className="shrink-0 border-t border-border max-[240px]:p-2">
-          {editable && (
-            <div className="grid min-w-0 justify-items-start gap-1">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="min-h-11"
-                disabled={busy}
-                onClick={onAddImages}
-              >
-                <ImagePlus aria-hidden="true" />
-                Add images
-              </Button>
-              {filePickFeedback && (
-                <FilePickFeedback
-                  refusal={filePickFeedback.message}
-                  checking={filePickFeedback.message === undefined}
-                  reveal={false}
-                  className="max-[240px]:max-h-[25dvh] max-[240px]:overflow-y-auto max-[240px]:text-xs max-[240px]:leading-4"
-                />
-              )}
-            </div>
-          )}
-          <div className="flex flex-wrap items-center gap-2 max-[240px]:max-h-11 max-[240px]:overflow-y-auto">
-            {editable ? (
-              <>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="min-h-11"
-                  disabled={busy || !dirty}
-                  onClick={() => void handleSave()}
-                >
-                  Save directions
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => void handleTerminal("discarded")}
-                >
-                  <Trash2 aria-hidden="true" />
-                  Discard
-                </Button>
-              </>
             ) : null}
 
-            {entry.status === "processed" || entry.needsInput ? (
-              <>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="queue-detail-directions"
+                className="text-sm font-medium text-foreground"
+              >
+                Directions
+              </label>
+              {editable ? (
+                <Textarea
+                  id="queue-detail-directions"
+                  value={draft}
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                    setSaved(false);
+                  }}
+                  placeholder="Tell the agent what to do with this capture…"
+                  rows={2}
+                  className="min-h-24 md:text-base"
+                />
+              ) : entry.instructions ? (
+                <p className="text-sm leading-6">{entry.instructions}</p>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No written directions — media only.
+                </p>
+              )}
+            </div>
+
+            {entry.agentSummary ? (
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium text-foreground">
+                  Agent result
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {entry.agentSummary}
+                  {entry.resultItemIds?.length
+                    ? ` (${entry.resultItemIds.length} items proposed)`
+                    : ""}
+                </p>
+                {entry.resultItemIds?.length ? (
+                  <Button asChild size="sm" variant="link" className="h-auto p-0">
+                    <Link href="/app/items#inventory-records">
+                      View{" "}
+                      {entry.resultItemIds.length === 1
+                        ? "the produced item"
+                        : `${entry.resultItemIds.length} produced items`}
+                      <ArrowUpRight aria-hidden="true" />
+                    </Link>
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {saved ? (
+              <p
+                className="text-xs text-muted-foreground"
+                role="status"
+                aria-live="polite"
+              >
+                Directions saved.
+              </p>
+            ) : null}
+          </div>
+
+          <DialogFooter className="shrink-0 border-t border-border max-[240px]:p-2">
+            {editable && (
+              <div className="grid min-w-0 justify-items-start gap-1">
                 <Button
                   type="button"
                   size="sm"
+                  variant="outline"
+                  className="min-h-11"
                   disabled={busy}
-                  onClick={() => void handleTerminal("resolved")}
+                  onClick={onAddImages}
                 >
-                  <CheckCircle2 aria-hidden="true" />
-                  Mark resolved
+                  <ImagePlus aria-hidden="true" />
+                  Add images
                 </Button>
+                {filePickFeedback && (
+                  <FilePickFeedback
+                    refusal={filePickFeedback.message}
+                    checking={filePickFeedback.message === undefined}
+                    className="max-[240px]:text-xs max-[240px]:leading-4"
+                  />
+                )}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {editable ? (
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="min-h-11"
+                    disabled={busy || !dirty}
+                    onClick={() => void handleSave()}
+                  >
+                    Save directions
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void handleTerminal("discarded")}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Discard
+                  </Button>
+                </>
+              ) : null}
+
+              {entry.status === "processed" || entry.needsInput ? (
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void handleTerminal("resolved")}
+                  >
+                    <CheckCircle2 aria-hidden="true" />
+                    Mark resolved
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void handleTerminal("queued")}
+                  >
+                    <RotateCcw aria-hidden="true" />
+                    Requeue
+                  </Button>
+                </>
+              ) : null}
+
+              {entry.status === "discarded" ? (
                 <Button
                   type="button"
                   size="sm"
@@ -379,35 +393,22 @@ export function QueueEntryDetailSheet({
                   onClick={() => void handleTerminal("queued")}
                 >
                   <RotateCcw aria-hidden="true" />
-                  Requeue
+                  Restore
                 </Button>
-              </>
-            ) : null}
+              ) : null}
 
-            {entry.status === "discarded" ? (
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void handleTerminal("queued")}
+                variant="ghost"
+                className="ms-auto"
+                onClick={() => onOpenChange(false)}
               >
-                <RotateCcw aria-hidden="true" />
-                Restore
+                Close
               </Button>
-            ) : null}
-
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="ms-auto"
-              onClick={() => onOpenChange(false)}
-            >
-              Close
-            </Button>
-          </div>
-        </DialogFooter>
+            </div>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );
