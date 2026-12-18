@@ -45,7 +45,7 @@ const aiReviewTabs = [
     value: "jobs",
     label: "Jobs",
     description:
-      "Check background AI work and retry stuck processing separately.",
+      "Check review status and usage. Interrupted jobs are marked failed without an automatic retry.",
   },
 ];
 
