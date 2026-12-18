@@ -1,5 +1,6 @@
 "use client";
 
+import { packetCsv } from "@/lib/csv";
 import { PrintMovePicker, usePrintMove } from "./print-move";
 import Link from "next/link";
 import { useMemo } from "react";
@@ -612,13 +613,7 @@ function packetToCsv(
     ]);
   }
 
-  return [header, ...rows]
-    .map((row) => row.map((cell) => csvCell(String(cell))).join(","))
-    .join("\n");
-}
-
-function csvCell(value: string) {
-  return `"${value.replaceAll('"', '""')}"`;
+  return packetCsv(header, rows, ["item_count", "weight_lb", "volume_cuft"], { quoteAll: true });
 }
 
 function downloadCsv({ filename, csv }: { filename: string; csv: string }) {

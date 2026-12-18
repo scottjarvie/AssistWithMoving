@@ -1,6 +1,6 @@
 "use client";
 
-import { csvCell, downloadCsv } from "@/lib/csv";
+import { downloadCsv, packetCsv } from "@/lib/csv";
 import { PrintMovePicker, usePrintMove } from "./print-move";
 import { useConvexAuth, useQuery } from "convex/react";
 import { ShieldCheck } from "lucide-react";
@@ -352,9 +352,7 @@ function pcsPacketToCsv(packet: PcsPacket) {
       rowFor("Claims evidence", item),
     ),
   ];
-  return [header, ...rows]
-    .map((row) => row.map((cell) => csvCell(String(cell))).join(","))
-    .join("\n");
+  return packetCsv(header, rows, ["quantity", "weight_lb"]);
 }
 
 function rowFor(section: string, item: PcsItem) {
