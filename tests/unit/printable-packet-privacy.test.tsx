@@ -278,7 +278,7 @@ it.each(["owner", "submission"] as const)(
       const region = screen.getByRole("region", {
         name: "High-value / sensitive table",
       });
-      const rows = Array.from(region.querySelectorAll("tbody tr"));
+      const rows = Array.from(region.querySelectorAll<HTMLTableRowElement>("tbody tr"));
       expect(rows.map((row) => row.cells[0].textContent)).toEqual([
         "Piano",
         "Safe",
