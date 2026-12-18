@@ -1,3 +1,4 @@
+import { paginationOptsValidator } from "convex/server";
 import { insertCaptureEntry, patchCaptureEntry } from "./lib/queueBadgeCounters";
 import { requirePersonConnectionManagement } from "./lib/personConnectionManagement";
 import { captureNeedsInput } from "./lib/queue";
@@ -816,17 +817,84 @@ export const setEntryStatus = mutation({
   },
 });
 
+const captureScope = {
+  householdId: v.id("households"),
+  moveId: v.id("moves"),
+  ownerScope: v.optional(
+    v.union(v.literal("mine"), v.literal("all"), v.id("users")),
+  ),
+};
+
+type Capture = Doc<"ingestionQueueEntries">;
+
+function visibleOwner(actor: QueueActor, ownerUserId: Id<"users">) {
+  return canViewQueueEntry({
+    ...actor,
+    actorUserId: actor.userId,
+    ownerUserId,
+  });
+}
+
+// Only managers use the whole-move index. Older captures with no explicit
+// owner belong to the creator, even when that creator now has assigned work.
+function captureStream(
+  ctx: QueryCtx,
+  moveId: Id<"moves">,
+  owner: Id<"users"> | undefined,
+  legacy: boolean,
+  status?: IngestionQueueStatus,
+) {
+  const entries = ctx.db.query("ingestionQueueEntries");
+  if (status) {
+    if (!owner)
+      return entries.withIndex("by_move_status_order", (q) =>
+        q.eq("moveId", moveId).eq("status", status),
+      );
+    const ordered = entries.withIndex("by_move_owner_status", (q) =>
+      q
+        .eq("moveId", moveId)
+        .eq("ownerUserId", legacy ? undefined : owner)
+        .eq("status", status),
+    );
+    return legacy
+      ? ordered.filter((q) => q.eq(q.field("createdByUserId"), owner))
+      : ordered;
+  }
+  if (!owner)
+    return entries
+      .withIndex("by_move_created", (q) => q.eq("moveId", moveId))
+      .order("desc");
+  if (legacy)
+    return entries
+      .withIndex("by_move_creator_owner_created", (q) =>
+        q
+          .eq("moveId", moveId)
+          .eq("createdByUserId", owner)
+          .eq("ownerUserId", undefined),
+      )
+      .order("desc");
+  return entries
+    .withIndex("by_move_owner_created", (q) =>
+      q.eq("moveId", moveId).eq("ownerUserId", owner),
+    )
+    .order("desc");
+}
+
+function orderedCaptures(rows: Capture[], limit: number, byStatus: boolean) {
+  return rows
+    .sort((a, b) =>
+      byStatus
+        ? a.sortOrder - b.sortOrder || a._creationTime - b._creationTime
+        : b.createdAt - a.createdAt || b._creationTime - a._creationTime,
+    )
+    .slice(0, limit);
+}
+
 export const listForMove = query({
   args: {
-    householdId: v.id("households"),
-    moveId: v.id("moves"),
+    ...captureScope,
     status: v.optional(ingestionQueueStatusValidator),
     limit: v.optional(v.number()),
-    // "mine" (default, private) | "all" (managers only) | a specific user's queue
-    // you've been delegated to run.
-    ownerScope: v.optional(
-      v.union(v.literal("mine"), v.literal("all"), v.id("users")),
-    ),
   },
   handler: async (ctx, args) => {
     const actor = await resolveQueueActor(
@@ -835,50 +903,81 @@ export const listForMove = query({
       args.moveId,
       "inventory:read",
     );
-
-    const limit = Math.min(args.limit ?? maxListLimit, maxListLimit);
-    const now = Date.now();
-    // Managers (owner/admin) keep the whole-move view they had before per-user
-    // queues; regular members default to their own private queue. Either can be
-    // overridden with an explicit ownerScope.
-    const ownerScope = args.ownerScope ?? (actor.isManager ? "all" : "mine");
-
-    const raw = args.status
-      ? await ctx.db
-          .query("ingestionQueueEntries")
-          .withIndex("by_move_status_order", (q) =>
-            q.eq("moveId", args.moveId).eq("status", args.status!),
-          )
-          .take(maxListLimit)
-      : await ctx.db
-          .query("ingestionQueueEntries")
-          .withIndex("by_move_created", (q) => q.eq("moveId", args.moveId))
-          .order("desc")
-          .take(maxListLimit);
-
-    const visible = raw.filter((entry) => {
-      const ownerUserId = queueEntryOwnerUserId(entry);
-      // Hard visibility gate: never show a queue the actor can't see.
-      if (
-        !canViewQueueEntry({
-          actorUserId: actor.userId,
-          ownerUserId,
-          isManager: actor.isManager,
-          delegatedOwnerIds: actor.delegatedOwnerIds,
-        })
-      ) {
-        return false;
+    const scope = args.ownerScope ?? (actor.isManager ? "all" : "mine");
+    const owners =
+      scope === "all"
+        ? actor.isManager
+          ? [undefined]
+          : [...new Set([actor.userId, ...actor.delegatedOwnerIds])]
+        : [scope === "mine" ? actor.userId : scope];
+    const limit = Math.max(
+      0,
+      Math.min(Math.floor(args.limit ?? maxListLimit), maxListLimit),
+    );
+    const rows: Capture[] = [];
+    for (const owner of owners) {
+      if (owner && !visibleOwner(actor, owner)) continue;
+      for (const legacy of owner ? [false, true] : [false]) {
+        rows.push(
+          ...(await captureStream(
+            ctx,
+            args.moveId,
+            owner,
+            legacy,
+            args.status,
+          ).take(limit)),
+        );
       }
-      // Soft scope filter on top of the gate.
-      if (ownerScope === "mine") return ownerUserId === actor.userId;
-      if (ownerScope === "all") return true; // already gated above
-      return ownerUserId === ownerScope; // a specific delegated owner
-    });
-
-    return visible.slice(0, limit).map((entry) => ({
+    }
+    const now = Date.now();
+    return orderedCaptures(rows, limit, !!args.status).map((entry) => ({
       ...entry,
       status: effectiveStatus(entry, now),
     }));
+  },
+});
+
+// Convex supports one paginated index per query. The capture screen subscribes
+// separately to the two disjoint owner streams and merges them for display.
+export const capturePage = query({
+  args: {
+    ...captureScope,
+    legacy: v.optional(v.boolean()),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    const actor = await resolveQueueActor(
+      ctx,
+      args.householdId,
+      args.moveId,
+      "inventory:read",
+    );
+    const owner =
+      args.ownerScope === "all"
+        ? undefined
+        : !args.ownerScope || args.ownerScope === "mine"
+          ? actor.userId
+          : args.ownerScope;
+    if (owner ? !visibleOwner(actor, owner) : !actor.isManager || args.legacy) {
+      return { page: [], isDone: true, continueCursor: "" };
+    }
+    const page = await captureStream(
+      ctx,
+      args.moveId,
+      owner,
+      !!args.legacy,
+    ).paginate({
+      ...args.paginationOpts,
+      numItems: Math.min(maxListLimit, args.paginationOpts.numItems),
+    });
+    const now = Date.now();
+    return {
+      ...page,
+      page: page.page.map((entry) => ({
+        ...entry,
+        status: effectiveStatus(entry, now),
+      })),
+    };
   },
 });
 
@@ -917,39 +1016,33 @@ export const claimNext = mutation({
 
     const batchSize = Math.min(Math.max(args.batchSize ?? 1, 1), maxClaimBatch);
     const now = Date.now();
-    const ownedByTarget = (entry: Doc<"ingestionQueueEntries">) =>
-      queueEntryOwnerUserId(entry) === targetOwnerId;
-
-    // An entry whose media is still uploading isn't ready for an agent — skip it
-    // so a half-uploaded capture is never claimed mid-flight. Only the target
-    // owner's entries are eligible.
-    const queued = (
-      await ctx.db
-        .query("ingestionQueueEntries")
-        .withIndex("by_move_status_order", (q) =>
-          q.eq("moveId", args.moveId).eq("status", "queued"),
-        )
-        .take(maxListLimit)
-    )
-      .filter((entry) => ownedByTarget(entry) && !isMediaUploadPending(entry))
-      .slice(0, batchSize);
-
-    // Reclaim expired claims if the queued pool came up short.
-    let candidates = queued;
+    // Stop after enough eligible rows in each sorted stream. Pending media
+    // and unexpired leases must not crowd runnable work out of the batch.
+    async function eligible(status: "queued" | "claimed", needed: number) {
+      const rows: Capture[] = [];
+      for (const legacy of [false, true]) {
+        let found = 0;
+        for await (const entry of captureStream(
+          ctx,
+          args.moveId,
+          targetOwnerId,
+          legacy,
+          status,
+        )) {
+          if (isMediaUploadPending(entry)) continue;
+          if (status === "claimed" && !ingestionClaimIsExpired(entry, now))
+            continue;
+          rows.push(entry);
+          if (++found >= needed) break;
+        }
+      }
+      return orderedCaptures(rows, needed, true);
+    }
+    const candidates = await eligible("queued", batchSize);
     if (candidates.length < batchSize) {
-      const claimed = await ctx.db
-        .query("ingestionQueueEntries")
-        .withIndex("by_move_status_order", (q) =>
-          q.eq("moveId", args.moveId).eq("status", "claimed"),
-        )
-        .take(maxListLimit);
-      const expired = claimed.filter(
-        (entry) =>
-          ownedByTarget(entry) &&
-          ingestionClaimIsExpired(entry, now) &&
-          !isMediaUploadPending(entry),
+      candidates.push(
+        ...(await eligible("claimed", batchSize - candidates.length)),
       );
-      candidates = [...queued, ...expired].slice(0, batchSize);
     }
 
     const claimedIds: Id<"ingestionQueueEntries">[] = [];

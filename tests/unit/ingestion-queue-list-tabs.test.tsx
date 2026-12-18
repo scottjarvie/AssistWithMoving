@@ -6,7 +6,7 @@ import type { Doc, Id } from "../../convex/_generated/dataModel";
 
 const apiMock = vi.hoisted(() => ({
   ingestionQueue: {
-    listForMove: "ingestionQueue.listForMove",
+    capturePage: "ingestionQueue.capturePage",
     setEntryStatus: "ingestionQueue.setEntryStatus",
     updateEntry: "ingestionQueue.updateEntry",
     setMediaUploadState: "ingestionQueue.setMediaUploadState",
@@ -16,8 +16,7 @@ const apiMock = vi.hoisted(() => ({
     checkWebFileDraft: "photos.checkWebFileDraft",
     getDisplayUrl: "photos.getDisplayUrl",
   },
-  // The queue owner-picker reads available scopes; the mock returns undefined
-  // for it so the picker stays hidden and the lane assertions are unaffected.
+  // Default to a personal queue without delegated scopes.
   moveParticipants: {
     queueScopes: "moveParticipants.queueScopes",
   },
@@ -27,6 +26,8 @@ const queueData = vi.hoisted(() => ({
   flaggedClaim: false,
   mutation: vi.fn(),
 }));
+
+const paging = vi.hoisted(() => ({ more: false, load: vi.fn() }));
 
 const toastMock = vi.hoisted(() => ({
   toast: vi.fn(),
@@ -74,8 +75,13 @@ vi.mock("convex/react", () => ({
   // Convex action; stub it so the lane assertions don't depend on image loads.
   useAction: () => vi.fn(),
   useQuery: (query: string) =>
-    query === apiMock.ingestionQueue.listForMove
-      ? [
+    query === apiMock.moveParticipants.queueScopes
+      ? { canManage: false, delegatedOwners: [] }
+      : undefined,
+  usePaginatedQuery: (_query: string, args: { legacy?: boolean } | "skip") => ({
+    status: paging.more ? "CanLoadMore" : "Exhausted",
+    loadMore: paging.load,
+    results: args === "skip" || args.legacy ? [] : [
           queueEntry({
             _id: "entry_needs_input" as Id<"ingestionQueueEntries">,
             status: queueData.flaggedClaim ? "claimed" : "needsInput",
@@ -148,8 +154,8 @@ vi.mock("convex/react", () => ({
             mediaPhotoIds: [],
             createdAt: 1,
           }),
-        ]
-      : undefined,
+        ],
+  }),
 }));
 
 import { IngestionQueueList } from "@/components/ingestion-queue-list";
@@ -165,6 +171,19 @@ beforeEach(() => {
   toastMock.toastError.mockReset();
   uploadStub.pendingCountForEntry.mockReturnValue(0);
   uploadStub.jobsForEntry.mockReturnValue([] as unknown[]);
+});
+
+it.each(["tabs", "todo-done"] as const)("loads both owner streams in %s", async view => {
+  paging.more = true;
+  paging.load.mockClear();
+  try {
+    render(<IngestionQueueList householdId={"h" as Id<"households">} moveId={"m" as Id<"moves">} view={view} />);
+    expect(screen.getByText(/Counts cover loaded captures/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Load older captures" }));
+    expect(paging.load).toHaveBeenCalledTimes(2);
+  } finally {
+    paging.more = false;
+  }
 });
 
 describe("IngestionQueueList tabs view", () => {
