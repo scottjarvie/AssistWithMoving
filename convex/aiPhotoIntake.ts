@@ -257,6 +257,11 @@ export const approveMany = mutation({
       throw new Error(directConvexUserContextRequiredMessage);
     }
 
+    const ids = args.approvals.map(({ suggestionId }) => suggestionId);
+    if (new Set(ids).size !== ids.length) {
+      throw new Error("Each suggestion can be approved only once per batch.");
+    }
+
     const now = Date.now();
     const loaded = await loadPendingSuggestions(ctx, args);
     const createdItemIds: Id<"items">[] = [];
