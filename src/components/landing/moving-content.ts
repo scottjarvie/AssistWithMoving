@@ -18,7 +18,7 @@ export const movingParts: readonly (MovingPrompt & {
     prompt: "Set up my move: where from, where to, when, and what we still have to decide.",
   },
   {
-    title: "Know what goes",
+    title: "Know what goes where",
     tags: "Items · Rooms",
     ai: "Helps organize belongings and estimates.",
     kept: "Rooms, owners, disposition, values and review flags.",

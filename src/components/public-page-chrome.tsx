@@ -174,12 +174,12 @@ export function PublicHeader({
       <BrandMark shorten="narrow" />
       <nav
         aria-label="Public navigation"
-        className="hidden items-center gap-4 lg:flex"
+        className="hidden items-center gap-3 lg:flex"
       >
         {primarySiteLinks.map((item) => (
           <Link
             key={item.href}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center text-sm text-muted-foreground hover:text-foreground"
+            className="inline-flex min-h-11 items-center px-1.5 text-sm text-muted-foreground hover:text-foreground"
             href={item.href}
           >
             {item.label}

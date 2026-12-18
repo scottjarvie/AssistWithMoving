@@ -53,7 +53,7 @@ export default function MarketingPage() {
         </section>
         <section id="moving-examples" aria-labelledby="moving-examples-title" className="moving-section">
           <h2 id="moving-examples-title">Ask about <em>your move</em></h2>
-          <MovingPromptLadder expandable label="Things you could ask your AI about your move" prompts={homePrompts} />
+          <MovingPromptLadder label="Things you could ask your AI about your move" prompts={homePrompts} />
           <Link className="moving-text-button" href="/ai/ideas">More ideas →</Link>
           {/* The page's one "connect your AI" moment, at the end of the prompts (Law 29). */}
           <div id="connect" className="moving-connect">

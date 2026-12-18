@@ -1,9 +1,15 @@
-import { ExpandablePrompt } from "./expandable-prompt";
 import { MovingIcon } from "@/components/icons/MovingIcon";
 import { PromptLevelPips } from "@/components/tasteKit/TasteKit";
 import { CopyPromptButton } from "./copy-prompt-button";
 import type { MovingPrompt } from "./moving-prompts";
 import "./moving-prompt-ladder.css";
+
+/** Hover hint for the depth pips; the key above the list says the same in words. */
+const levelHint: Record<MovingPrompt["level"], string> = {
+  1: "Quick ask",
+  2: "Takes a little digging",
+  3: "Deep dive",
+};
 
 /**
  * Prompt ladder v2 (Law 42): the subject's drawn glyph, a short bold title with
@@ -18,12 +24,10 @@ export function MovingPromptLadder({
   prompts,
   label,
   titles = true,
-  expandable = false,
 }: {
   prompts: readonly MovingPrompt[];
   label: string;
   titles?: boolean;
-  expandable?: boolean;
 }) {
   return (
     <div>
@@ -45,13 +49,12 @@ export function MovingPromptLadder({
             <div className="moving-ladder-body">
               <div className="moving-ladder-title">
                 {titles ? <strong>{title}</strong> : null}
-                <PromptLevelPips level={level} />
+                <span title={levelHint[level]}>
+                  <PromptLevelPips level={level} />
+                </span>
               </div>
-              {expandable ? (
-                <ExpandablePrompt prompt={prompt} />
-              ) : (
-                <div className="moving-ladder-prompt">{prompt}</div>
-              )}
+              {/* Prompts show whole: they are short, and the end is often the point. */}
+              <div className="moving-ladder-prompt">{prompt}</div>
             </div>
             <CopyPromptButton prompt={prompt} title={title} />
           </li>
