@@ -222,10 +222,7 @@ export function PrintablePcsPacket({
           />
           <ItemTable
             title="High-value / sensitive"
-            items={[
-              ...packet.sections.highValueItems,
-              ...packet.sections.sensitiveItems,
-            ]}
+            items={combinedItems(packet.sections)}
             ownerMode={ownerMode}
           />
           <ItemTable
@@ -249,6 +246,18 @@ function Note({ title, value }: { title: string; value?: string }) {
       </p>
     </div>
   );
+}
+
+function combinedItems({
+  highValueItems,
+  sensitiveItems,
+}: PcsPacket["sections"]) {
+  // Both lists contain fully classified rows in inventory order.
+  const highValueIds = new Set(highValueItems.map((item) => item.itemId));
+  return [
+    ...highValueItems,
+    ...sensitiveItems.filter((item) => !highValueIds.has(item.itemId)),
+  ];
 }
 
 function ItemTable({

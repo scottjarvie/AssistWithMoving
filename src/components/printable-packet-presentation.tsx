@@ -21,6 +21,7 @@ export function PrintablePacketLayout({
   recipientHref,
   ownerHref,
   ownerMode,
+  trimPrintBottom = false,
   onDownload,
   children,
 }: {
@@ -31,11 +32,13 @@ export function PrintablePacketLayout({
   recipientHref: string;
   ownerHref: string;
   ownerMode: boolean;
+  trimPrintBottom?: boolean;
   onDownload?: () => void;
   children: ReactNode;
 }) {
   return (
-    <div className="p-4 sm:p-6">
+    // Trailing padding can spill onto a separate sheet after a full table.
+    <div className={trimPrintBottom ? "p-4 sm:p-6 print:pb-0" : "p-4 sm:p-6"}>
       <style>{`
         @media print {
           header, aside, .print-hidden { display: none !important; }
