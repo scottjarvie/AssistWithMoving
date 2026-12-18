@@ -1,8 +1,12 @@
 // PRINT_PDF=1 npx vitest run tests/unit/employer-print.test.ts
 // Requires Playwright Chromium and Poppler's pdftotext.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { createElement } from "react";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PrintableClaimPacket } from "@/components/printable-claim-packet";
+import { PrintablePcsPacket } from "@/components/printable-pcs-packet";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { convexTest } from "convex-test";
 import { useQuery } from "convex/react";
@@ -21,7 +25,7 @@ vi.mock("@/components/print-move", () => ({
 }));
 
 it.runIf(process.env.PRINT_PDF)(
-  "ends employer PDFs on the last shipment page",
+  "ends employer PDFs on the last shipment page and preserves claim and PCS pagination",
   async () => {
     const { chromium } = await import("playwright");
     const { default: postcss } = await import("postcss");
@@ -46,9 +50,47 @@ it.runIf(process.env.PRINT_PDF)(
     const browser = await chromium.launch({
       executablePath: process.env.CHROMIUM_PATH,
     });
+    const dir = mkdtempSync(join(tmpdir(), "packet-"));
     try {
       const page = await browser.newPage();
+      async function printPages(element: ReactElement) {
+        const html = renderToStaticMarkup(element);
+        const file = join(dir, "packet.pdf");
+        await page.setContent(
+          `<style>@font-face{font-family:Geist;src:url(data:font/woff2;base64,${font})}${css}</style><main>${html}</main>`,
+        );
+        await page.evaluate(() => document.fonts.ready.then(() => true));
+        await page.pdf({
+          path: file,
+          format: "Letter",
+          printBackground: true,
+        });
+        const pages = execFileSync("pdftotext", [file, "-"], {
+          encoding: "utf8",
+        }).split("\f");
+        pages.pop();
+        return pages;
+      }
       for (const mode of ["owner", "submission"] as const) {
+        // The storage and donation demos expose changes to the shared bottom padding.
+        const [, , storage, donation] = moveIds;
+        for (const moveId of [storage, donation]) {
+          const args = { householdId, moveId, mode };
+          vi.mocked(useQuery).mockReturnValue(
+            await owner.query(api.claimPackets.getForMove, args),
+          );
+          const claim = await printPages(
+            createElement(PrintableClaimPacket, { mode }),
+          );
+          vi.mocked(useQuery).mockReturnValue(
+            await owner.query(api.pcsPackets.getForMove, args),
+          );
+          const pcs = await printPages(
+            createElement(PrintablePcsPacket, { mode }),
+          );
+          expect.soft(claim, `Claim ${mode} ${moveId}`).toHaveLength(2);
+          expect.soft(pcs, `PCS ${mode} ${moveId}`).toHaveLength(4);
+        }
         const packet = await owner.query(api.employerPackets.getForMove, {
           householdId,
           moveId: moveIds[0],
@@ -68,22 +110,9 @@ it.runIf(process.env.PRINT_PDF)(
             ...packet,
             sections: { ...packet.sections, shipmentItems },
           });
-          const html = renderToStaticMarkup(
+          const pages = await printPages(
             createElement(PrintableEmployerPacket, { mode }),
           );
-          await page.setContent(
-            `<style>@font-face{font-family:Geist;src:url(data:font/woff2;base64,${font})}${css}</style><main>${html}</main>`,
-          );
-          await page.evaluate(() => document.fonts.ready.then(() => true));
-          const pdf = await page.pdf({
-            format: "Letter",
-            printBackground: true,
-          });
-          const pages = execFileSync("pdftotext", ["-", "-"], {
-            input: pdf,
-            encoding: "utf8",
-          }).split("\f");
-          pages.pop();
           expect(pages).toHaveLength(count === 12 ? 3 : 2);
           expect.soft(pages.at(-1)?.trim(), mode + count).toBeTruthy();
           if (count)
@@ -96,6 +125,7 @@ it.runIf(process.env.PRINT_PDF)(
         }
       }
     } finally {
+      rmSync(dir, { recursive: true, force: true });
       await browser.close();
     }
   },
