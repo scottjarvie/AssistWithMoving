@@ -1,9 +1,8 @@
 "use client";
 
-import { type ChangeEvent, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery } from "convex/react";
-import { usePhotoDisplayUrls } from "@/lib/use-photo-display-url";
+import { useAction, useMutation, useQuery } from "convex/react";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -66,12 +65,8 @@ function queueFilterForStatus(
   return "done";
 }
 
-// Renders thumbnails for an entry's media. getDisplayUrl is an action returning
-// a short-lived signed/edge URL per photo, so we resolve them on mount the same
-// way PhotoEvidenceStrip does. Only images resolve; audio/video and unresolved
-// photos fall back to a count chip rendered by the caller. In-flight and failed
-// background-upload jobs from this client render as spinner / failed tiles so the
-// user watches photos arrive.
+// Upload tiles render immediately. Resolve saved photos in one batch when
+// the capture approaches the viewport, keeping placeholders on failure.
 function QueueMediaThumbnails({
   householdId,
   moveId,
@@ -86,7 +81,59 @@ function QueueMediaThumbnails({
   jobs?: UploadJob[];
 }) {
   const visibleIds = mediaPhotoIds.slice(0, 4);
-  const urls = usePhotoDisplayUrls(householdId, moveId, visibleIds);
+  const container = useRef<HTMLDivElement>(null);
+  const getThumbnails = useAction(api.photos.getThumbnailUrls);
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    urls: Record<string, string>;
+  }>();
+  const photoKey = visibleIds.join("|");
+  const key = JSON.stringify([householdId, moveId, photoKey]);
+  const urls = loaded?.key === key ? loaded.urls : {};
+
+  useEffect(() => {
+    const element = container.current;
+    const photoIds = photoKey.split("|") as Id<"itemPhotos">[];
+    if (!element || !householdId || !moveId || !photoKey) return;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const results = await getThumbnails({
+          householdId,
+          moveId,
+          photoIds,
+          variant: "card",
+        });
+        if (!cancelled) {
+          setLoaded({
+            key,
+            urls: Object.fromEntries(
+              results.map(({ photoId, url }) => [photoId, url]),
+            ),
+          });
+        }
+      } catch {
+        // The capture and its upload controls remain usable without previews.
+      }
+    };
+    const observer =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(
+            (entries, current) => {
+              if (!entries.some((entry) => entry.isIntersecting)) return;
+              current.disconnect();
+              void load();
+            },
+            { rootMargin: "300px" },
+          );
+    if (observer) observer.observe(element);
+    else void load();
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+    };
+  }, [getThumbnails, householdId, moveId, key, photoKey]);
 
   // Pending (queued/uploading/finalizing) and failed jobs get their own tiles so
   // the user sees photos still arriving; done jobs are already attached and show
@@ -129,6 +176,7 @@ function QueueMediaThumbnails({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={url}
+            loading="lazy"
             alt="Capture media"
             className="size-full object-cover"
           />
@@ -188,6 +236,7 @@ function QueueMediaThumbnails({
   return (
     <div
       className="flex flex-wrap items-start gap-2 md:flex-col"
+      ref={container}
       aria-label="Capture media"
     >
       {first
