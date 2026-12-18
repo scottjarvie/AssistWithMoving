@@ -221,7 +221,7 @@ function TotalsSection({
   );
 }
 
-function employerPacketToCsv(packet: EmployerPacket) {
+export function employerPacketToCsv(packet: EmployerPacket) {
   const header = [
     "section",
     "item",

@@ -290,7 +290,7 @@ function severityVariant(severity: string) {
       : "outline";
 }
 
-function claimPacketToCsv(packet: ClaimPacket) {
+export function claimPacketToCsv(packet: ClaimPacket) {
   const header = [
     "item",
     "room",

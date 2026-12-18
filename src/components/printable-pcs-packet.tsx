@@ -329,7 +329,7 @@ function BoxTable({ boxes }: { boxes: PcsPacket["sections"]["boxes"] }) {
   );
 }
 
-function pcsPacketToCsv(packet: PcsPacket) {
+export function pcsPacketToCsv(packet: PcsPacket) {
   const header = [
     "section",
     "item",

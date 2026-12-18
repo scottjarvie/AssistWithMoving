@@ -541,7 +541,7 @@ function packetBoxFor(record: BoxRecord, report?: BoxReport): PacketBox {
   };
 }
 
-function packetToCsv(
+export function packetToCsv(
   packet: ReturnType<typeof buildPacketModel>,
   safeMode: boolean,
   zoneNameById: Map<string, string>

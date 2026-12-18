@@ -1981,7 +1981,7 @@ function LongInfo({ label, value }: { label: string; value?: string }) {
   );
 }
 
-function subManifestToCsv(packet: PublicSubManifestPacket) {
+export function subManifestToCsv(packet: PublicSubManifestPacket) {
   const header = [
     "item",
     "room",
@@ -2011,7 +2011,7 @@ function documentationPacketFilename(packet: PublicDocumentationPacket) {
   return `assistwithmoving-${packet.packetKind}-${packet.recipientMode}.csv`;
 }
 
-function documentationPacketToCsv(packet: PublicDocumentationPacket) {
+export function documentationPacketToCsv(packet: PublicDocumentationPacket) {
   const header = [
     "item",
     "room",
