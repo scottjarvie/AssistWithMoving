@@ -104,7 +104,7 @@ export async function MovingAdminPage({ view, cursor }: { view: MovingAdminView;
   }
 
   return (
-    <AdminShell site={site} active={view} lights={evaluateHealthLights(signals)} extraTabs={extraTabs} LinkComponent={AdminLink}>
+    <AdminShell pendingCue={false} site={site} active={view} lights={evaluateHealthLights(signals)} extraTabs={extraTabs} LinkComponent={AdminLink}>
       {content}
       <div className="moving-admin-return"><AdminLink href="/app">Back to workspace</AdminLink></div>
     </AdminShell>

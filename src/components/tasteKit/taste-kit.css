@@ -1,12 +1,18 @@
-/* assist-taste-kit-css v0.2.1 sha256:d70134c715b3d883cac3e2854eb1bc1440aeaef27b648ad9d18b812d29aa5d3b */
+/* assist-taste-kit-css v0.3.0 sha256:761579ba99e0f647055ba80e740f05906e7f060d43ff80cbfc22878c7e17da72 */
 /* Synced from assistwithlife shared/taste-kit/taste-kit.css. Do not edit here; change it upstream and re-sync. */
-/* Assist With Taste Kit: TASTE_CSS_VERSION = "0.2.1"
+/* Assist With Taste Kit: TASTE_CSS_VERSION = "0.3.0"
  *
  * Plain CSS for Tailwind and plain-CSS sites alike. Every class starts with `awk-`. Colours,
  * radii and motion read, in order: a `--awk-*` override (set on any ancestor), the site's
  * AW-TOKENS v1 role (DESIGN-DNA-BIBLE §3), then a safe neutral literal. A site restyles the kit
  * by setting tokens, never by editing this file. Single-class selectors beat element resets
  * (`button {}`) in plain-CSS sites; site classes declared later win ties.
+ *
+ * Cascade (0.2.2): this file stays unlayered, so an element reset never restyles the kit. Unlayered
+ * rules also beat every Tailwind v4 utility, so move or pad a kit element with its `--awk-*` hook
+ * (`--awk-iconbtn-position`, `--awk-iconbtn-padding-inline`, `--awk-appearance-padding`, …), which
+ * a utility such as `[--awk-iconbtn-position:absolute]` can set. A Tailwind v4 site whose element
+ * rules all sit in layers may instead import this file with `layer(components)`. See the README.
  */
 
 /* ---------------------------------------------------------------------------------------- */
@@ -19,11 +25,14 @@
 }
 
 .awk-tipwrap {
-  position: relative;
+  position: var(--awk-iconbtn-position, relative);
   display: inline-flex;
   vertical-align: middle;
   max-width: 100%;
 }
+/* A button inside its tip wrapper stays in flow: the wrapper carries the position, so the button and
+   its tooltip move together. The hook inherits into the button, so pin it here (0.2.2). */
+.awk-tipwrap > .awk-iconbtn { position: relative; }
 
 /* 1. Tooltip: instant on hover, after a press-and-hold on touch, on keyboard focus. */
 .awk-tip {
@@ -51,12 +60,18 @@
 }
 /* A closed tip takes no space, so it can never widen a phone page. */
 .awk-tip:not([data-open]) { display: none; }
-.awk-tip[data-side="bottom"] {
+.awk-tip[data-portal] {
+  position: fixed;
+  bottom: auto;
+  transform: none;
+  animation: none;
+}
+.awk-tip[data-side="bottom"]:not([data-portal]) {
   bottom: auto;
   top: calc(100% + 6px);
 }
-.awk-tip[data-open] { animation: awk-tip-in 90ms ease; }
-.awk-tip[data-side="bottom"][data-open] { animation-name: awk-tip-in-below; }
+.awk-tip[data-open]:not([data-portal]) { animation: awk-tip-in 90ms ease; }
+.awk-tip[data-side="bottom"][data-open]:not([data-portal]) { animation-name: awk-tip-in-below; }
 @keyframes awk-tip-in {
   from { opacity: 0; transform: translate(calc(-50% + var(--awk-tip-shift, 0px)), 3px); }
 }
@@ -66,14 +81,14 @@
 
 /* The family icon button: a real 44px hit box, a quiet paint, a small lift on hover. */
 .awk-iconbtn {
-  position: relative;
+  position: var(--awk-iconbtn-position, relative);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-width: var(--tap-min, 44px);
   min-height: var(--tap-min, 44px);
-  padding: 0;
+  padding: var(--awk-iconbtn-padding-block, 0) var(--awk-iconbtn-padding-inline, 0);
   border: 0;
   border-radius: var(--awk-radius-field, var(--radius-field, 10px));
   background: transparent;
@@ -91,7 +106,7 @@
   touch-action: manipulation;
   transition: background-color var(--motion-fast, 120ms) ease, color var(--motion-fast, 120ms) ease;
 }
-.awk-iconbtn:not([data-show-label="never"]) { padding-inline: 10px; }
+.awk-iconbtn:not([data-show-label="never"]) { padding-inline: var(--awk-iconbtn-padding-inline, 10px); }
 .awk-iconbtn .awk-icon { transition: transform var(--motion-fast, 120ms) var(--motion-ease, cubic-bezier(0.2, 0.7, 0.2, 1)); }
 .awk-iconbtn:hover { background: var(--awk-hover, var(--surface-2, rgba(20, 24, 22, 0.07))); }
 .awk-iconbtn:hover .awk-icon { transform: translateY(-1px) scale(1.06); }
@@ -306,7 +321,7 @@
 .awk-menu-feedback { min-height: var(--tap-min, 44px); }
 
 /* Appearance on one line: a word and three named icons. */
-.awk-appearance { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap-min, 44px); padding: 2px 2px 2px 10px; }
+.awk-appearance { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap-min, 44px); padding: var(--awk-appearance-padding, 2px 2px 2px 10px); }
 .awk-appearance-label { font-size: 14px; }
 .awk-appearance-choices { display: inline-flex; flex: none; border-radius: 999px; background: var(--awk-surface-2, var(--surface-2, rgba(20, 24, 22, 0.07))); }
 .awk-appearance-choice { border-radius: 999px; color: var(--awk-ink-2, var(--ink-2, #4a524d)); }
@@ -530,13 +545,17 @@
 /* 4. ProvenanceIconPopover                                                                   */
 /* ---------------------------------------------------------------------------------------- */
 
-.awk-prov-anchor { display: inline-flex; vertical-align: -0.15em; margin-inline: 2px; }
+.awk-prov-anchor { display: inline-flex; vertical-align: middle; margin-inline: 2px; }
 .awk-prov {
   position: relative;
+  isolation: isolate;
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  min-width: var(--tap-min, 44px);
+  min-height: var(--tap-min, 44px);
+  width: var(--tap-min, 44px);
+  height: var(--tap-min, 44px);
+  margin: -10px -8px;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -547,12 +566,19 @@
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-/* The hit area reaches 44px without moving the line of text around it. */
-.awk-prov::after { content: ""; position: absolute; inset: -11px; }
+.awk-prov::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  z-index: -1;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color var(--motion-fast, 120ms) ease;
+}
 .awk-prov--person { color: var(--awk-ink-2, var(--ink-2, #4a524d)); }
 .awk-prov--source { color: var(--awk-ink-2, var(--ink-2, #4a524d)); }
-.awk-prov:hover, .awk-prov[aria-expanded="true"] { background: var(--awk-ai-wash, var(--ai-wash, rgba(133, 84, 13, 0.12))); }
-.awk-prov:focus-visible { outline: 2px solid var(--awk-ring, var(--ring, var(--site-accent-ink, #2a6655))); outline-offset: 1px; }
+.awk-prov:hover::before, .awk-prov[aria-expanded="true"]::before { background: var(--awk-ai-wash, var(--ai-wash, rgba(133, 84, 13, 0.12))); }
+.awk-prov:focus-visible { outline: 2px solid var(--awk-ring, var(--ring, var(--site-accent-ink, #2a6655))); outline-offset: -4px; }
 .awk-prov-panel { gap: 8px; padding: 12px; }
 .awk-prov-who, .awk-prov-why, .awk-prov-meta { margin: 0; }
 .awk-prov-who { display: flex; align-items: center; gap: 6px; color: var(--awk-ink-2, var(--ink-2, #4a524d)); font-size: 13px; font-weight: 600; }
@@ -582,7 +608,7 @@
   font-weight: 600;
   cursor: pointer;
 }
-@media (pointer: coarse) { .awk-prov-action { min-height: var(--tap-min, 44px); } }
+@media (pointer: coarse), (max-width: 639px) { .awk-prov-action { min-height: var(--tap-min, 44px); } }
 .awk-prov-action:hover, .awk-prov-action:focus-visible { background: var(--awk-surface-2, var(--surface-2, rgba(20, 24, 22, 0.07))); outline: none; }
 .awk-prov-note { display: grid; gap: 6px; }
 .awk-prov-note .awk-button { justify-self: end; }
@@ -944,10 +970,66 @@
   line-height: 18px;
 }
 
+/* Copy and Queue for AI sit together at the row's end (Law 50). Only a ladder with onQueue has this. */
+.awk-ladder-actions { display: inline-flex; flex: none; align-items: center; gap: 2px; }
+/* Queue for AI: a 44px hit box around a 34px outlined pill, the same quiet weight as Copy. */
+.awk-queueai { position: relative; isolation: isolate; }
+.awk-queueai::before {
+  content: "";
+  position: absolute;
+  inset: 5px 0;
+  z-index: -1;
+  border: 1px solid var(--awk-queueai-line, color-mix(in srgb, currentColor 38%, transparent));
+  border-radius: var(--awk-radius-field, var(--radius-field, 10px));
+  transition: background-color var(--motion-fast, 120ms) ease, transform var(--motion-fast, 120ms) ease;
+}
+.awk-queueai.awk-iconbtn:hover { background: transparent; }
+.awk-queueai:hover::before { background: var(--awk-accent-wash, var(--site-accent-wash, rgba(47, 111, 94, 0.12))); }
+.awk-queueai:active::before { transform: scale(0.97); }
+.awk-queueai[aria-disabled="true"] { opacity: 1; }
+.awk-queueai[data-queue-state="sending"] { cursor: progress; }
+.awk-queueai[data-queue-state="sending"] .awk-icon { animation: awk-jack-hop 620ms var(--motion-ease, cubic-bezier(0.2, 0.7, 0.2, 1)) infinite alternate; }
+.awk-queueai[data-queue-state="queued"]::before { border-color: transparent; background: var(--awk-accent-wash, var(--site-accent-wash, rgba(47, 111, 94, 0.12))); }
+@keyframes awk-jack-hop { to { transform: translateY(-2px); } }
+@media (max-width: 639px) {
+  .awk-queueai[data-show-label="auto"]::before { inset: 5px; border-radius: 999px; }
+}
+
+/* One confirmation at the foot of the screen. A site with a bottom bar lifts it with --awk-toast-bottom. */
+.awk-toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--awk-toast-bottom, calc(16px + env(safe-area-inset-bottom, 0px)));
+  z-index: var(--layer-toast, 90);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 4px 4px 4px 14px;
+  border-radius: 12px;
+  background: var(--awk-tip-bg, var(--ink, #1b1f1d));
+  color: var(--awk-tip-ink, var(--paper, #fbfaf6));
+  box-shadow: var(--awk-shadow-float, var(--shadow-float, 0 8px 24px rgba(0, 0, 0, 0.16)));
+  font-size: 14px;
+  line-height: 1.35;
+  transform: translateX(-50%);
+  animation: awk-toast-in 160ms var(--motion-ease, cubic-bezier(0.2, 0.7, 0.2, 1));
+}
+@keyframes awk-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+.awk-toast-text { min-width: 0; }
+.awk-toast-link { display: inline-flex; flex: none; align-items: center; min-height: var(--tap-min, 44px); padding: 0 4px; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.awk-toast-link:focus-visible, .awk-toast .awk-iconbtn:focus-visible { outline-color: currentColor; }
+.awk-toast .awk-iconbtn:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+
 /* Family rail (Taste Law 34): one scrolling line of family links, then an "All N" button.
    The track starts on the page gutter, fades out a short way before a hairline divider, and
    keeps a tail so its last link can scroll fully clear of the fade. No label sits half-faded
-   against the button. Classes only: each site keeps its own markup and data. */
+   against the button. Classes only: each site keeps its own markup and data.
+   0.2.2: `bindFamilyRailEdge` / `useFamilyRailEdge` set --awk-familyrail-solid and -clear so the
+   fade runs over the gap after the last whole label and is clear before the next word starts.
+   Without them the fade stays on the last 28px, as in 0.2.1. */
 .awk-familyrail { display: flex; align-items: center; min-width: 0; }
 .awk-familyrail-track {
   display: flex;
@@ -964,7 +1046,7 @@
 .awk-familyrail-track > * { flex: none; }
 .awk-familyrail-track::after { content: ""; flex: none; width: var(--awk-familyrail-fade, 28px); }
 .awk-familyrail-track:has(+ .awk-familyrail-all) {
-  mask-image: linear-gradient(to right, #000 calc(100% - var(--awk-familyrail-fade, 28px)), transparent);
+  mask-image: linear-gradient(to right, #000 var(--awk-familyrail-solid, calc(100% - var(--awk-familyrail-fade, 28px))), transparent var(--awk-familyrail-clear, 100%));
 }
 .awk-familyrail-all {
   flex: none;
@@ -1005,9 +1087,14 @@
 .awk-page-flip { transform: rotate(180deg); }
 .awk-page-gap { min-width: 20px; color: var(--awk-ink-2, var(--ink-2, #4a524d)); text-align: center; }
 .awk-page-gap[data-narrow] { display: none; }
+/* Past the end, empty or paused (0.2.2): one honest line, then 44px links back. */
+.awk-page-notice { margin: 0; color: var(--awk-ink-2, var(--ink-2, #4a524d)); font-size: 14px; }
+.awk-page-escapes { flex-wrap: wrap; gap: 4px; }
+.awk-page--escape { padding: 0 12px; color: var(--awk-accent-ink, var(--site-accent-ink, #2a6655)); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 @media (max-width: 639px) {
   .awk-pagination { justify-content: center; }
-  .awk-page-range { width: 100%; text-align: center; }
+  .awk-page-range, .awk-page-notice { width: 100%; text-align: center; }
+  .awk-page-escapes { justify-content: center; }
   .awk-page-word, .awk-page-list > [data-wide] { display: none; }
   .awk-page-gap[data-narrow] { display: block; }
 }
@@ -1027,12 +1114,89 @@
 .awk-pro-word { font-size: 12px; font-weight: 700; letter-spacing: 0; }
 
 /* ---------------------------------------------------------------------------------------- */
+/* 10. Jack: AiMark, AiPill and JackPlug (Taste Law 50)                                        */
+/* ---------------------------------------------------------------------------------------- */
+
+/* His chin is at 3/4 of every drawing, so a quarter hangs below the baseline: the head stands on
+   the line beside the capitals and the cord drops like a descender. Flex rows ignore this. */
+.awk-aimark { display: inline-block; vertical-align: -4px; }
+.awk-aimark[data-micro-jack],
+svg[data-micro-jack] {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  flex: none;
+}
+.awk-prov > .awk-aimark[data-micro-jack],
+.awk-prov-who > .awk-aimark[data-micro-jack] {
+  vertical-align: middle;
+}
+.awk-aimark[width="20"] { vertical-align: -5px; }
+.awk-aimark[width="24"] { vertical-align: -6px; }
+.awk-aimark[width="32"] { vertical-align: -8px; }
+.awk-aimark[width="48"] { vertical-align: -12px; }
+/* Full colour, from 24px up and in JackPlug. One token swaps his blue for the site's ink. */
+.awk-jack-ink { fill: var(--awk-jack, #3f5bb8); }
+.awk-jack-cord { stroke: var(--awk-jack, #3f5bb8); }
+.awk-jack-face { fill: var(--awk-jack-face, #fcfbf5); }
+.awk-jack-tongue { fill: var(--awk-jack-tongue, #e6c55c); }
+
+/* Inline, not flex, so Jack keeps that baseline beside the words. */
+.awk-aipill {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  background: var(--awk-ai-wash, var(--ai-wash, rgba(133, 84, 13, 0.12)));
+  color: var(--awk-ai-ink, var(--ai-ink, var(--site-accent-ink, #85540d)));
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.awk-aipill > .awk-aimark { margin-inline-end: 5px; }
+
+.awk-jackplug {
+  --awk-jackplug-h: 80px;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: var(--awk-jackplug-max, 440px);
+  height: var(--awk-jackplug-h);
+  color: var(--awk-jack, #3f5bb8);
+}
+.awk-jackplug > svg { display: block; flex: none; height: 100%; overflow: visible; }
+.awk-jackplug-jack { width: calc(var(--awk-jackplug-h) * 0.875); }
+.awk-jackplug > .awk-jackplug-run { flex: 1 1 0; min-width: 40px; width: 0; margin-inline: -1px; }
+.awk-jackplug-plug { position: relative; width: calc(var(--awk-jackplug-h) * 0.40625); margin-inline-end: calc(var(--awk-jackplug-h) * -0.09); animation: awk-jack-seat 420ms var(--motion-ease, cubic-bezier(0.2, 0.7, 0.2, 1)) 1; }
+@keyframes awk-jack-seat { from { transform: translateX(-9px); } }
+.awk-jackplug-cord { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3.4; }
+.awk-jackplug-run > .awk-jackplug-cord { stroke-width: calc(var(--awk-jackplug-h) * 0.053125); }
+.awk-jackplug-site {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: calc(var(--awk-jackplug-h) * 0.8);
+  height: calc(var(--awk-jackplug-h) * 0.8);
+  overflow: hidden;
+  border-radius: 22%;
+  background: var(--awk-jackplug-tile, var(--awk-surface, var(--surface, #ffffff)));
+}
+.awk-jackplug-site > * { display: block; width: 100%; height: 100%; }
+@media (min-width: 640px) { .awk-jackplug { --awk-jackplug-h: 96px; } }
+
+/* ---------------------------------------------------------------------------------------- */
 /* Reduced motion                                                                             */
 /* ---------------------------------------------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
   .awk-tip, .awk-menu, .awk-iconbtn .awk-icon, .awk-chip::before, .awk-xrow-chevron .awk-icon,
-  .awk-faq-chevron, .awk-prompt, .awk-menu-tile, .awk-menu-tile-icon, .awk-switch-thumb, .awk-faq-all .awk-icon {
+  .awk-faq-chevron, .awk-prompt, .awk-queueai::before, .awk-queueai .awk-icon, .awk-toast, .awk-jackplug-plug, .awk-menu-tile, .awk-menu-tile-icon, .awk-switch-thumb, .awk-faq-all .awk-icon {
     animation: none !important;
     transition: none !important;
   }

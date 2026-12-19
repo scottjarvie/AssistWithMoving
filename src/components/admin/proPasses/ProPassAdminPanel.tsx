@@ -1,4 +1,4 @@
-// assist-pro-pass-admin-panel v1.2.0 sha256:48ea5f6588999a12bb1a952200ef66729793f5dd9645d3eb019897be6a37ad6b
+// assist-pro-pass-admin-panel v1.3.0 sha256:dd21369c59c1fb762e3f7e48ee3207c716d4ea8faa59a2155e52702bbae9c562
 // Synced from assistwithlife shared/usage-limits/ProPassAdminPanel.tsx. Do not edit here; change it upstream and re-sync.
 "use client";
 /**
@@ -59,7 +59,7 @@ import {
   type ProPassRowEligibility,
 } from "./pro-pass-admin";
 
-export const PRO_PASS_ADMIN_PANEL_VERSION = "1.2.0";
+export const PRO_PASS_ADMIN_PANEL_VERSION = "1.3.0";
 
 /** What every row action sends: the pass, its idempotency key and the revision it was confirmed on. */
 export type ProPassRowRequest = { passId: string; operationId: string; expectedRevision: string };
@@ -169,6 +169,9 @@ export function ProPassRowView({ row, confirming = null, busy = false, error = n
       (trigger ?? rowRef.current)?.focus();
     }
   }, [activeConfirming]);
+  const preventRepeatedEnter = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "Enter" && event.repeat) event.preventDefault();
+  };
   const onDialogKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (proPassDialogKeyCancels(event.key, busy)) {
       event.preventDefault();
@@ -205,6 +208,7 @@ export function ProPassRowView({ row, confirming = null, busy = false, error = n
               disabled={busy}
               data-action={action}
               aria-label={`${PRO_PASS_ACTION_LABELS[action]} for ${who}`}
+              onKeyDown={proPassActionNeedsConfirm(action) ? preventRepeatedEnter : undefined}
               onClick={() => onAction(action)}
             >
               {PRO_PASS_ACTION_LABELS[action]}
@@ -216,7 +220,7 @@ export function ProPassRowView({ row, confirming = null, busy = false, error = n
         <div className="pro-pass-confirm mt-3 flex flex-col gap-2 rounded-lg border border-zinc-300 bg-zinc-50 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-700 dark:bg-zinc-900" role="alertdialog" aria-label={copy.question} onKeyDown={onDialogKey}>
           <p className="min-w-0 text-sm [overflow-wrap:anywhere]">{copy.question}</p>
           <div className="flex flex-wrap gap-2 sm:shrink-0">
-            <button ref={confirmRef} type="button" className={activeConfirming === "revoke" ? danger : primary} disabled={busy} data-confirm={activeConfirming} onClick={onConfirm}>{copy.confirm}</button>
+            <button ref={confirmRef} type="button" className={activeConfirming === "revoke" ? danger : primary} disabled={busy} data-confirm={activeConfirming} onKeyDown={preventRepeatedEnter} onClick={onConfirm}>{copy.confirm}</button>
             <button type="button" className={secondary} disabled={busy} onClick={onCancel}>Cancel</button>
           </div>
         </div>
@@ -413,7 +417,7 @@ export function ProPassAdminPanel({
               })}
             </div>
             {form.duration === "custom" ? (
-              <div className="mt-2 max-w-48">
+              <div className="pro-pass-days-field mt-2 flex max-w-48 items-center gap-2">
                 <label className="sr-only" htmlFor={fieldId("days")}>Number of days</label>
                 <input
                   id={fieldId("days")} name="customDays" type="number" inputMode="numeric" min={1} max={MAX_PRO_PASS_DAYS} step={1}
@@ -421,6 +425,8 @@ export function ProPassAdminPanel({
                   aria-invalid={Boolean(form.errors.duration)}
                   onChange={(e) => dispatch({ type: "set_custom_days", value: e.target.value })}
                 />
+                {/* The unit stays visible once the placeholder is gone (TL32-languages-055). */}
+                <span className="pro-pass-days-unit shrink-0 text-sm text-zinc-600 dark:text-zinc-400" aria-hidden="true">days</span>
               </div>
             ) : null}
             {form.errors.duration ? <p className={errorText}>{form.errors.duration}</p> : null}
@@ -455,6 +461,7 @@ export function ProPassAdminPanel({
           {PRO_PASS_FILTERS.map((f) => (
             <button
               key={f} type="button" aria-pressed={filter === f} data-filter={f}
+              aria-describedby={f === "live" ? fieldId("live-hint") : undefined}
               className={cx(
                 "inline-flex min-h-9 items-center rounded-full border px-3 text-sm",
                 filter === f
@@ -467,6 +474,10 @@ export function ProPassAdminPanel({
             </button>
           ))}
         </div>
+        {/* Live and Active sit side by side, so say what Live holds (TL32-languages-056). */}
+        <p id={fieldId("live-hint")} className="pro-pass-live-hint mt-2 text-xs text-zinc-600 dark:text-zinc-400">
+          Live counts {PRO_PASS_FILTER_LABELS.active} and {PRO_PASS_FILTER_LABELS.expiring_soon} passes together.
+        </p>
 
         <div className="mt-4 hidden grid-cols-[minmax(0,2fr)_7.5rem_8.5rem_minmax(0,1.5fr)_11rem] gap-4 border-b border-zinc-200 pb-2 text-xs font-medium text-zinc-600 lg:grid dark:border-zinc-800 dark:text-zinc-400" aria-hidden="true">
           <span>Email or account</span><span>Status</span><span>Days left</span><span>Note</span><span className="text-right">Actions</span>

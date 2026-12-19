@@ -1,4 +1,4 @@
-// assist-taste-kit-icons v0.2.0 sha256:165797b4eb4d9c0d15004858e7366d5b8b9873a758b8447be526edc4c2d580f7
+// assist-taste-kit-icons v0.3.0 sha256:6eb2f461a2549a3e06dd59840fe33c5b9d00f3107721130533820005f72710c7
 // Synced from assistwithlife shared/taste-kit/icons.tsx. Do not edit here; change it upstream and re-sync.
 import type { CSSProperties, ReactNode } from "react";
 
@@ -7,7 +7,7 @@ import type { CSSProperties, ReactNode } from "react";
  * lucide icons in Tailwind sites and replace hand-drawn ones in plain-CSS sites. Stroke width
  * follows `--icon-stroke` (1.75 by default) through the `.awk-icon` class.
  */
-export const TASTE_ICONS_VERSION = "0.2.0";
+export const TASTE_ICONS_VERSION = "0.3.0";
 
 const PATHS = {
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35",
@@ -37,7 +37,6 @@ const PATHS = {
   file: "M14 3.5H6.5v17h11V7L14 3.5Zm0 0V7h3.5",
   info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 8v5m0-8.5h.01",
   help: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-2.6 6.6a2.7 2.7 0 1 1 3.6 2.6c-.6.3-1 .8-1 1.5v.6m0 3h.01",
-  ai: "M12 4.5c.5 3.6 2.4 5.5 6 6-3.6.5-5.5 2.4-6 6-.5-3.6-2.4-5.5-6-6 3.6-.5 5.5-2.4 6-6ZM18.5 3v3m-1.5-1.5h3",
   person: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm-7 16a7 7 0 0 1 14 0",
   source: "M6 4h9l3 3v13H6V4Zm3 7h6M9 15h6",
   depth: "M12 4 3.5 8.5 12 13l8.5-4.5L12 4Zm-8.5 8L12 16.5 20.5 12M3.5 15.5 12 20l8.5-4.5",
@@ -54,8 +53,9 @@ const PATHS = {
   play: "M7 4.5 19 12 7 19.5v-15Z",
 } as const;
 
-export type TasteIconName = keyof typeof PATHS | "pro";
-export const TASTE_ICON_NAMES = [...Object.keys(PATHS), "pro"] as TasteIconName[];
+/** "ai" is Jack (Law 50) and "pro" is the diamond: both are drawn by their own component below. */
+export type TasteIconName = keyof typeof PATHS | "ai" | "pro";
+export const TASTE_ICON_NAMES = [...Object.keys(PATHS), "ai", "pro"] as TasteIconName[];
 
 /** Filled glyphs read better solid at 12–20px; every other glyph is a stroke. */
 const FILLED: ReadonlySet<string> = new Set(["play", "pause"]);
@@ -71,6 +71,7 @@ export function TasteIcon({
   className?: string;
   style?: CSSProperties;
 }) {
+  if (name === "ai") return <AiMark size={nearestAiMarkSize(size)} tone="mono" decorative className={className} style={style} />;
   if (name === "pro") return <UniversalProDiamond size={size} decorative className={className} style={style} />;
   const filled = FILLED.has(name);
   return (
@@ -138,5 +139,182 @@ export function UniversalProDiamond({
       {glyph}
       {withLabel ? <span className="awk-pro-word">{title}</span> : null}
     </span>
+  );
+}
+
+// =============================================================================================
+// Jack, the family's one AI mark (Taste Law 50, kit 0.3.0)
+// =============================================================================================
+
+export type AiMarkSize = 16 | 20 | 24 | 32 | 48;
+export type AiMarkTone = "color" | "mono";
+
+/**
+ * Jack's small drawings: the canonical head (Scott, r4-52) knocked out of one colour, each on its
+ * own pixel grid so the eyes and grin stay open. The holes are real holes, so he takes any
+ * background. From 24px up the canonical drawing is used as it is.
+ */
+const JACK_SMALL: Record<16 | 20, string> = {
+  16: "M5 0h6a3 3 0 0 1 3 3v1h.7A1.3 1.3 0 0 1 16 5.3v1.4A1.3 1.3 0 0 1 14.7 8H14v1a3 3 0 0 1-3 3H9v3a1 1 0 0 1-2 0v-3H5a3 3 0 0 1-3-3V8h-.7A1.3 1.3 0 0 1 0 6.7V5.3A1.3 1.3 0 0 1 1.3 4H2V3a3 3 0 0 1 3-3ZM5 3.5v2a1 1 0 0 0 2 0v-2a1 1 0 0 0-2 0ZM9 4v1a1 1 0 0 0 2 0V4a1 1 0 0 0-2 0ZM5.1 8h5.8q.6 0 .5.6Q10.9 11 8 11T4.6 8.6Q4.5 8 5.1 8Z",
+  20: "M6 0h8a4 4 0 0 1 4 4v1h.4A1.6 1.6 0 0 1 20 6.6v1.8a1.6 1.6 0 0 1-1.6 1.6H18v1a4 4 0 0 1-4 4h-3v4a1 1 0 0 1-2 0v-4H6a4 4 0 0 1-4-4v-1h-.4A1.6 1.6 0 0 1 0 8.4V6.6A1.6 1.6 0 0 1 1.6 5H2V4a4 4 0 0 1 4-4ZM6 4v3a1 1 0 0 0 2 0V4a1 1 0 0 0-2 0ZM12 4.5v2a1 1 0 0 0 2 0v-2a1 1 0 0 0-2 0ZM6.5 10h7q.7 0 .6.7Q13.6 14 10 14t-4.1-3.3Q5.8 10 6.5 10Z",
+};
+
+/** The canonical head with its ears joined on, and the eyes and grin cut out of it. */
+const JACK_KNOCKOUT =
+  "M45 13.5C56 12.5 70 12.5 81 13.5 92 14.4 98.6 20.4 99.7 31.5L99.9 36H104a6.5 6.5 0 0 1 6.5 6.5v11a6.5 6.5 0 0 1-6.5 6.5h-3.9L100 62C99.5 74 93 80.5 81 81.5 70 82.5 56 82.5 45 81.5 33 80.5 26.5 74 26 62l-.1-2H22a6.5 6.5 0 0 1-6.5-6.5v-11A6.5 6.5 0 0 1 22 36h4.1l.2-4.5C27.4 20.4 34 14.4 45 13.5ZM44 31v12a4.5 4.5 0 0 0 9 0V31a4.5 4.5 0 0 0-9 0ZM73 33.75v8.5a4.5 4.5 0 0 0 9 0v-8.5a4.5 4.5 0 0 0-9 0ZM46 57.5h34q2.5 0 2.2 2.5C81 69.5 73.5 75 63 75S45 69.5 43.8 60q-.3-2.5 2.2-2.5Z";
+
+/** The canonical head in full colour, exactly as drawn in the family's `jack-head.svg`. */
+function JackHead() {
+  return (
+    <>
+      <rect className="awk-jack-ink" fill="#3f5bb8" x="15.5" y="36" width="16" height="24" rx="6.5" />
+      <rect className="awk-jack-ink" fill="#3f5bb8" x="94.5" y="36" width="16" height="24" rx="6.5" />
+      <path className="awk-jack-ink" fill="#3f5bb8" d="M45 13.5C56 12.5 70 12.5 81 13.5 93 14.5 99.5 21 100 33 100.5 42 100.5 53 100 62 99.5 74 93 80.5 81 81.5 70 82.5 56 82.5 45 81.5 33 80.5 26.5 74 26 62 25.5 53 25.5 42 26 33 26.5 21 33 14.5 45 13.5Z" />
+      <rect className="awk-jack-face" fill="#fcfbf5" x="44" y="26.5" width="9" height="21" rx="4.5" />
+      <rect className="awk-jack-face" fill="#fcfbf5" x="73" y="29.25" width="9" height="17.5" rx="4.5" />
+      <path className="awk-jack-face" fill="#fcfbf5" d="M46 57.5h34q2.5 0 2.2 2.5C81 69.5 73.5 75 63 75S45 69.5 43.8 60q-.3-2.5 2.2-2.5Z" />
+      <path className="awk-jack-tongue" fill="#e6c55c" d="M53 71.2q10-7 20 0-4.5 3.8-10 3.8t-10-3.8Z" />
+    </>
+  );
+}
+
+/** The drawing for any asked size: never below 16px, where his eyes would close. */
+export function nearestAiMarkSize(size: number): AiMarkSize {
+  return size < 18 ? 16 : size < 22 ? 20 : size < 28 ? 24 : size < 40 ? 32 : 48;
+}
+
+/**
+ * The family's one AI mark (Scott: "jack will replace all instances where we have a little bot icon
+ * representing that the ai did something"). At 16 and 20px he is one colour and takes the ink
+ * around him; from 24px up he is in full colour, with `--awk-jack` swapping the blue. `tone`
+ * overrides that from 24px up; below it there is no room for colour, so he is always mono.
+ *
+ * His chin sits three quarters of the way down every drawing: on a line of text the head stands on
+ * the baseline and the cord hangs below it, like a descender. Use him only where an AI did, or will
+ * do, the work, and never twice in one row.
+ */
+export function AiMark({
+  size = 16,
+  tone,
+  title = "AI",
+  decorative = false,
+  className,
+  style,
+}: {
+  size?: AiMarkSize;
+  /** "color" from 24px up, "mono" (the ink around him) at 16 and 20. */
+  tone?: AiMarkTone;
+  /** His accessible name when no nearby word says whose work it is. */
+  title?: string;
+  /** True when a visible word beside him already says it; he is then hidden from assistive tech. */
+  decorative?: boolean;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const small = size === 16 || size === 20;
+  const drawn: AiMarkTone = small ? "mono" : tone ?? "color";
+  return (
+    <svg
+      className={["awk-icon awk-aimark", className].filter(Boolean).join(" ")}
+      width={size}
+      height={size}
+      viewBox={small ? `0 0 ${size} ${size}` : "13 8 100 100"}
+      fill="currentColor"
+      fillRule={small ? "evenodd" : undefined}
+      role={decorative ? undefined : "img"}
+      aria-label={decorative ? undefined : title}
+      aria-hidden={decorative ? true : undefined}
+      focusable="false"
+      style={style}
+      data-awk-ai={drawn}
+      data-micro-jack={size === 16 ? "" : undefined}
+    >
+      {small ? (
+        <path fillRule="evenodd" d={JACK_SMALL[size]} />
+      ) : drawn === "mono" ? (
+        <>
+          <path d="M63 80v21" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" />
+          <path fillRule="evenodd" d={JACK_KNOCKOUT} />
+        </>
+      ) : (
+        <>
+          <path className="awk-jack-cord" d="M63 78v23" fill="none" stroke="#3f5bb8" strokeWidth="6" strokeLinecap="round" />
+          <JackHead />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/**
+ * Jack plus a few words: "AI suggested", "Your AI's", "Marked by Claude". The words carry the
+ * meaning, so Jack is decorative here. It replaces each site's own robot or spark pill.
+ */
+export function AiPill({
+  label = "AI suggested",
+  className,
+  style,
+}: {
+  label?: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <span className={["awk-aipill", className].filter(Boolean).join(" ")} style={style}>
+      <AiMark size={16} decorative />
+      <span>{label}</span>
+    </span>
+  );
+}
+
+/**
+ * Jack's long form: his cord runs to a plug that seats in the site's own icon. For Connect your AI,
+ * an empty Queue, a first-run card or the AI help page, at most once per page. The cord stretches
+ * to the space it has; nothing else does, so the drawing keeps its line weight at every width.
+ * 80px tall on phones, 96px from 640px up.
+ */
+export function JackPlug({
+  siteIcon,
+  siteName,
+  title,
+  decorative = false,
+  className,
+  style,
+}: {
+  /** The site's own icon: an svg or img that fills its square. */
+  siteIcon: ReactNode;
+  siteName?: string;
+  /** Defaults to "Your AI, plugged into <siteName>". */
+  title?: string;
+  /** True when the heading beside it already says the same thing. */
+  decorative?: boolean;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <div
+      className={["awk-jackplug", className].filter(Boolean).join(" ")}
+      style={style}
+      role={decorative ? undefined : "img"}
+      aria-label={decorative ? undefined : title ?? `Your AI, plugged into ${siteName ?? "this site"}`}
+      aria-hidden={decorative ? true : undefined}
+    >
+      <svg className="awk-jackplug-jack" viewBox="2 0 56 64" focusable="false" aria-hidden="true">
+        <path className="awk-jackplug-cord" d="M30 40v8q0 11 13 11h15" />
+        <g transform="translate(-6.5 -5) scale(.575)">
+          <JackHead />
+        </g>
+      </svg>
+      <svg className="awk-jackplug-run" viewBox="0 0 100 64" preserveAspectRatio="none" focusable="false" aria-hidden="true">
+        <path className="awk-jackplug-cord" vectorEffect="non-scaling-stroke" d="M0 59C28 59 24 16 46 16 68 16 60 47 80 47 93 47 88 32 100 32" />
+      </svg>
+      <svg className="awk-jackplug-plug" viewBox="172 0 26 64" focusable="false" aria-hidden="true">
+        <g transform="translate(183 32) rotate(90) scale(.27)">
+          <path fill="currentColor" d="M-38-9h76q3 0 3 3V0a41 41 0 0 1-82 0v-6q0-3 3-3Z" />
+          <path d="M-21-6v-38M21-6v-38" fill="none" stroke="currentColor" strokeWidth="18" strokeLinecap="round" />
+        </g>
+      </svg>
+      <span className="awk-jackplug-site" aria-hidden="true">{siteIcon}</span>
+    </div>
   );
 }

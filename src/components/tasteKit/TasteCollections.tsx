@@ -1,8 +1,8 @@
-// assist-taste-kit-collections v0.1.0 sha256:bd359bb3c8bcbe82a54b89fd7001c533b3a86992751aa46bbad4af8b222a4404
+// assist-taste-kit-collections v0.1.1 sha256:1fd8a8b4b49cabe1df38dc70abefc8078865f56a05703fc92874b181abdb9cb6
 // Synced from assistwithlife shared/taste-kit/TasteCollections.tsx. Do not edit here; change it upstream and re-sync.
 "use client";
 
-import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   TASTE_DEFAULT_MAX_FILE_BYTES,
   cycleValue,
@@ -19,7 +19,7 @@ import { AnchoredMenu, CountPill, IconActionButton, MenuItem, QuietSegmented, us
  * toolbar and the inline AI dock. Layout only: every value is the site's own, every write goes
  * through the site's existing search, Queue or MCP path.
  */
-export const TASTE_COLLECTIONS_VERSION = "0.1.0";
+export const TASTE_COLLECTIONS_VERSION = "0.1.1";
 
 const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(" ");
 const renderIcon = (icon: TasteIconName | ReactNode | undefined, size = 16) =>
@@ -125,6 +125,9 @@ export function CompactFilterTray({
                   type="button"
                   className="awk-chip awk-chip--picked"
                   aria-label={`Remove filter ${entry.label}: ${labelFor(entry.id, pick)}`}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && event.repeat) event.preventDefault();
+                  }}
                   onClick={() => onChange(togglePick(selected, entry.id, pick))}
                 >
                   <span>{labelFor(entry.id, pick)}</span>
@@ -423,7 +426,8 @@ export function InlineAiDock({
   const [open, setOpen] = useState(defaultOpen);
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<{ id: number; file: File }[]>([]);
+  const nextFileId = useRef(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const root = useRef<HTMLFormElement | null>(null);
@@ -434,14 +438,26 @@ export function InlineAiDock({
   const maxBytes = media.maxBytes ?? TASTE_DEFAULT_MAX_FILE_BYTES;
   const ghost = placeholder ?? (about ? `Note or ask about ${about}…` : "Tell your AI…");
   const currentDepth = depth?.options.find((option) => option.id === depth.value) ?? depth?.options[0];
-  const oversize = files.filter((file) => isOverSizeLimit(file.size, maxBytes));
+  const oversize = files.filter(({ file }) => isOverSizeLimit(file.size, maxBytes));
   const canSend = !busy && (text.trim().length > 0 || files.length > 0) && oversize.length === 0;
+
+  const preventRepeatedEnter = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "Enter" && event.repeat) event.preventDefault();
+  };
+  const attachKeys = { "data-dock-attach": "", onKeyDown: preventRepeatedEnter };
+  const moveFocusBeforeRemove = (button: HTMLButtonElement) => {
+    if (button !== document.activeElement) return;
+    const next = button.parentElement?.nextElementSibling?.querySelector<HTMLButtonElement>(".awk-chip-x");
+    const attach = root.current?.querySelector<HTMLButtonElement>("button[data-dock-attach]:enabled");
+    (next ?? attach ?? root.current)?.focus();
+  };
 
   const addFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const picked = [...(event.target.files ?? [])];
     event.target.value = "";
     if (picked.length) {
-      setFiles((current) => [...current, ...picked]);
+      const attachments = picked.map((file) => ({ id: nextFileId.current++, file }));
+      setFiles((current) => [...current, ...attachments]);
       setOpen(true);
     }
   };
@@ -455,7 +471,7 @@ export function InlineAiDock({
         text: text.trim(),
         title: title.trim() || undefined,
         depth: depth?.value,
-        files,
+        files: files.map(({ file }) => file),
         context: context.map((item) => item.id),
       });
       setText("");
@@ -472,6 +488,7 @@ export function InlineAiDock({
   return (
     <form
       ref={root}
+      tabIndex={-1}
       className={cx("awk-dock", className)}
       data-open={open ? "" : undefined}
       aria-label={about ? `Ask your AI about ${about}` : "Ask your AI"}
@@ -514,7 +531,14 @@ export function InlineAiDock({
                 <TasteIcon name="context" size={14} />
                 <span>{item.label}</span>
                 {onRemoveContext ? (
-                  <button type="button" className="awk-chip-x" aria-label={`Remove context ${item.label}`} onClick={() => onRemoveContext(item.id)}>
+                  <button
+                    type="button" className="awk-chip-x" aria-label={`Remove context ${item.label}`}
+                    onKeyDown={preventRepeatedEnter}
+                    onClick={(event) => {
+                      moveFocusBeforeRemove(event.currentTarget);
+                      onRemoveContext(item.id);
+                    }}
+                  >
                     <TasteIcon name="close" size={12} />
                   </button>
                 ) : null}
@@ -536,10 +560,10 @@ export function InlineAiDock({
               onClick={() => depth.onChange(cycleValue(depth.options, currentDepth).id)}
             />
           ) : null}
-          {media.photo ? <IconActionButton icon="image" size="sm" label="Add a photo" onClick={() => photoInput.current?.click()} /> : null}
-          {media.camera ? <IconActionButton icon="camera" size="sm" label="Take a photo" onClick={() => cameraInput.current?.click()} /> : null}
-          {media.videoAudio ? <IconActionButton icon="video" size="sm" label="Add video or audio" onClick={() => mediaInput.current?.click()} /> : null}
-          {media.file ? <IconActionButton icon="file" size="sm" label="Add a file" onClick={() => fileInput.current?.click()} /> : null}
+          {media.photo ? <IconActionButton {...attachKeys} icon="image" size="sm" label="Add a photo" onClick={() => photoInput.current?.click()} /> : null}
+          {media.camera ? <IconActionButton {...attachKeys} icon="camera" size="sm" label="Take a photo" onClick={() => cameraInput.current?.click()} /> : null}
+          {media.videoAudio ? <IconActionButton {...attachKeys} icon="video" size="sm" label="Add video or audio" onClick={() => mediaInput.current?.click()} /> : null}
+          {media.file ? <IconActionButton {...attachKeys} icon="file" size="sm" label="Add a file" onClick={() => fileInput.current?.click()} /> : null}
           {media.photo || media.camera || media.videoAudio || media.file ? <span className="awk-dock-hint" title={`Up to ${formatSizeHint(maxBytes).slice(2)} per file`}>{formatSizeHint(maxBytes)}</span> : null}
           <span className="awk-toolbar-spacer" aria-hidden="true" />
           <IconActionButton icon="send" tone="accent" label={submitLabel} disabled={!canSend} type="submit" />
@@ -551,11 +575,18 @@ export function InlineAiDock({
       ) : null}
       {files.length ? (
         <ul className="awk-dock-files" aria-label="Attached">
-          {files.map((file, index) => (
-            <li key={`${file.name}-${index}`} className={cx("awk-chip awk-chip--file", isOverSizeLimit(file.size, maxBytes) && "awk-chip--error")}>
+          {files.map(({ id, file }) => (
+            <li key={id} className={cx("awk-chip awk-chip--file", isOverSizeLimit(file.size, maxBytes) && "awk-chip--error")}>
               <span>{file.name}</span>
               {isOverSizeLimit(file.size, maxBytes) ? <span className="awk-dock-too-big">over {formatSizeHint(maxBytes).slice(2)}</span> : null}
-              <button type="button" className="awk-chip-x" aria-label={`Remove ${file.name}`} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}>
+              <button
+                type="button" className="awk-chip-x" aria-label={`Remove ${file.name}`}
+                onKeyDown={preventRepeatedEnter}
+                onClick={(event) => {
+                  moveFocusBeforeRemove(event.currentTarget);
+                  setFiles((current) => current.filter((attachment) => attachment.id !== id));
+                }}
+              >
                 <TasteIcon name="close" size={12} />
               </button>
             </li>
