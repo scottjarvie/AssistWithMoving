@@ -1,6 +1,6 @@
 "use client";
 
-import { csvCell, downloadCsv } from "@/lib/csv";
+import { downloadCsv, packetCsv } from "@/lib/csv";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAction } from "convex/react";
@@ -1981,7 +1981,7 @@ function LongInfo({ label, value }: { label: string; value?: string }) {
   );
 }
 
-function subManifestToCsv(packet: PublicSubManifestPacket) {
+export function subManifestToCsv(packet: PublicSubManifestPacket) {
   const header = [
     "item",
     "room",
@@ -2004,16 +2004,14 @@ function subManifestToCsv(packet: PublicSubManifestPacket) {
     item.photoCount,
     item.estimatedWeightLb ?? "",
   ]);
-  return [header, ...rows]
-    .map((row) => row.map((cell) => csvCell(String(cell))).join(","))
-    .join("\n");
+  return packetCsv(header, rows, ["quantity", "photo_count", "weight_lb"]);
 }
 
 function documentationPacketFilename(packet: PublicDocumentationPacket) {
   return `assistwithmoving-${packet.packetKind}-${packet.recipientMode}.csv`;
 }
 
-function documentationPacketToCsv(packet: PublicDocumentationPacket) {
+export function documentationPacketToCsv(packet: PublicDocumentationPacket) {
   const header = [
     "item",
     "room",
@@ -2056,9 +2054,15 @@ function documentationPacketToCsv(packet: PublicDocumentationPacket) {
     item.claim?.evidenceScore ?? "",
     item.claim?.evidenceWarnings.join("; ") ?? "",
   ]);
-  return [header, ...rows]
-    .map((row) => row.map((cell) => csvCell(String(cell))).join(","))
-    .join("\n");
+  return packetCsv(header, rows, [
+    "quantity",
+    "photo_count",
+    "weight_lb",
+    "volume_cu_ft",
+    "claim_value",
+    "claim_replacement_value",
+    "claim_evidence_score",
+  ]);
 }
 
 
