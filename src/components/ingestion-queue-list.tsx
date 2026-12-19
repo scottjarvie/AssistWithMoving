@@ -551,29 +551,19 @@ export function IngestionQueueList({
             (job) => job.status === "error",
           );
 
-          // Stop a click on any inline control from also opening the detail
-          // modal (the whole <li> is clickable).
-          const stop = (event: { stopPropagation: () => void }) =>
-            event.stopPropagation();
-
           return (
             <li
               key={entry._id}
-              role="button"
-              tabIndex={0}
-              aria-label={`Open capture ${index + 1}`}
-              onClick={() => openDetail(entry._id, index + 1)}
-              onKeyDown={(event) => {
-                if (
-                  (event.key === "Enter" || event.key === " ") &&
-                  event.target === event.currentTarget
-                ) {
-                  event.preventDefault();
-                  openDetail(entry._id, index + 1);
-                }
-              }}
-              className="cursor-pointer rounded-md border border-border p-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="relative isolate rounded-md border border-border p-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/30"
             >
+              {/* Stretch the detail button across the card. Inline controls
+                  sit above it and keep their native focus and click behavior. */}
+              <button
+                type="button"
+                aria-label={`Open capture ${index + 1}`}
+                onClick={() => openDetail(entry._id, index + 1)}
+                className="absolute inset-0 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
               <div className="flex items-start justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
@@ -627,10 +617,7 @@ export function IngestionQueueList({
 
                 <div className="space-y-2 md:min-w-0 md:flex-1">
                   {failed || orphanedPending ? (
-                    <div
-                      className="flex flex-wrap items-center gap-2"
-                      onClick={stop}
-                    >
+                    <div className="relative flex flex-wrap items-center gap-2">
                       {retryableJobs.length > 0 ? (
                         <Button
                           type="button"
@@ -681,7 +668,7 @@ export function IngestionQueueList({
                   ) : null}
 
                   {editingEntryId === entry._id ? (
-                    <div className="space-y-2" onClick={stop}>
+                    <div className="relative space-y-2">
                       <Textarea
                         value={editingText}
                         onChange={(event) => setEditingText(event.target.value)}
@@ -739,8 +726,7 @@ export function IngestionQueueList({
                       asChild
                       size="sm"
                       variant="link"
-                      className="h-auto p-0"
-                      onClick={stop}
+                      className="relative h-auto p-0"
                     >
                       <Link href="/app/items#inventory-records">
                         View{" "}
@@ -753,10 +739,7 @@ export function IngestionQueueList({
                   ) : null}
                 </div>
 
-                <div
-                  className="flex flex-wrap gap-2 md:shrink-0 md:flex-col"
-                  onClick={stop}
-                >
+                <div className="relative flex flex-wrap gap-2 md:shrink-0 md:flex-col">
                   {editable && editingEntryId !== entry._id ? (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -903,10 +886,6 @@ export function IngestionQueueList({
                   className="hidden"
                   aria-hidden="true"
                   tabIndex={-1}
-                  // The input lives inside the clickable row, so its programmatic
-                  // .click() (fired by the "Add images" buttons) would otherwise
-                  // bubble up and also open the detail modal.
-                  onClick={stop}
                   onChange={(event) => handleAddImages(entry, event)}
                 />
               ) : null}

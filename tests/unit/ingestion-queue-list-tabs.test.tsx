@@ -187,7 +187,7 @@ describe("IngestionQueueList tabs view", () => {
     expect(
       within(row).getByRole("button", { name: "Mark resolved" }),
     ).toBeEnabled();
-    await user.click(row);
+    await user.click(within(row).getByRole("button", { name: /Open capture/ }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/Which room is this from/)).toBeVisible();
     expect(within(dialog).getByRole("textbox")).toBeEnabled();
@@ -308,6 +308,23 @@ describe("IngestionQueueList tabs view", () => {
     expect(screen.getAllByText(/Uploading…/).length).toBeGreaterThan(0);
     // Server rollup "failed" with no live jobs => failed badge.
     expect(screen.getByLabelText("Upload failed")).toBeInTheDocument();
+    const failed = screen.getByLabelText("Upload failed").closest("li")!;
+    expect(failed).not.toHaveAttribute("role");
+    expect(failed).not.toHaveAttribute("tabindex");
+    const open = within(failed).getByRole("button", { name: /Open capture/ });
+    expect(open.tagName).toBe("BUTTON");
+    open.focus();
+    await user.tab();
+    const add = within(failed).getByRole("button", { name: "Add the missing photos" });
+    expect(add).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.tab();
+    expect(within(failed).getByRole("button", { name: "Dismiss" })).toHaveFocus();
+    open.focus();
+    await user.keyboard(" ");
+    expect(screen.getByRole("dialog")).toBeVisible();
+    await user.keyboard("{Escape}");
     // Both the failed entry and the orphaned-uploading entry expose recovery:
     // "Add the missing photos" (editable, no live job to retry) + "Dismiss".
     expect(
@@ -560,7 +577,7 @@ describe("IngestionQueueList detail modal (MOVE-356)", () => {
     // No modal until a row is opened.
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    // The whole entry is a button; capture 1 is the needsInput entry (editable).
+    // Capture 1 is the needsInput entry (editable).
     await user.click(screen.getByRole("button", { name: "Open capture 1" }));
 
     const dialog = screen.getByRole("dialog");
@@ -579,7 +596,7 @@ describe("IngestionQueueList detail modal (MOVE-356)", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("does not open the modal when an inline action is clicked (stopPropagation)", async () => {
+  it("does not open the modal when an inline action is clicked", async () => {
     const user = userEvent.setup();
 
     render(
@@ -734,7 +751,7 @@ it("announces saved-entry refusal and clears the row alert on Escape", async () 
 
   await user.click(screen.getByRole("tab", { name: /Working/ }));
   const row = screen.getByText("Holiday bins need inventory.").closest("li")!;
-  await user.click(row);
+  await user.click(within(row).getByRole("button", { name: /Open capture/ }));
   const dialog = screen.getByRole("dialog");
   const add = within(dialog).getByRole("button", { name: "Add images" });
   await user.click(add);
@@ -769,6 +786,6 @@ it("announces saved-entry refusal and clears the row alert on Escape", async () 
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(within(row).queryByRole("alert")).not.toBeInTheDocument();
-  await user.click(row);
+  await user.click(within(row).getByRole("button", { name: /Open capture/ }));
   expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
 });
