@@ -208,7 +208,10 @@ export const openAiProvider: AiProvider = {
       request.model === "mock-model"
         ? normalizeText(process.env.OPENAI_MODEL) ?? defaultOpenAiModel
         : request.model;
+    const signal = AbortSignal.timeout(90_000);
+    const timeoutMessage = "AI review timed out. No automatic retry was sent.";
     const response = await fetch("https://api.openai.com/v1/responses", {
+      signal,
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -259,9 +262,13 @@ export const openAiProvider: AiProvider = {
           job_type: request.type,
         },
       }),
+    }).catch((error) => {
+      if (signal.aborted) throw new Error(timeoutMessage);
+      throw error;
     });
 
     const body = await safeJson(response);
+    if (signal.aborted) throw new Error(timeoutMessage);
     if (!response.ok) {
       throw new Error(openAiErrorMessage(response.status, body));
     }

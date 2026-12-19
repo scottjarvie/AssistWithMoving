@@ -4,6 +4,13 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
+crons.interval(
+  "recover interrupted AI reviews",
+  { minutes: 5 },
+  internal.aiJobs.recoverInterrupted,
+  {},
+);
+
 // Recover captures stranded mid-upload. A tab that reloads/closes/loses network
 // while a queue photo is uploading leaves the entry stuck mediaUploadState
 // "uploading" with no client job to finish it — which makes it permanently
