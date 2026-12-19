@@ -112,6 +112,8 @@ it("returns thumbnail capabilities for the same ten photos served by the existin
     owner.action(api.photos.getDisplayUrl, { householdId, moveId, photoId, variant: "card" }),
   ));
   const thumbs = await owner.action(api.photos.getThumbnailUrls, { householdId, moveId, photoIds: covers });
+  const queue = await owner.action(api.photos.getThumbnailUrls, { householdId, moveId, photoIds: covers, variant: "card" });
+  expect(queue.map(({ url }) => url)).toEqual(cards.map(({ url }) => url));
   expect(cards.map(({ url }) => url)).toEqual(thumbs.map(({ url }) => url.replace(/\/thumb$/, "/card")));
   expect(thumbs.map(({ photoId }) => photoId)).toEqual(covers);
   for (const entry of thumbs) {
