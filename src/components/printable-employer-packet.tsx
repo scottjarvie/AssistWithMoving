@@ -1,6 +1,6 @@
 "use client";
 
-import { csvCell, downloadCsv } from "@/lib/csv";
+import { downloadCsv, packetCsv } from "@/lib/csv";
 import { PrintMovePicker, usePrintMove } from "./print-move";
 import { useConvexAuth, useQuery } from "convex/react";
 import { ShieldCheck } from "lucide-react";
@@ -61,6 +61,7 @@ export function PrintableEmployerPacket({
 
   return (
     <PrintablePacketLayout
+      trimPrintBottom
       title="Employer relocation packet"
       description="Print or download a clean relocation-benefit summary without full private household details."
       recipientLabel="Submission"
@@ -172,7 +173,10 @@ export function PrintableEmployerPacket({
               ["Boxes", (item) => item.boxCodes.join(", ") || "unboxed"],
               [
                 "Weight",
-                (item) => <>{formatPacketNumber(item.estimatedWeightLb)} lb</>,
+                (item) =>
+                  typeof item.estimatedWeightLb === "number"
+                    ? `${formatPacketNumber(item.estimatedWeightLb)} lb`
+                    : "missing",
               ],
               ownerMode && [
                 "Private value",
@@ -221,7 +225,7 @@ function TotalsSection({
   );
 }
 
-function employerPacketToCsv(packet: EmployerPacket) {
+export function employerPacketToCsv(packet: EmployerPacket) {
   const header = [
     "section",
     "item",
@@ -249,9 +253,7 @@ function employerPacketToCsv(packet: EmployerPacket) {
       "",
     ]),
   ];
-  return [header, ...rows]
-    .map((row) => row.map((cell) => csvCell(String(cell))).join(","))
-    .join("\n");
+  return packetCsv(header, rows, ["quantity", "weight_lb"]);
 }
 
 function checklistRow(entry: EmployerPacket["readinessChecklist"][number]) {

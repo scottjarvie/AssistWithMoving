@@ -1,6 +1,6 @@
 "use client";
 
-import { csvCell, downloadCsv } from "@/lib/csv";
+import { downloadCsv, packetCsv } from "@/lib/csv";
 import { PrintMovePicker, usePrintMove } from "./print-move";
 import { useQuery } from "convex/react";
 import { Rows3 } from "lucide-react";
@@ -80,7 +80,7 @@ export function PrintableSubManifest({
           ? () =>
               downloadCsv(
                 subManifestFilename(kind, mode),
-                subManifestToCsv(packet),
+                subManifestToCsv(packet, mode),
               )
           : undefined
       }
@@ -247,7 +247,7 @@ function TotalsSection({
   );
 }
 
-function subManifestToCsv(packet: SubManifest) {
+export function subManifestToCsv(packet: SubManifest, mode: SubManifestMode) {
   const header = [
     "item",
     "room",
@@ -270,11 +270,14 @@ function subManifestToCsv(packet: SubManifest) {
     item.boxTrail.map((box) => box.code).join("; "),
     item.photoCount,
     item.estimatedWeightLb ?? "",
-    item.owner?.valueCents ?? "",
+    mode === "owner" ? item.owner?.valueCents ?? "" : "",
   ]);
-  return [header, ...rows]
-    .map((row) => row.map((cell) => csvCell(String(cell))).join(","))
-    .join("\n");
+  return packetCsv(header, rows, [
+    "quantity",
+    "photo_count",
+    "weight_lb",
+    "owner_value_cents",
+  ]);
 }
 
 function labelForKind(kind: SubManifestKind) {

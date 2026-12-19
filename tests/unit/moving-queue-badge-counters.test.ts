@@ -471,3 +471,54 @@ it("erases counters for a deleted account and a purged move", async () => {
     vi.useRealTimers();
   }
 });
+
+it("finds and claims owned and legacy captures beyond 200 other rows", async () => {
+  const f = await fixture();
+  const ids = await f.t.run(async ({ db }) => {
+    const base = { ...f.capture, status: "queued" as const };
+    for (let i = 0; i < 205; i++) {
+      await db.insert("ingestionQueueEntries", {
+        ...base, ownerUserId: f.guestId, sortOrder: i, createdAt: 100 + i,
+      });
+    }
+    return [
+      await db.insert("ingestionQueueEntries", { ...base, ownerUserId: undefined, sortOrder: 210, createdAt: 10 }),
+      await db.insert("ingestionQueueEntries", { ...base, sortOrder: 211, createdAt: 11 }),
+    ];
+  });
+  const mine = { ...f.scope, ownerScope: "mine" as const };
+  const rows = await f.person.query(api.ingestionQueue.listForMove, mine);
+  expect(rows.map(row => row._id)).toEqual([...ids].reverse());
+  const ordered = await f.person.query(api.ingestionQueue.listForMove, { ...mine, status: "queued" });
+  expect(ordered.map(row => row._id)).toEqual(ids);
+  const claimed = await f.person.mutation(api.ingestionQueue.claimNext, { ...f.scope, batchSize: 2 });
+  expect(claimed.map(row => row?._id)).toEqual(ids);
+  const first = await f.person.query(api.ingestionQueue.capturePage, {
+    ...f.scope, ownerScope: "all", paginationOpts: { cursor: null, numItems: 200 },
+  });
+  expect(first.isDone).toBe(false);
+  const next = await f.person.query(api.ingestionQueue.capturePage, {
+    ...f.scope, ownerScope: "all", paginationOpts: { cursor: first.continueCursor, numItems: 200 },
+  });
+  expect(next.page).toHaveLength(7);
+  expect(next.page.slice(-2).map(row => row._id)).toEqual([...ids].reverse());
+  await expect(f.guest.query(api.ingestionQueue.capturePage, {
+    ...f.scope, ownerScope: f.userId, paginationOpts: { cursor: null, numItems: 200 },
+  })).resolves.toMatchObject({ page: [] });
+});
+
+it("skips pending uploads and reaches expired legacy claims after busy rows", async () => {
+  const f = await fixture();
+  const expired = await f.t.run(async ({ db }) => {
+    for (let i = 0; i < 201; i++) {
+      await db.insert("ingestionQueueEntries", {
+        ...f.capture, status: "queued", mediaUploadState: "uploading", sortOrder: i,
+      });
+    }
+    return db.insert("ingestionQueueEntries", {
+      ...f.capture, status: "claimed", ownerUserId: undefined, claimExpiresAt: 1,
+    });
+  });
+  const claimed = await f.person.mutation(api.ingestionQueue.claimNext, f.scope);
+  expect(claimed).toMatchObject([{ _id: expired, status: "claimed" }]);
+});

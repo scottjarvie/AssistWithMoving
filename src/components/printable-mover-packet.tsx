@@ -1,6 +1,6 @@
 "use client";
 
-import { csvCell, downloadCsv } from "@/lib/csv";
+import { downloadCsv, packetCsv } from "@/lib/csv";
 import { PrintMovePicker, usePrintMove } from "./print-move";
 import Link from "next/link";
 import { useConvexAuth, useQuery } from "convex/react";
@@ -788,9 +788,7 @@ export function moverPacketToCsv(
         : []),
     ]),
   ];
-  return [header, ...rows]
-    .map((row) => row.map((cell) => csvCell(String(cell))).join(","))
-    .join("\n");
+  return packetCsv(header, rows, ["item_count"]);
 }
 
 function checklistRow(

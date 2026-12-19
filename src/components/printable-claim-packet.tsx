@@ -1,6 +1,6 @@
 "use client";
 
-import { csvCell, downloadCsv } from "@/lib/csv";
+import { downloadCsv, packetCsv } from "@/lib/csv";
 import { PrintMovePicker, usePrintMove } from "./print-move";
 import { useQuery } from "convex/react";
 import { ShieldAlert } from "lucide-react";
@@ -290,7 +290,7 @@ function severityVariant(severity: string) {
       : "outline";
 }
 
-function claimPacketToCsv(packet: ClaimPacket) {
+export function claimPacketToCsv(packet: ClaimPacket) {
   const header = [
     "item",
     "room",
@@ -321,7 +321,10 @@ function claimPacketToCsv(packet: ClaimPacket) {
     item.claim.evidenceWarnings.join("; "),
     item.boxTrail.map((box) => box.code).join("; "),
   ]);
-  return [header, ...rows]
-    .map((row) => row.map((cell) => csvCell(String(cell))).join(","))
-    .join("\n");
+  return packetCsv(header, rows, [
+    "value",
+    "replacement_value",
+    "photo_count",
+    "evidence_score",
+  ]);
 }

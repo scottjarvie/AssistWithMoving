@@ -1764,6 +1764,11 @@ to their `expiresAt` value. Generic inventory exports omit value, serial, and
 private note fields. Documentation-profile exports include only fields allowed
 by the selected profile.
 
+Printable and public-share CSV downloads prefix text starting with `=`, `+`,
+`-`, `@`, tab or carriage return with an apostrophe so spreadsheets treat it
+as text. Other CSV readers may show the apostrophe. Numeric columns and stored
+API/MCP exports keep their original values.
+
 The in-app Layout Studio export uses the same `exportJobs` history and download
 artifact path with `type: "floorPlan"` and `format: "print"`. That artifact is
 print-ready HTML with sanitized SVG snapshots and room manifests; it hides
