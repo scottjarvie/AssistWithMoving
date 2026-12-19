@@ -38,7 +38,7 @@ export function MovingIdeas() {
           </button>
         ))}
       </div>
-      <MovingPromptLadder label="Things to ask" prompts={prompts} />
+      <MovingPromptLadder label="Things to ask" expandable prompts={prompts} />
     </>
   );
 }

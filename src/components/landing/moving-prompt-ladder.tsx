@@ -1,3 +1,4 @@
+import { ExpandablePrompt } from "./expandable-prompt";
 import { MovingIcon } from "@/components/icons/MovingIcon";
 import { PromptLevelPips } from "@/components/tasteKit/TasteKit";
 import { CopyPromptButton } from "./copy-prompt-button";
@@ -19,15 +20,19 @@ const levelHint: Record<MovingPrompt["level"], string> = {
  * JavaScript; the glyphs arrive as HTML.
  *
  * `titles={false}` where a heading just above already names the prompt's part.
+ * `expandable` adds a "Show less" fold to long prompts so a list can be scanned;
+ * prompts still start whole.
  */
 export function MovingPromptLadder({
   prompts,
   label,
   titles = true,
+  expandable = false,
 }: {
   prompts: readonly MovingPrompt[];
   label: string;
   titles?: boolean;
+  expandable?: boolean;
 }) {
   return (
     <div>
@@ -53,8 +58,12 @@ export function MovingPromptLadder({
                   <PromptLevelPips level={level} />
                 </span>
               </div>
-              {/* Prompts show whole: they are short, and the end is often the point. */}
-              <div className="moving-ladder-prompt">{prompt}</div>
+              {/* Prompts start whole: the end is often the point. */}
+              {expandable ? (
+                <ExpandablePrompt prompt={prompt} title={title} />
+              ) : (
+                <div className="moving-ladder-prompt">{prompt}</div>
+              )}
             </div>
             <CopyPromptButton prompt={prompt} title={title} />
           </li>

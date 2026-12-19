@@ -50,6 +50,36 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+/* The fold for long prompts: a quiet text link, still a 44px target. */
+.moving-ladder-more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -8px -12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.moving-ladder-more:hover {
+  color: var(--foreground);
+  text-decoration-color: currentColor;
+}
+/* Ring the words, not the 44px box, so it never covers the prompt above. */
+.moving-ladder-more:focus-visible {
+  outline: none;
+}
+.moving-ladder-more:focus-visible > span:first-child {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
 /* Quieter to look at, still 44px to press: the circle is drawn inside. */
 .awk-iconbtn.moving-ladder-copy {
   isolation: isolate;
@@ -87,5 +117,8 @@
   }
   .moving-ladder-prompt {
     font-size: .9375rem;
+  }
+  .moving-ladder-more {
+    margin-bottom: -8px;
   }
 }
