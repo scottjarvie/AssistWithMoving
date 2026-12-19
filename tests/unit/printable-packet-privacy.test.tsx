@@ -246,3 +246,52 @@ describe.each(cases)(
     });
   },
 );
+
+it.each(["owner", "submission"] as const)(
+  "prints overlapping PCS classifications once in %s mode",
+  (mode) => {
+    const pcs = cases.find(({ name }) => name === "PCS")!.packet;
+    if (!("hhgItems" in pcs.sections) || !pcs.sections.hhgItems)
+      throw new Error("Missing PCS fixture");
+    const row = (name: string, ...flags: string[]) => ({
+      ...pcs.sections.hhgItems![0],
+      itemId: name,
+      name,
+      flags,
+    });
+    const both = row("Safe", "High value", "Sensitive");
+    vi.mocked(useQuery).mockImplementation((...[ref]) =>
+      getFunctionName(ref) !== "pcsPackets:getForMove"
+        ? undefined
+        : {
+            ...pcs,
+            sections: {
+              ...pcs.sections,
+              highValueItems: [row("Piano", "High value"), both],
+              sensitiveItems: [both, row("Files", "Sensitive")],
+            },
+          },
+    );
+    const errors = vi.spyOn(console, "error");
+    try {
+      render(<PrintablePcsPacket mode={mode} />);
+      const region = screen.getByRole("region", {
+        name: "High-value / sensitive table",
+      });
+      const rows = Array.from(region.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+      expect(rows.map((row) => row.cells[0].textContent)).toEqual([
+        "Piano",
+        "Safe",
+        "Files",
+      ]);
+      expect(rows[1]).toHaveTextContent("High value, Sensitive");
+      expect(region.closest("section")).toHaveTextContent("3 items");
+      expect(region.textContent?.includes("PCS-OWNER-SERIAL")).toBe(
+        mode === "owner",
+      );
+      expect(errors.mock.calls.flat().join(" ")).not.toMatch(/same key/i);
+    } finally {
+      errors.mockRestore();
+    }
+  },
+);
