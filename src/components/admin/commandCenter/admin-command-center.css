@@ -1,9 +1,9 @@
-/* assist-admin-command-center-css v1.1.0 sha256:6cbdb1e20dd028801eea1e3458caa6776029813bc8b7b0d5704532844eb3a4d3 */
+/* assist-admin-command-center-css v1.2.0 sha256:044b1ea7f463c51f985d343448d991595246f5b7e18f9114647270056260cebb */
 /* Synced from assistwithlife shared/admin-command-center/admin-command-center.css. Do not edit here; change it upstream and re-sync. */
 /*
  * Assist family Admin Command Center — styles. Canonical copy lives in assistwithlife;
  * scripts/sync-admin-command-center.mjs copies it beside AdminCommandCenter.tsx. Never edit a copy.
- * ADMIN_COMMAND_CENTER_CSS_VERSION = "1.1.0"
+ * ADMIN_COMMAND_CENTER_CSS_VERSION = "1.2.0"
  *
  * Import it once in the admin layout. Every rule is scoped under .acc-root (or the plain
  * .acc-not-available page), so nothing reaches the host's own pages. The shell inherits the host scheme and
@@ -581,6 +581,17 @@
   overflow-wrap: anywhere;
 }
 
+.acc-tile-hint {
+  color: var(--acc-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.acc-period {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .acc-tile[data-level="amber"] .acc-tile-value {
   color: var(--acc-amber);
 }
@@ -591,6 +602,40 @@
 
 .acc-tile[data-level="green"] .acc-tile-value {
   color: var(--acc-green);
+}
+
+/* ---- Tab switch in flight (1.2.0) ------------------------------------------------------
+   The old page stays until the new one arrives. Same look as Moving's admin links (#377): the
+   clicked tab dims and a thin bar runs across the top of the window. The words are for screen
+   readers only. */
+
+.acc-nav-list li[data-pending] .acc-tab {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+.acc-pending-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 3px;
+  pointer-events: none;
+  background: var(--acc-accent);
+  transform-origin: left;
+  animation: acc-pending-bar 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes acc-pending-bar {
+  from { transform: scaleX(0.05); }
+  to { transform: scaleX(0.85); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acc-pending-bar {
+    animation: none;
+    transform: scaleX(1);
+    opacity: 0.6;
+  }
 }
 
 /* ---- Bars and meters ----------------------------------------------------------------- */
@@ -1511,13 +1556,21 @@
     gap: 4px;
   }
 
+  /* A long site tab ("Pass controls") wraps onto two lines in its cell instead of being cut at
+     both ends (TL32-plants-054/062). */
   .acc-tab {
     justify-content: center;
     min-height: 44px;
-    padding: 0 4px;
+    padding: 2px 4px;
     font-size: 13px;
+    line-height: 1.15;
     text-align: center;
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-overflow: clip;
+    text-wrap: balance;
   }
+
 
   .acc-tab[aria-current="page"]::before {
     left: 10px;

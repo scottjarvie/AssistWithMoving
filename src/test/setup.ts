@@ -21,3 +21,9 @@ beforeEach(() => {
 if (typeof Element !== "undefined") {
   Element.prototype.scrollIntoView ??= () => {};
 }
+
+// jsdom has no layout engine. Match its empty element rectangles for text
+// ranges so the family rail can measure labels during component tests.
+if (typeof Range !== "undefined" && !Range.prototype.getBoundingClientRect) {
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+}

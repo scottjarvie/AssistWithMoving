@@ -1,4 +1,4 @@
-// assist-admin-command-center-ui v1.1.0 sha256:88117a9b484ca027bcc9104c754bf256eafe4059cf56b19b7148f57eecaa4662
+// assist-admin-command-center-ui v1.2.0 sha256:5fbe8897cca597da6907b39895f97d783f6da78ed9719584100707350e611aad
 // Synced from assistwithlife shared/admin-command-center/AdminCommandCenter.tsx. Do not edit here; change it upstream and re-sync.
 "use client";
 /**
@@ -17,7 +17,7 @@
  * shows account metadata and counts only, never anything a person wrote or uploaded. Every view
  * takes `now` (or uses its data's `generatedAt`), so server and browser render the same text.
  */
-import { useEffect, useId, useReducer, useRef, useState, useTransition, type ComponentType, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useReducer, useRef, useState, useTransition, type ComponentType, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import {
   ADMIN_EMPTY_COPY,
   ADMIN_ROUTES,
@@ -73,7 +73,7 @@ import {
 } from "./contract";
 import { SHIPPED_PREVIEW_COUNT, mcpToolChips, normalizeSiteStory, siteStoryVelocity } from "./site-story";
 
-export const ADMIN_COMMAND_CENTER_UI_VERSION = "1.1.0";
+export const ADMIN_COMMAND_CENTER_UI_VERSION = "1.2.0";
 
 // ---- Links and branding -------------------------------------------------------------
 
@@ -171,6 +171,9 @@ export function AdminHealthStrip({ lights }: { lights: readonly AdminHealthLight
   );
 }
 
+/** How long a tab shows "Opening…" before giving up on a switch that never landed. */
+export const ADMIN_PENDING_MAX_MS = 15_000;
+
 export type AdminShellProps = {
   site: AdminSiteBrand;
   /** The current route key, or an extra tab's key. */
@@ -180,11 +183,17 @@ export type AdminShellProps = {
   /** Where the admin lives; "/admin" on every Assist site. */
   basePath?: string;
   LinkComponent?: AdminLinkComponent;
+  /**
+   * The dimmed tab and top bar while a clicked tab's page loads (1.2.0). Pass false only when the
+   * site's own LinkComponent already draws a cue, so it never shows two bars. The screen-reader
+   * "Opening …" line stays either way.
+   */
+  pendingCue?: boolean;
   children?: ReactNode;
 };
 
 /** The frame of every admin page: brand, Health Lights, the sticky route rail and the page. */
-export function AdminShell({ site, active, lights, extraTabs = [], basePath = "/admin", LinkComponent = DefaultLink, children }: AdminShellProps) {
+export function AdminShell({ site, active, lights, extraTabs = [], basePath = "/admin", LinkComponent = DefaultLink, pendingCue = true, children }: AdminShellProps) {
   const Link = LinkComponent;
   const accent = safeAccent(site.accent);
   const style = (accent ? { "--acc-brand": accent } : {}) as CSSProperties;
@@ -196,8 +205,41 @@ export function AdminShell({ site, active, lights, extraTabs = [], basePath = "/
     }),
   ];
   const initial = (site.name.trim()[0] ?? "A").toUpperCase();
+  // Which tab was clicked. A new `active` means the switch landed (client routers): the switch is
+  // dropped for good, during render, so a later return to the first page can't bring it back.
+  const [pending, setPending] = useState<string | null>(null);
+  const [shownActive, setShownActive] = useState(active);
+  if (shownActive !== active) {
+    setShownActive(active);
+    setPending(null);
+  }
+  useEffect(() => {
+    if (!pending) return;
+    const clear = () => setPending(null);
+    const timer = setTimeout(clear, ADMIN_PENDING_MAX_MS);
+    window.addEventListener("pageshow", clear);
+    window.addEventListener("popstate", clear);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pageshow", clear);
+      window.removeEventListener("popstate", clear);
+    };
+  }, [pending]);
+  const pendingTab = pending ? tabs.find((tab) => tab.key === pending) ?? null : null;
+  // Delegated and in the capture phase, so any LinkComponent works unchanged, including a router
+  // link that cancels the browser's own navigation. Only a plain left click in this tab counts.
+  const onNavClick = (event: ReactMouseEvent<HTMLElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element | null)?.closest?.("a.acc-tab");
+    if (!link || (link.getAttribute("target") ?? "_self") !== "_self") return;
+    const tab = tabs.find((t) => t.href === link.getAttribute("href"));
+    if (tab && tab.key !== active) setPending(tab.key);
+  };
   return (
     <div className="acc-root" style={style} data-acc-ui={ADMIN_COMMAND_CENTER_UI_VERSION}>
+      {/* Outside the busy page, so a screen reader announces it straight away. */}
+      <p className="acc-sr-only" role="status">{pendingTab ? `Opening ${pendingTab.label}…` : ""}</p>
+      {pendingTab && pendingCue ? <span className="acc-pending-bar" aria-hidden="true" /> : null}
       <header className="acc-top">
         <div className="acc-brand">
           <span className={cx("acc-logo", !site.logo && "acc-logo-letter")} aria-hidden="true">{site.logo ?? initial}</span>
@@ -209,16 +251,18 @@ export function AdminShell({ site, active, lights, extraTabs = [], basePath = "/
         <AdminHealthStrip lights={lights} />
       </header>
       <div className="acc-frame">
-        <nav className="acc-nav" aria-label="Admin sections">
+        <nav className="acc-nav" aria-label="Admin sections" onClickCapture={onNavClick}>
           <ul className="acc-nav-list" data-count={tabs.length}>
             {tabs.map((tab) => (
-              <li key={tab.key}>
+              <li key={tab.key} data-pending={(pendingCue && tab.key === pending) || undefined}>
                 <Link href={tab.href} className="acc-tab" aria-current={tab.key === active ? "page" : undefined}>{tab.label}</Link>
               </li>
             ))}
           </ul>
         </nav>
-        <main className="acc-main">{children}</main>
+        <main className="acc-main" aria-busy={pendingTab ? true : undefined}>
+          {children}
+        </main>
       </div>
     </div>
   );
@@ -307,13 +351,20 @@ export function AdminStatCard({ metric, basePath = "/admin", LinkComponent = Def
   );
 }
 
-function Tile({ label, value, level }: { label: string; value: string; level?: AdminLightLevel }) {
+function Tile({ label, value, level, hint }: { label: string; value: string; level?: AdminLightLevel; hint?: string }) {
   return (
     <div className="acc-tile" data-level={level}>
       <span className="acc-tile-label">{label}</span>
       <span className="acc-tile-value">{value}</span>
+      {hint ? <span className="acc-tile-hint">{hint}</span> : null}
     </div>
   );
+}
+
+/** "Daily · 30 days": the window a daily chart covers, beside its title. */
+function DailyPeriod({ points }: { points: readonly AdminDailyPoint[] }) {
+  const days = points.length;
+  return days ? <span className="acc-muted acc-period">Daily · {days} {days === 1 ? "day" : "days"}</span> : null;
 }
 
 export function AdminQuotaBar({ used, quota, label }: { used: number; quota: number | null; label?: string }) {
@@ -451,6 +502,8 @@ export type AdminExplorerColumn<Row> = { key: string; label: string; render: (ro
 export type AdminExplorerProps<Row> = {
   /** Plural noun for the count line: "accounts". */
   noun: string;
+  /** The noun for exactly one: "account". Without it a plain "-s" plural loses its "s". */
+  nounOne?: string;
   rows: readonly Row[];
   config: AdminExplorerConfig<Row>;
   sorts: readonly { key: string; label: string; direction: AdminSortDirection }[];
@@ -465,6 +518,12 @@ export type AdminExplorerProps<Row> = {
   noMatchText: string;
   searchLabel?: string;
 };
+
+/** "accounts" → "account" for a count of one. Irregular plurals pass `nounOne`, or stay as given. */
+export function singularNoun(noun: string, nounOne?: string): string {
+  if (nounOne) return nounOne;
+  return /[^s]s$/.test(noun) && !/(?:ses|xes|ches|shes|ies)$/.test(noun) ? noun.slice(0, -1) : noun;
+}
 
 /** "Plan" → "plan", "Last active" → "last active", but "AI use" stays "AI use". */
 function filterNoun(label: string): string {
@@ -504,7 +563,7 @@ function ViewModeIcon({ mode }: { mode: AdminViewMode }) {
  * is the filter chips with counts. Selecting a row opens the detail drawer.
  */
 export function AdminExplorer<Row>({
-  noun, rows, config, sorts, columns, renderCard, detailTitle, renderDetail, initialState, emptyText, noMatchText, searchLabel,
+  noun, nounOne, rows, config, sorts, columns, renderCard, detailTitle, renderDetail, initialState, emptyText, noMatchText, searchLabel,
 }: AdminExplorerProps<Row>) {
   const [state, dispatch] = useReducer(
     adminExplorerReducer,
@@ -570,7 +629,9 @@ export function AdminExplorer<Row>({
       ) : null}
       <div className="acc-explorer-meta">
         <p className="acc-count" aria-live="polite">
-          {result.matched === result.total ? `${formatCompactNumber(result.total)} ${noun}` : `${formatCompactNumber(result.matched)} of ${formatCompactNumber(result.total)} ${noun}`}
+          {result.matched === result.total
+            ? `${formatCompactNumber(result.total)} ${result.total === 1 ? singularNoun(noun, nounOne) : noun}`
+            : `${formatCompactNumber(result.matched)} of ${formatCompactNumber(result.total)} ${result.total === 1 ? singularNoun(noun, nounOne) : noun}`}
         </p>
         {filtered ? <button type="button" className="acc-link-button" onClick={() => dispatch({ type: "clearFilters" })}>Clear search and filters</button> : null}
       </div>
@@ -742,6 +803,7 @@ export function AdminUsersView({ users, now, generatedAt, initialState }: { user
         ) : (
           <AdminExplorer
             noun="accounts"
+            nounOne="account"
             rows={users}
             config={config}
             sorts={ADMIN_USER_SORTS}
@@ -888,7 +950,7 @@ export function AdminUsageView({ data: fallback, now, dataByPeriod, period, onPe
       {data.daily.length ? (
         <div className="acc-charts">
           {data.daily.map((series) => (
-            <AdminSection key={series.metric} title={series.label}>
+            <AdminSection key={series.metric} title={series.label} aside={<DailyPeriod points={series.points} />}>
               <AdminDailyBars points={series.points} label={series.label} format={series.format} />
             </AdminSection>
           ))}
@@ -950,7 +1012,7 @@ export function AdminAiView({ data, now }: { data: AdminAiData; now?: number }) 
         <Tile label="Latency p50" value={formatDurationMs(t.p50Ms)} />
         <Tile label="Latency p95" value={formatDurationMs(t.p95Ms)} />
       </div>
-      <AdminSection title="Calls by day">
+      <AdminSection title="Calls by day" aside={<DailyPeriod points={data.daily} />}>
         {data.daily.length ? <AdminDailyBars points={data.daily} label="MCP tool calls" /> : <AdminEmpty>{ADMIN_EMPTY_COPY.daily}</AdminEmpty>}
       </AdminSection>
       <div className="acc-split">
@@ -1018,7 +1080,7 @@ export function AdminAiView({ data, now }: { data: AdminAiData; now?: number }) 
                   <AdminLed level={job.state === "failed" ? "red" : job.state === "running" ? "amber" : "green"} label={job.state === "failed" ? "Failed" : job.state === "running" ? "Running" : "Done"} />
                   <span className="acc-cell-stack">
                     <span className="acc-strong">{job.label}</span>
-                    <span className="acc-muted">{formatCompactNumber(job.items)} items · {job.state === "running" ? "running" : job.state}</span>
+                    <span className="acc-muted">{formatCompactNumber(job.items)} {finiteOr(job.items) === 1 ? "item" : "items"} · {job.state === "running" ? "running" : job.state}</span>
                   </span>
                   <time className="acc-muted" dateTime={isoOf(job.startedAt)}>{formatPastTime(job.startedAt, at)}</time>
                 </li>
@@ -1032,6 +1094,9 @@ export function AdminAiView({ data, now }: { data: AdminAiData; now?: number }) 
 }
 
 // ---- Health -------------------------------------------------------------------------
+
+/** Why a green uptime light can sit beside a 401 or 405 (TL32-languages-049). */
+export const ADMIN_UPTIME_RULE = "Green means the path answered below 500. /mcp refuses a plain GET with 401 or 405, which still proves it is serving.";
 
 const httpsUrl = (url: unknown) => (typeof url === "string" && /^https:\/\/[^\s"'<>]+$/.test(url) ? url : null);
 
@@ -1069,6 +1134,9 @@ export function AdminHealthView({ data, now }: { data: AdminHealthData; now?: nu
               ))}
             </ul>
           ) : <AdminEmpty>{ADMIN_EMPTY_COPY.uptime}</AdminEmpty>}
+          {data.uptime.some((check) => check.ok && typeof check.status === "number" && check.status >= 400) ? (
+            <p className="acc-footnote">{ADMIN_UPTIME_RULE}</p>
+          ) : null}
         </AdminSection>
       </div>
       <AdminSection title="Errors by function">
@@ -1180,7 +1248,8 @@ export function AdminSiteStoryView({ story: rawStory, extras = [], toolCalls, no
         <Tile label="Total commits" value={formatCompactNumber(story.git.totalCommits)} />
         <Tile label="Shipped commits · last 30 days" value={`${formatCompactNumber(story.git.commits30d)} · ${velocity.perWeek30d}/wk`} />
         <Tile label="Shipped commits · last 90 days" value={`${formatCompactNumber(story.git.commits90d)} · ${velocity.perWeek90d}/wk`} />
-        <Tile label="Zero Coming" value={story.zeroComing.clean ? "Clean" : `${story.zeroComing.hits} to fix`} level={story.zeroComing.clean ? "green" : "amber"} />
+        <Tile label="Zero Coming" value={story.zeroComing.clean ? "Clean" : `${story.zeroComing.hits} to fix`} level={story.zeroComing.clean ? "green" : "amber"}
+          hint={story.zeroComing.clean ? "No page promises a feature that isn't built yet." : "Pages promise features that aren't built yet."} />
       </div>
       {!story.zeroComing.clean ? (
         <p className="acc-flag" data-level="amber" role="status">

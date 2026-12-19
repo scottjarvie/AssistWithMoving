@@ -1,4 +1,4 @@
-// assist-taste-kit-contract v0.2.1 sha256:19c4d664e3da218c54a5c7c611c91ab11bc93f625979c0376bec6457bf34f6ba
+// assist-taste-kit-contract v0.3.1 sha256:192668d30926d495fb6a32033c7c300d26dbcd5785b2c63fe4f1673063d5a77b
 // Synced from assistwithlife shared/taste-kit/contract.ts. Do not edit here; change it upstream and re-sync.
 /**
  * Assist With Taste Kit: the pure rules behind the shared interaction grammar.
@@ -7,7 +7,7 @@
  * numbers drive the components, the CSS and the phone checks. Exports are a contract with
  * every site that syncs this file: add, never rename.
  */
-export const TASTE_CONTRACT_VERSION = "0.2.1";
+export const TASTE_CONTRACT_VERSION = "0.3.1";
 
 /** How long a finger must rest on an icon before its label shows (Scott, decision 4a). */
 export const TASTE_PRESS_HOLD_MS = 400;
@@ -348,12 +348,12 @@ export type ProvenanceBy = "ai" | "person" | "source";
 
 /**
  * The one-line summary inside a provenance popover: who added it and when, in the person's voice.
- * "Added by your AI (Claude) · 10 Dec". Never "Your AI interprets · Interpretation by your AI".
+ * "Added by your AI — Claude · 10 Dec". Never "Your AI interprets · Interpretation by your AI".
  */
 export function provenanceSummary(input: { by: ProvenanceBy; who?: string; when?: string }): string {
   const who = input.who?.trim();
   const base =
-    input.by === "ai" ? `Added by your AI${who ? ` (${who})` : ""}` :
+    input.by === "ai" ? `Added by your AI${who ? ` — ${who}` : ""}` :
     input.by === "person" ? `Added by ${who || "you"}` :
     `From ${who || "a source"}`;
   return input.when ? `${base} · ${input.when}` : base;
@@ -461,6 +461,204 @@ export function pageHref(pathname: string, search: string, page: number, pagePar
   return query ? `${pathname}?${query}` : pathname;
 }
 
+/** A link out of an out-of-range or paused page. */
+export type PageEscape = { page: number; label: string };
+
+/**
+ * What a pager may honestly say (kit 0.2.2). `range` is the ordinary pager. `notice` replaces the
+ * range whenever printing one would be false: the page is past the end of a counted list, the page
+ * shows no rows, or the list is paused (a read budget, a partial load). A notice never prints a
+ * range or "this is the last page"; it says what happened and links to page 1 and the last real page.
+ */
+export type PaginationState =
+  | { kind: "range"; page: number; last: number | null; range: string; hasNext: boolean }
+  | { kind: "notice"; reason: "past-end" | "empty" | "paused"; page: number; last: number | null; message: string; links: PageEscape[] };
+
+export function paginationState(input: {
+  page: number;
+  pageSize: number;
+  total?: number;
+  /** Rows this page actually renders. 0 on a page after the first means the page is past the end. */
+  rowsShown?: number;
+  /** The older name for `rowsShown`, used when the total is unknown. */
+  shown?: number;
+  hasNext?: boolean;
+  /** The list stopped loading (a read budget or "Keep looking"): there may be more, but none is here. */
+  paused?: boolean;
+}): PaginationState {
+  const size = wholeNumber(input.pageSize, 1);
+  const page = wholeNumber(input.page, 1);
+  const last = input.total === undefined ? null : pageCount(input.total, size);
+  const rowsRaw = input.rowsShown ?? input.shown;
+  const rows = rowsRaw === undefined ? undefined : wholeNumber(rowsRaw, 0);
+  const format = (value: number) => value.toLocaleString("en-US");
+  const notice = (reason: "past-end" | "empty" | "paused", message: string): PaginationState => {
+    // The last page known to hold rows: the counted last page, or else the one before this one. A
+    // paused list links back to the last page it loaded, never forward to a page it would pause on.
+    const lastReal = reason === "paused" ? (last === null ? page - 1 : Math.min(page - 1, last)) : last ?? page - 1;
+    const targets = [1, lastReal].filter((target, index, all) => target >= 1 && target !== page && all.indexOf(target) === index);
+    const links = targets.map((target) => ({ page: target, label: `${target < page ? "Back to" : "Go to"} page ${format(target)}` }));
+    return { kind: "notice", reason, page, last, message, links };
+  };
+  if (last !== null && page > last) return notice("past-end", `Page ${format(page)} is past the end of this list.`);
+  if (input.paused) return notice("paused", "No more loaded yet.");
+  if (rows === 0) {
+    if (page > 1 && last === null) return notice("past-end", `Page ${format(page)} is past the end of this list.`);
+    return notice("empty", page > 1 ? `Nothing to show on page ${format(page)}.` : "Nothing to show yet.");
+  }
+  return {
+    kind: "range",
+    page,
+    last,
+    range: pageRangeLabel({ page, pageSize: size, total: input.total, shown: rows }),
+    hasNext: last === null ? Boolean(input.hasNext) : page < last,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Family rail edge (Taste Law 34, kit 0.2.2): the fade covers a gap, never a word
+// ---------------------------------------------------------------------------------------------
+
+/** The horizontal ink of one rail item (its text, dots and icons), in px from the track's left edge. */
+export type RailInk = { left: number; right: number };
+
+/**
+ * Where a phone family rail's fade starts and ends, in px from the track's left edge. The last item
+ * whose ink fits stays solid; the fade runs across the empty gap after it and is fully clear by the
+ * next item's first glyph, so the rail never shows "Buy…" against the All button. Null when nothing
+ * fits (keep the CSS fallback fade).
+ */
+export function familyRailEdge(input: { width: number; items: readonly RailInk[]; fade?: number }): { solid: number; clear: number } | null {
+  const width = Math.max(0, input.width);
+  const fade = Math.max(1, input.fade ?? 28);
+  const items = [...input.items].filter((item) => item.right > item.left).sort((a, b) => a.left - b.left);
+  let index = -1;
+  items.forEach((item, at) => {
+    if (item.right <= width + 0.5 && item.right > 0) index = at;
+  });
+  if (index < 0) return null;
+  const solid = Math.min(width, Math.ceil(items[index].right) + 1);
+  const next = items.slice(index + 1).find((item) => item.left >= items[index].right);
+  const stop = next ? Math.floor(next.left) : solid + fade;
+  const clear = Math.max(solid + 1, Math.min(width, stop, solid + fade));
+  return { solid, clear };
+}
+
+function inkOf(item: Element, origin: number): RailInk | null {
+  let left = Infinity;
+  let right = -Infinity;
+  const add = (box: { left: number; right: number; width: number; height: number }) => {
+    if (box.width <= 0 || box.height <= 0) return;
+    left = Math.min(left, box.left - origin);
+    right = Math.max(right, box.right - origin);
+  };
+  const range = item.ownerDocument.createRange();
+  const walk = (node: Node) => {
+    if (node.nodeType === 3) {
+      if (!node.textContent?.trim()) return;
+      range.selectNodeContents(node);
+      add(range.getBoundingClientRect());
+    } else if (node.nodeType === 1) {
+      const element = node as Element;
+      if (element.childNodes.length === 0) add(element.getBoundingClientRect());
+      else element.childNodes.forEach(walk);
+    }
+  };
+  walk(item);
+  return Number.isFinite(left) ? { left, right } : null;
+}
+
+/**
+ * The labels of a family rail: the track's children, or, when the track wraps them in one element
+ * (a `<ul>`, or a `<div>` around a `<ul>`), that wrapper's children. Plants and Health wrap; Life
+ * does not. 0.3.1 also looks through a lone `<div>` wrapper, which 0.2.2 measured as one long label.
+ */
+export function familyRailItems(track: Element): Element[] {
+  let parent: Element = track;
+  for (let depth = 0; depth < 3; depth += 1) {
+    const children = Array.from(parent.children);
+    const lists = children.filter((child) => /^(UL|OL)$/.test(child.tagName));
+    if (lists.length) return children.flatMap((child) => (/^(UL|OL)$/.test(child.tagName) ? Array.from(child.children) : [child]));
+    // A lone wrapper is unwrapped only when it holds no words of its own: `<span><i></i>Buying</span>`
+    // is one label, not an icon.
+    const only = children[0];
+    const ownText = only && Array.from(only.childNodes).some((node) => node.nodeType === 3 && node.textContent?.trim());
+    if (children.length !== 1 || !/^(DIV|SPAN)$/.test(only.tagName) || ownText || !only.children.length) return children;
+    parent = only;
+  }
+  return Array.from(parent.children);
+}
+
+/**
+ * Keeps a family rail's fade on a gap as it lays out, scrolls and resizes, by setting
+ * `--awk-familyrail-solid` and `--awk-familyrail-clear` on the track. Framework-free: call it with
+ * the `.awk-familyrail-track` element and call the returned function to stop. Items come from
+ * `familyRailItems`, and labels added later (a roster that loads after the first paint) are picked
+ * up too. Without it the CSS keeps the 0.2.1 fade.
+ */
+export function bindFamilyRailEdge(track: HTMLElement): () => void {
+  const view = track.ownerDocument.defaultView;
+  if (!view) return () => {};
+  let frame = 0;
+  let active = true;
+  const items = () => familyRailItems(track);
+  const update = () => {
+    frame = 0;
+    const box = track.getBoundingClientRect();
+    const fade = Number.parseFloat(view.getComputedStyle(track).getPropertyValue("--awk-familyrail-fade")) || 28;
+    const edge = familyRailEdge({
+      width: box.width,
+      fade,
+      items: items().map((item) => inkOf(item, box.left)).filter((ink): ink is RailInk => ink !== null),
+    });
+    if (edge) {
+      track.style.setProperty("--awk-familyrail-solid", `${edge.solid}px`);
+      track.style.setProperty("--awk-familyrail-clear", `${edge.clear}px`);
+    } else {
+      track.style.removeProperty("--awk-familyrail-solid");
+      track.style.removeProperty("--awk-familyrail-clear");
+    }
+  };
+  const schedule = () => {
+    if (active && !frame) frame = view.requestAnimationFrame(update);
+  };
+  const observer = typeof view.ResizeObserver === "function" ? new view.ResizeObserver(schedule) : null;
+  const watched = new Set<Element>();
+  // Follows the roster: new labels are observed, and labels that left the rail are let go.
+  const watch = () => {
+    const current = new Set(items());
+    for (const item of watched) {
+      if (current.has(item)) continue;
+      watched.delete(item);
+      observer?.unobserve(item);
+    }
+    for (const item of current) {
+      if (watched.has(item)) continue;
+      watched.add(item);
+      observer?.observe(item);
+    }
+  };
+  observer?.observe(track);
+  watch();
+  const mutations = typeof view.MutationObserver === "function" ? new view.MutationObserver(() => { watch(); schedule(); }) : null;
+  mutations?.observe(track, { childList: true, subtree: true });
+  track.addEventListener("scroll", schedule, { passive: true });
+  view.addEventListener("resize", schedule);
+  void track.ownerDocument.fonts?.ready.then(schedule, () => {});
+  update();
+  return () => {
+    active = false;
+    if (frame) view.cancelAnimationFrame(frame);
+    observer?.disconnect();
+    mutations?.disconnect();
+    watched.clear();
+    track.removeEventListener("scroll", schedule);
+    view.removeEventListener("resize", schedule);
+    track.style.removeProperty("--awk-familyrail-solid");
+    track.style.removeProperty("--awk-familyrail-clear");
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Prompt ladders (Taste Law 30) and appearance (Taste Law 36)
 // ---------------------------------------------------------------------------------------------
@@ -475,6 +673,17 @@ export function promptLevelLabel(level: PromptLevel): string {
 /** The visible key above a prompt ladder: one bar is quick, three bars go deep. */
 export const PROMPT_LADDER_SCALE = { from: "Quick", to: "Deep" } as const;
 export type PromptLadderScale = { from: string; to: string };
+
+/** How long a confirmation stays up, and how long a queued row says so. */
+export const TASTE_TOAST_MS = 6000;
+
+/** Where one prompt stands on its way to the person's Queue (Taste Law 50). */
+export type PromptQueueState = "idle" | "sending" | "queued" | "failed";
+
+/** The Queue button's words in each state. */
+export function promptQueueWords(state: PromptQueueState): string {
+  return state === "sending" ? "Adding…" : state === "queued" ? "In your Queue" : state === "failed" ? "Try again" : "Queue for AI";
+}
 
 export type AppearanceChoice = "light" | "dark" | "system";
 

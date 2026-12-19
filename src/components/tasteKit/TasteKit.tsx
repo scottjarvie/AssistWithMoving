@@ -1,4 +1,4 @@
-// assist-taste-kit-ui v0.2.1 sha256:6a366b35c815dcf8e0d5139fe083c15cc25b8e394149fccf11a317f173086101
+// assist-taste-kit-ui v0.3.0 sha256:a972a43be4a979d5ceb9a63c032d212c2a2941f18ee66de94f7cb54f96214a2d
 // Synced from assistwithlife shared/taste-kit/TasteKit.tsx. Do not edit here; change it upstream and re-sync.
 "use client";
 
@@ -12,6 +12,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -22,10 +23,12 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import {
   APPEARANCE_CHOICES,
+  bindFamilyRailEdge,
   TASTE_PRESS_HOLD_MS,
   TASTE_TOUCH_TIP_LINGER_MS,
   createPressHold,
@@ -33,32 +36,35 @@ import {
   isOutsidePress,
   menuKeyAction,
   overflowLabel,
-  pageCount,
   pageHref,
   pageItems,
-  pageRangeLabel,
+  paginationState,
   placeAnchoredMenu,
   promptLevelLabel,
   PROMPT_LADDER_SCALE,
+  promptQueueWords,
+  TASTE_TOAST_MS,
   type PromptLadderScale,
   provenanceLabel,
   provenanceSummary,
   type AppearanceChoice,
   type PressHold,
   type PromptLevel,
+  type PromptQueueState,
   type ProvenanceBy,
 } from "./contract";
-import { TasteIcon, UniversalProDiamond, type TasteIconName } from "./icons";
+import { AiMark, AiPill, JackPlug, TasteIcon, UniversalProDiamond, type AiMarkSize, type AiMarkTone, type TasteIconName } from "./icons";
+import { hasFixedContainingBlockBreaker, resolveSafePortalContainer } from "./portalContainer";
 
 /**
  * Assist With Taste Kit: the shared interaction grammar (Scott's Round 1 taste decisions).
  * React only, no Radix, no icon library. Styles live in taste-kit.css under the `awk-` prefix and
  * read AW-TOKENS v1 roles with fallbacks, so every site keeps its own palette and personality.
  */
-export const TASTE_UI_VERSION = "0.2.1";
+export const TASTE_UI_VERSION = "0.3.0";
 
-export { UniversalProDiamond, TasteIcon };
-export type { TasteIconName };
+export { AiMark, AiPill, JackPlug, TasteIcon, UniversalProDiamond, hasFixedContainingBlockBreaker, resolveSafePortalContainer };
+export type { AiMarkSize, AiMarkTone, TasteIconName };
 
 const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(" ");
 
@@ -94,6 +100,10 @@ export type IconTipState = {
   /** Render next to the control, inside the same `.awk-tipwrap`. */
   tip: ReactNode;
   open: boolean;
+  /** Hide and suppress reopening until `blur` or `pointerleave` (used on Escape focus-restore). */
+  suppress: () => void;
+  /** Hide immediately without suppressing subsequent opens. */
+  hide: () => void;
 };
 
 /**
@@ -108,10 +118,12 @@ export function useIconTip(
   const id = useId();
   const [open, setOpen] = useState(false);
   const [side, setSide] = useState<TipSide>(options.side ?? "top");
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const anchor = useRef<HTMLElement | null>(null);
   const tipRef = useRef<HTMLSpanElement | null>(null);
   const press = useRef<PressHold | null>(null);
   const linger = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suppressFocusTipRef = useRef(false);
   const holdMs = options.holdMs ?? TASTE_PRESS_HOLD_MS;
 
   const clearLinger = () => {
@@ -119,9 +131,12 @@ export function useIconTip(
     linger.current = null;
   };
 
-  const show = useCallback((element: HTMLElement | null) => {
+  const show = useCallback((element: HTMLElement | null, source: "pointer" | "focus" | "hold" = "pointer") => {
+    if (source === "focus" && suppressFocusTipRef.current) return;
     if (element) anchor.current = element;
-    const rect = anchor.current?.getBoundingClientRect();
+    const host = anchor.current;
+    setPortalContainer(resolveSafePortalContainer(host));
+    const rect = host?.getBoundingClientRect();
     // Prefer above; drop below when the control hugs the top of the screen (a header button).
     setSide(options.side ?? (rect && rect.top < 56 ? "bottom" : "top"));
     setOpen(true);
@@ -132,28 +147,62 @@ export function useIconTip(
     setOpen(false);
   }, []);
 
+  const suppress = useCallback(() => {
+    suppressFocusTipRef.current = true;
+    clearLinger();
+    setOpen(false);
+  }, []);
+
   const getPress = () => {
     if (!press.current) {
       press.current = createPressHold({
         delay: holdMs,
         schedule: (callback, ms) => setTimeout(callback, ms),
         cancel: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-        onHold: () => show(null),
+        onHold: () => show(null, "hold"),
       });
     }
     return press.current;
   };
 
-  // Keep the tip inside the viewport by shifting it sideways; measured after it opens.
+  // Place the portaled fixed tooltip inside the viewport margins and keep it aligned on scroll/resize.
   useIsomorphicLayoutEffect(() => {
     const tip = tipRef.current;
-    if (!open || !tip) return;
-    tip.style.setProperty("--awk-tip-shift", "0px");
-    const box = tip.getBoundingClientRect();
-    const margin = 8;
-    const shift = box.left < margin ? margin - box.left : box.right > window.innerWidth - margin ? window.innerWidth - margin - box.right : 0;
-    tip.style.setProperty("--awk-tip-shift", `${Math.round(shift)}px`);
-  }, [open, side, label]);
+    const host = anchor.current;
+    if (!open || !tip || !host) return;
+    const placeTip = () => {
+      const rect = host.getBoundingClientRect();
+      const box = tip.getBoundingClientRect();
+      const margin = 8;
+      const gap = 6;
+      const tipWidth = box.width || 0;
+      const tipHeight = box.height || 0;
+      const viewportW = document.documentElement.clientWidth || window.innerWidth;
+      const viewportH = document.documentElement.clientHeight || window.innerHeight;
+      const spaceAbove = rect.top - gap - margin;
+      const spaceBelow = viewportH - rect.bottom - gap - margin;
+      const resolvedSide: TipSide = options.side === "bottom"
+        ? (spaceBelow < tipHeight && spaceAbove > spaceBelow ? "top" : "bottom")
+        : (spaceAbove < tipHeight && spaceBelow > spaceAbove ? "bottom" : "top");
+      const rawTop = resolvedSide === "top" ? rect.top - tipHeight - gap : rect.bottom + gap;
+      const maxTop = Math.max(margin, viewportH - tipHeight - margin);
+      const top = Math.max(margin, Math.min(rawTop, maxTop));
+      const rawLeft = rect.left + (rect.width - tipWidth) / 2;
+      const maxLeft = Math.max(margin, viewportW - tipWidth - margin);
+      const left = Math.max(margin, Math.min(rawLeft, maxLeft));
+      tip.dataset.side = resolvedSide;
+      tip.style.left = `${Math.round(left)}px`;
+      tip.style.top = `${Math.round(top)}px`;
+      tip.style.bottom = "auto";
+    };
+    placeTip();
+    window.addEventListener("resize", placeTip);
+    window.addEventListener("scroll", placeTip, true);
+    return () => {
+      window.removeEventListener("resize", placeTip);
+      window.removeEventListener("scroll", placeTip, true);
+    };
+  }, [open, side, label, options.side, portalContainer]);
 
   useEffect(() => () => {
     clearLinger();
@@ -164,7 +213,7 @@ export function useIconTip(
     "data-awk-tip": label,
     ...(options.description ? { "aria-describedby": id } : {}),
     onPointerEnter: (event) => {
-      if (event.pointerType === "mouse") show(event.currentTarget);
+      if (event.pointerType === "mouse") show(event.currentTarget, "pointer");
     },
     onPointerLeave: (event) => {
       if (event.pointerType === "mouse") hide();
@@ -204,15 +253,19 @@ export function useIconTip(
       } catch {
         /* Older engines: show on any focus. */
       }
-      if (visible) show(event.currentTarget);
+      if (visible) show(event.currentTarget, "focus");
     },
-    onBlur: () => hide(),
+    onBlur: () => {
+      suppressFocusTipRef.current = false;
+      hide();
+    },
     onKeyDown: (event) => {
-      if (event.key === "Escape" && open) hide();
+      if (event.key === "Escape" && open) suppress();
     },
   };
 
-  const tip = (
+  const canPortal = open && portalContainer !== null && typeof document !== "undefined";
+  const tipNode = (
     <span
       ref={tipRef}
       id={id}
@@ -220,13 +273,15 @@ export function useIconTip(
       className="awk-tip"
       data-side={side}
       data-open={open ? "" : undefined}
+      data-portal={canPortal ? "" : undefined}
       aria-hidden={options.description ? undefined : true}
     >
       {label}
     </span>
   );
+  const tip = canPortal ? createPortal(tipNode, portalContainer) : tipNode;
 
-  return { triggerProps, tip, open };
+  return { triggerProps, tip, open, suppress, hide };
 }
 
 function chain<E>(...handlers: Array<((event: E) => void) | undefined>) {
@@ -270,7 +325,10 @@ export function IconTooltip({
 }
 
 export type IconActionButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
-  /** Required: the control's name, its tooltip and (when shown) its visible word. */
+  /**
+   * Required: the control's name, its tooltip and (when shown) its visible word. Add `aria-label`
+   * only to say more than the word does, starting with the word: "Queue for AI: What did I plant?"
+   */
   label: string;
   icon: TasteIconName | ReactNode;
   /** never: icon only. auto: word from 640px up, icon + tooltip below. always: icon and word. */
@@ -284,6 +342,12 @@ export type IconActionButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>
   /** A small dot that says "this has a value" (an active search, unread). */
   badge?: ReactNode;
   side?: TipSide;
+  /**
+   * Classes for the outer `.awk-tipwrap`, which holds the button and its tooltip. Position the
+   * component here (`--awk-iconbtn-position`, or `absolute top-2 right-2`), never on the button:
+   * an absolute button inside its wrapper leaves the wrapper and the tooltip behind (0.2.2).
+   */
+  wrapperClassName?: string;
 };
 
 /**
@@ -301,7 +365,9 @@ export function IconActionButton({
   badge,
   side,
   className,
+  wrapperClassName,
   type,
+  "aria-label": ariaLabel,
   ...rest
 }: IconActionButtonProps) {
   const { triggerProps, tip: tipNode } = useIconTip(tip ?? label, { side });
@@ -319,14 +385,14 @@ export function IconActionButton({
     if (typeof own === "function") handlers[key] = chain(own as (event: unknown) => void, (triggerProps as Record<string, unknown>)[key] as (event: unknown) => void);
   }
   return (
-    <span className="awk-tipwrap" data-show-label={showLabel}>
+    <span className={cx("awk-tipwrap", wrapperClassName)} data-show-label={showLabel}>
       {href ? (
         <a
           {...(rest as Record<string, unknown>)}
           {...handlers}
           href={href}
           className={classes}
-          aria-label={showLabel === "always" ? undefined : label}
+          aria-label={ariaLabel ?? (showLabel === "always" ? undefined : label)}
           data-show-label={showLabel}
         >
           {content}
@@ -337,7 +403,7 @@ export function IconActionButton({
           {...handlers}
           type={type ?? "button"}
           className={classes}
-          aria-label={showLabel === "always" ? undefined : label}
+          aria-label={ariaLabel ?? (showLabel === "always" ? undefined : label)}
           data-show-label={showLabel}
         >
           {content}
@@ -420,27 +486,35 @@ export function AnchoredMenu({
 }: AnchoredMenuProps) {
   const panelId = useId();
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
   const open = controlledOpen ?? uncontrolledOpen;
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const tip = useIconTip(label, {});
 
   const setOpen = useCallback((next: boolean) => {
+    if (next && !inline) {
+      setPortalHost(resolveSafePortalContainer(triggerRef.current));
+    }
     if (controlledOpen === undefined) setUncontrolledOpen(next);
     onOpenChange?.(next);
-  }, [controlledOpen, onOpenChange]);
+  }, [controlledOpen, inline, onOpenChange]);
 
   const close = useCallback((restoreFocus = false) => {
+    if (restoreFocus) tip.suppress();
+    else tip.hide();
     setOpen(false);
     if (restoreFocus) triggerRef.current?.focus();
-  }, [setOpen]);
+  }, [setOpen, tip]);
 
   const place = useCallback(() => {
     const triggerNode = triggerRef.current;
     const panel = panelRef.current;
     if (!triggerNode || !panel) return;
     const rect = triggerNode.getBoundingClientRect();
-    const spot = placeAnchoredMenu(rect, { width: window.innerWidth, height: window.innerHeight }, { width, align });
+    const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+    const viewportHeight = document.documentElement.clientHeight || window.innerHeight;
+    const spot = placeAnchoredMenu(rect, { width: viewportWidth, height: viewportHeight }, { width, align });
     panel.style.top = `${spot.top}px`;
     panel.style.width = `${spot.width}px`;
     panel.style.maxHeight = `${spot.maxHeight}px`;
@@ -450,14 +524,21 @@ export function AnchoredMenu({
     panel.dataset.side = spot.side;
   }, [width, align]);
 
-  // Place before paint, then move focus to the first item.
+  // Resolve safe landmark host & place before paint, then move focus to the first item.
   useIsomorphicLayoutEffect(() => {
     if (!open) return;
+    if (!inline) {
+      const host = resolveSafePortalContainer(triggerRef.current);
+      if (host !== portalHost) {
+        setPortalHost(host);
+        return;
+      }
+    }
     place();
     const panel = panelRef.current;
     const first = panel?.querySelector<HTMLElement>('[aria-checked="true"]:not([data-awk-appearance]), [aria-current="page"]') ?? panel?.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? panel)?.focus({ preventScroll: true });
-  }, [open, place]);
+  }, [open, inline, portalHost, place]);
 
   useEffect(() => {
     if (!open) return;
@@ -554,11 +635,15 @@ export function AnchoredMenu({
     </div>
   ) : null;
 
+  const resolvedHost = panel && !inline && typeof document !== "undefined"
+    ? (portalHost ?? resolveSafePortalContainer(null))
+    : null;
+
   return (
     <span className={cx("awk-tipwrap awk-menu-anchor", className)}>
       {triggerButton}
       {tooltip && !open ? tip.tip : null}
-      {panel && (inline || typeof document === "undefined" ? panel : createPortal(panel, document.body))}
+      {panel && (inline || !resolvedHost ? panel : createPortal(panel, resolvedHost))}
     </span>
   );
 }
@@ -820,7 +905,7 @@ export function ProvenanceIconPopover({
   return (
     <AnchoredMenu
       label={provenanceLabel(by)}
-      trigger={<TasteIcon name={icon} size={14} />}
+      trigger={<TasteIcon name={icon} size={by === "ai" ? 16 : 14} />}
       triggerClassName={cx("awk-prov", `awk-prov--${by}`)}
       className={cx("awk-prov-anchor", className)}
       panelClassName="awk-prov-panel"
@@ -837,7 +922,7 @@ export function ProvenanceIconPopover({
       {(close) => (
         <>
           <p className="awk-prov-who">
-            <TasteIcon name={icon} size={14} />
+            <TasteIcon name={icon} size={by === "ai" ? 16 : 14} />
             <span>{provenanceSummary({ by, who, when })}</span>
           </p>
           {why ? <p className="awk-prov-why">{why}</p> : null}
@@ -1330,16 +1415,180 @@ function PromptLadderKey({ scale }: { scale: PromptLadderScale }) {
   );
 }
 
+/** One button's own memory of its last press, kept beside whatever the site's record says. */
+type QueuePress = {
+  own: PromptQueueState;
+  /** The site's `state` as last drawn, so a change can be told from an old value. */
+  site: PromptQueueState | undefined;
+  /** The site's record has said "queued" since the press, so it speaks for itself from here. */
+  seen: boolean;
+  /** The confirmation has had its few seconds. Only a button with no `state` forgets a saved press then. */
+  shown: boolean;
+};
+type QueuePressEvent =
+  | { type: "press" }
+  | { type: "saved" }
+  | { type: "refused" }
+  | { type: "expire" }
+  | { type: "site"; state: PromptQueueState | undefined };
+
+function queuePress(press: QueuePress, event: QueuePressEvent): QueuePress {
+  if (event.type === "press") return { ...press, own: "sending", seen: false, shown: false };
+  if (event.type === "saved") return { ...press, own: press.seen ? "idle" : "queued" };
+  if (event.type === "refused") return { ...press, own: "failed" };
+  if (event.type === "expire") return press.own === "failed" ? { ...press, own: "idle" } : { ...press, shown: true };
+  const answered = event.state === "queued" || (event.state === "failed" && press.own === "queued");
+  return {
+    ...press,
+    site: event.state,
+    seen: press.seen || event.state === "queued",
+    own: answered && press.own !== "sending" ? "idle" : press.own,
+  };
+}
+
+/** What the button says: a press still on its way, or saved but not yet in the site's record, outranks an older `state`. */
+function queueStateNow({ own, shown }: QueuePress, state: PromptQueueState | undefined): PromptQueueState {
+  if (state === "queued" || own === "sending") return state === "queued" ? "queued" : "sending";
+  if (own === "queued" && (state !== undefined || !shown)) return "queued";
+  if (own === "failed" && state !== "sending") return "failed";
+  return state ?? "idle";
+}
+
+/**
+ * "Queue for AI" (Taste Law 50): Jack and three words that leave a prompt in the person's own Queue
+ * for their AI. The word shows from 640px up; a phone shows Jack with the label on press-and-hold.
+ * The site does the writing: `onQueue` runs its existing person-request path, and a rejected promise
+ * means it was not saved. Presses are ignored while one is being sent and while it says "In your
+ * Queue". Pass `state` only to drive it from the site's own record of what is queued: a saved press
+ * then keeps saying "In your Queue" until that record catches up, so a slow refresh can't take it twice.
+ */
+export function QueueForAiButton({
+  prompt,
+  onQueue,
+  state,
+  showLabel = "auto",
+  className,
+}: {
+  /** The words being queued, or a short name for them: "Queue for AI: What did I plant in May?" */
+  prompt: string;
+  onQueue: () => unknown;
+  state?: PromptQueueState;
+  showLabel?: IconActionButtonProps["showLabel"];
+  className?: string;
+}) {
+  const [press, tell] = useReducer(queuePress, { own: "idle", site: state, seen: false, shown: false });
+  if (press.site !== state) tell({ type: "site", state });
+  const busy = useRef(false);
+  const mounted = useRef(true);
+  const reset = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (reset.current) clearTimeout(reset.current);
+    };
+  }, []);
+  const now = queueStateNow(press, state);
+  const words = promptQueueWords(now);
+  const settle = (type: "saved" | "refused") => {
+    busy.current = false;
+    if (!mounted.current) return;
+    tell({ type });
+    reset.current = setTimeout(() => tell({ type: "expire" }), TASTE_TOAST_MS);
+  };
+  return (
+    <IconActionButton
+      icon={now === "queued" ? "check" : <AiMark size={20} decorative />}
+      label={words}
+      tip={words}
+      showLabel={showLabel}
+      tone="accent"
+      className={cx("awk-queueai", className)}
+      data-queue-state={now}
+      aria-label={`${words}: ${prompt}`}
+      aria-busy={now === "sending" || undefined}
+      aria-disabled={now === "sending" || now === "queued" || undefined}
+      onClick={async () => {
+        if (busy.current || now === "sending" || now === "queued") return;
+        busy.current = true;
+        if (reset.current) clearTimeout(reset.current);
+        tell({ type: "press" });
+        try {
+          await onQueue();
+          settle("saved");
+        } catch {
+          settle("refused");
+        }
+      }}
+    />
+  );
+}
+
+type QueueToast = { id: number; ok: boolean };
+
+/** The confirmation a queued prompt leaves behind: one line, "Open Queue", and a close. It waits while held. */
+function QueueForAiToast({
+  toast,
+  queueHref,
+  onClose,
+  anchorRef,
+}: {
+  toast: QueueToast;
+  queueHref: string;
+  onClose: () => void;
+  anchorRef?: RefObject<HTMLElement | null>;
+}) {
+  const [held, setHeld] = useState(false);
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  useIsomorphicLayoutEffect(() => {
+    setPortalHost(resolveSafePortalContainer(anchorRef?.current));
+  }, [anchorRef, toast.id]);
+  useEffect(() => {
+    if (held) return;
+    const timer = setTimeout(() => close.current(), TASTE_TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [held, toast.id]);
+  const target = portalHost ?? (typeof document !== "undefined" ? resolveSafePortalContainer(null) : null);
+  if (!target) return null;
+  return createPortal(
+    <div
+      className="awk-toast"
+      data-ok={toast.ok ? "" : undefined}
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+    >
+      <AiMark size={20} decorative />
+      <span className="awk-toast-text">{toast.ok ? "Added to your Queue" : "That didn't reach your Queue. Try again."}</span>
+      {toast.ok ? <a className="awk-toast-link" href={queueHref}>Open Queue</a> : null}
+      <IconActionButton icon="close" size="sm" label="Dismiss" onClick={onClose} />
+    </div>,
+    target,
+  );
+}
+
 /**
  * A prompt ladder (Taste Law 30): short copyable prompts that climb from simple to deep. It
  * replaces scenario essays. No captions; each copy icon names the prompt it copies. A one-line
  * key ("Quick → Deep", drawn with the same pips) says what the pips mean; `scale={false}` hides it.
+ *
+ * For signed-in people, pass `onQueue` and every row also offers Queue for AI beside Copy (Law 50).
+ * Leave it out on signed-out pages: the ladder then renders exactly as it did before.
  */
 export function PromptLadder({
   prompts,
   label = "Things you could ask your AI",
   scale = PROMPT_LADDER_SCALE,
   onCopy,
+  onQueue,
+  queueState,
+  queueHref = "/queue",
+  queueToast = true,
   className,
 }: {
   prompts: LadderPrompt[];
@@ -1347,8 +1596,33 @@ export function PromptLadder({
   /** The key's two ends. Defaults to Quick → Deep. */
   scale?: PromptLadderScale | false;
   onCopy?: (prompt: LadderPrompt) => void;
+  /**
+   * Adds the prompt to the person's Queue through the site's own signed-in path. Return the promise:
+   * the row confirms when it resolves and offers another try when it rejects.
+   */
+  onQueue?: (prompt: LadderPrompt) => unknown;
+  /** What the site already knows about each row, by prompt `id` (or its index): overrides the row's own state. */
+  queueState?: Readonly<Record<string, PromptQueueState | undefined>>;
+  /** Where "Open Queue" goes. */
+  queueHref?: string;
+  /** False when the site confirms with its own toast. */
+  queueToast?: boolean;
   className?: string;
 }) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [toast, setToast] = useState<QueueToast | null>(null);
+  const [queueWords, setQueueWords] = useState("");
+  const queue = async (item: LadderPrompt) => {
+    let ok = false;
+    setQueueWords("");
+    try {
+      await onQueue?.(item);
+      ok = true;
+    } finally {
+      setQueueWords(ok ? "Added to your Queue" : "That didn't reach your Queue");
+      if (queueToast) setToast((last) => ({ id: (last?.id ?? 0) + 1, ok }));
+    }
+  };
   const [result, setResult] = useState<{ key: string; ok: boolean } | null>(null);
   const reset = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
@@ -1356,37 +1630,59 @@ export function PromptLadder({
   }, []);
   const message = result ? (result.ok ? "Copied" : "Couldn't copy") : "";
   return (
-    <div className={cx("awk-ladder-wrap", className)}>
+    <div ref={wrapRef} className={cx("awk-ladder-wrap", className)}>
       {scale && prompts.length > 0 ? <PromptLadderKey scale={scale} /> : null}
       <ol className="awk-ladder" aria-label={label}>
         {prompts.map((item, index) => {
           const key = item.id ?? String(index);
           const mine = result?.key === key;
+          const copy = (
+            <IconActionButton
+              icon={mine && result.ok ? "check" : "copy"}
+              label={`Copy prompt: ${item.prompt}`}
+              tip={mine ? message : "Copy prompt"}
+              className="awk-prompt-copy"
+              onClick={async () => {
+                const ok = await copyText(item.prompt);
+                setResult({ key, ok });
+                if (ok) onCopy?.(item);
+                if (reset.current) clearTimeout(reset.current);
+                reset.current = setTimeout(() => setResult(null), 1800);
+              }}
+            />
+          );
           return (
             <li key={key} className="awk-ladder-step" data-level={item.level}>
               <PromptLevelPips level={item.level} />
               {item.art ? <span className="awk-ladder-art" aria-hidden="true">{item.art}</span> : null}
               <span className="awk-ladder-text">{item.prompt}</span>
-              <IconActionButton
-                icon={mine && result.ok ? "check" : "copy"}
-                label={`Copy prompt: ${item.prompt}`}
-                tip={mine ? message : "Copy prompt"}
-                className="awk-prompt-copy"
-                onClick={async () => {
-                  const ok = await copyText(item.prompt);
-                  setResult({ key, ok });
-                  if (ok) onCopy?.(item);
-                  if (reset.current) clearTimeout(reset.current);
-                  reset.current = setTimeout(() => setResult(null), 1800);
-                }}
-              />
+              {onQueue ? (
+                <span className="awk-ladder-actions">
+                  {copy}
+                  <QueueForAiButton prompt={item.prompt} state={queueState?.[key]} onQueue={() => queue(item)} />
+                </span>
+              ) : copy}
             </li>
           );
         })}
       </ol>
       <span className="awk-sr-only" role="status">{message}</span>
+      {onQueue ? <span className="awk-sr-only" role="status">{queueWords}</span> : null}
+      {toast ? <QueueForAiToast toast={toast} queueHref={queueHref} onClose={() => setToast(null)} anchorRef={wrapRef} /> : null}
     </div>
   );
+}
+
+// =============================================================================================
+// Family rail edge (Taste Law 34, kit 0.2.2)
+// =============================================================================================
+
+/**
+ * Keeps a phone family rail's fade on the gap after the last whole label, never on a word. Pass the
+ * ref of the `.awk-familyrail-track` element. Re-binds when `deps` change (for example the items).
+ */
+export function useFamilyRailEdge(track: RefObject<HTMLElement | null>, deps: readonly unknown[] = []) {
+  useEffect(() => (track.current ? bindFamilyRailEdge(track.current) : undefined), [track, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // =============================================================================================
@@ -1404,6 +1700,13 @@ export type PaginationProps = {
   /** Without a total: how many items this page shows, and whether another page follows. */
   shown?: number;
   hasNext?: boolean;
+  /**
+   * The rows this page really renders. Pass it whenever you can: 0 rows on a page after the first
+   * shows "Page 2 is past the end of this list." with links back, never a false range.
+   */
+  rowsShown?: number;
+  /** The list stopped loading (a read budget, "Keep looking"): says "No more loaded yet." with links. */
+  paused?: boolean;
   /** The current address. Filters, sort and view in `search` are kept on every page link. */
   pathname: string;
   search?: string;
@@ -1418,6 +1721,8 @@ export type PaginationProps = {
 /**
  * Real pages with real addresses, instead of "Load more": "1–60 of 913", previous, next and page
  * numbers when the total is known. Phones show the first, current and last page on one line.
+ * Past the end, on a page with no rows, or while paused it prints no range: one honest line and
+ * 44px links to page 1 and the last real page (kit 0.2.2).
  */
 export function Pagination({
   page,
@@ -1425,6 +1730,8 @@ export function Pagination({
   total,
   shown,
   hasNext = false,
+  rowsShown,
+  paused = false,
   pathname,
   search = "",
   pageParam = "page",
@@ -1432,12 +1739,24 @@ export function Pagination({
   label = "Pages",
   className,
 }: PaginationProps) {
-  const last = total === undefined ? null : pageCount(total, pageSize);
-  const current = Math.max(1, last === null ? Math.floor(page) || 1 : Math.min(Math.floor(page) || 1, last));
-  const range = pageRangeLabel({ page: current, pageSize, total, shown });
-  const next = last === null ? hasNext : current < last;
+  const state = paginationState({ page, pageSize, total, shown, rowsShown, hasNext, paused });
   const href = (target: number) => pageHref(pathname, search, target, pageParam);
   const link = ({ children, ...props }: PageLinkProps) => (renderLink ? renderLink({ ...props, children }) : <a {...props}>{children}</a>);
+  if (state.kind === "notice") {
+    return (
+      <nav className={cx("awk-pagination", "awk-pagination--notice", className)} aria-label={label} data-state={state.reason}>
+        <p className="awk-page-notice">{state.message}</p>
+        {state.links.length ? (
+          <ul className="awk-page-list awk-page-escapes">
+            {state.links.map((escape) => (
+              <li key={escape.page}>{link({ href: href(escape.page), className: "awk-page awk-page--escape", children: escape.label })}</li>
+            ))}
+          </ul>
+        ) : null}
+      </nav>
+    );
+  }
+  const { page: current, last, range, hasNext: next } = state;
   const step = (direction: "prev" | "next", enabled: boolean) => {
     const name = direction === "prev" ? "Previous page" : "Next page";
     const content = (

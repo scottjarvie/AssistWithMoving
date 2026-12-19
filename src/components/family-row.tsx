@@ -1,5 +1,6 @@
 "use client";
 
+import { useFamilyRailEdge } from "@/components/tasteKit/TasteKit";
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,7 @@ export function wholeNameRailWidth(entryEnds: readonly number[], available: numb
 
 export function FamilyRow() {
   const rail = useRef<HTMLUListElement>(null);
+  useFamilyRailEdge(rail);
   const [overflow, setOverflow] = useState(true);
   useEffect(() => {
     const node = rail.current;
