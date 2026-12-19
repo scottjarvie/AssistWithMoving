@@ -323,6 +323,7 @@ export const execute = action({
       const aiJobId = await ctx.runMutation(internal.aiJobs.completeExecution, {
         householdId: args.householdId,
         moveId: args.moveId,
+        attempt: job.retryCount,
         aiJobId: args.aiJobId,
         outputRef: result.outputRef,
         outputSummary: result.outputSummary,
@@ -336,6 +337,7 @@ export const execute = action({
       await ctx.runMutation(internal.aiJobs.failExecution, {
         householdId: args.householdId,
         moveId: args.moveId,
+        attempt: job.retryCount,
         aiJobId: args.aiJobId,
         error: error instanceof Error ? error.message : "AI job failed.",
       });
@@ -366,15 +368,17 @@ export const startExecution = internalMutation({
     }
 
     const now = Date.now();
+    const retryCount = job.status === "failed" ? job.retryCount + 1 : job.retryCount;
     await ctx.db.patch(args.aiJobId, {
       status: "running",
-      retryCount: job.status === "failed" ? job.retryCount + 1 : job.retryCount,
+      retryCount,
+      completedAt: undefined,
       error: undefined,
       startedAt: now,
       updatedAt: now,
     });
 
-    return job;
+    return { ...job, retryCount };
   },
 });
 
@@ -382,6 +386,7 @@ export const completeExecution = internalMutation({
   args: {
     householdId: v.id("households"),
     moveId: v.id("moves"),
+    attempt: v.number(),
     aiJobId: v.id("aiJobs"),
     outputRef: v.optional(v.any()),
     outputSummary: v.optional(v.string()),
@@ -410,7 +415,7 @@ export const completeExecution = internalMutation({
       "inventory:edit",
     );
     const job = await getMutableJob(ctx, args);
-    if (job.status !== "running") {
+    if (job.status !== "running" || job.retryCount !== args.attempt) {
       throw new Error("AI job is not running.");
     }
 
@@ -452,6 +457,7 @@ export const failExecution = internalMutation({
   args: {
     householdId: v.id("households"),
     moveId: v.id("moves"),
+    attempt: v.number(),
     aiJobId: v.id("aiJobs"),
     error: v.string(),
   },
@@ -463,31 +469,51 @@ export const failExecution = internalMutation({
       "inventory:edit",
     );
     const job = await getMutableJob(ctx, args);
-    const now = Date.now();
-    await ctx.db.patch(args.aiJobId, {
-      status: "failed",
-      error: normalizeOptionalText(args.error),
-      completedAt: now,
-      updatedAt: now,
-    });
-
-    await recordAuditEvent(ctx, {
-      householdId: args.householdId,
-      moveId: args.moveId,
-      actorType: "system",
-      category: "ai",
-      action: "ai_job.failed",
-      objectTable: "aiJobs",
-      objectId: args.aiJobId,
-      metadata: {
-        type: job.type,
-        provider: job.provider,
-        model: job.model,
-        error: args.error,
-      },
-    });
+    if (job.status !== "running" || job.retryCount !== args.attempt) return;
+    await recordFailure(ctx, job, args.error);
   },
 });
+
+export const recoverInterrupted = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    // Allow ample time beyond the provider deadline for action finalization.
+    const cutoff = Date.now() - 15 * 60_000;
+    const stale = await ctx.db.query("aiJobs")
+      .withIndex("by_status_updated", q => q.eq("status", "running").lt("updatedAt", cutoff))
+      .take(25);
+    for (const job of stale) {
+      await recordFailure(ctx, job, "AI review interrupted. No automatic retry was sent.");
+    }
+    return stale.length;
+  },
+});
+
+async function recordFailure(ctx: MutationCtx, job: Doc<"aiJobs">, error: string) {
+  const now = Date.now();
+  await ctx.db.patch(job._id, {
+    status: "failed",
+    error: normalizeOptionalText(error),
+    completedAt: now,
+    updatedAt: now,
+  });
+
+  await recordAuditEvent(ctx, {
+    householdId: job.householdId,
+    moveId: job.moveId,
+    actorType: "system",
+    category: "ai",
+    action: "ai_job.failed",
+    objectTable: "aiJobs",
+    objectId: job._id,
+    metadata: {
+      type: job.type,
+      provider: job.provider,
+      model: job.model,
+      error,
+    },
+  });
+}
 
 async function getMutableJob(
   ctx: MutationCtx,

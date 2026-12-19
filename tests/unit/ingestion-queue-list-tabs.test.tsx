@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,7 +6,7 @@ import type { Doc, Id } from "../../convex/_generated/dataModel";
 
 const apiMock = vi.hoisted(() => ({
   ingestionQueue: {
-    listForMove: "ingestionQueue.listForMove",
+    capturePage: "ingestionQueue.capturePage",
     setEntryStatus: "ingestionQueue.setEntryStatus",
     updateEntry: "ingestionQueue.updateEntry",
     setMediaUploadState: "ingestionQueue.setMediaUploadState",
@@ -14,10 +14,10 @@ const apiMock = vi.hoisted(() => ({
   // Entries with media resolve thumbnail URLs through this action.
   photos: {
     checkWebFileDraft: "photos.checkWebFileDraft",
+    getThumbnailUrls: "photos.getThumbnailUrls",
     getDisplayUrl: "photos.getDisplayUrl",
   },
-  // The queue owner-picker reads available scopes; the mock returns undefined
-  // for it so the picker stays hidden and the lane assertions are unaffected.
+  // Default to a personal queue without delegated scopes.
   moveParticipants: {
     queueScopes: "moveParticipants.queueScopes",
   },
@@ -25,8 +25,12 @@ const apiMock = vi.hoisted(() => ({
 
 const queueData = vi.hoisted(() => ({
   flaggedClaim: false,
+  batch: vi.fn(),
+  single: vi.fn(),
   mutation: vi.fn(),
 }));
+
+const paging = vi.hoisted(() => ({ more: false, load: vi.fn() }));
 
 const toastMock = vi.hoisted(() => ({
   toast: vi.fn(),
@@ -72,10 +76,15 @@ vi.mock("convex/react", () => ({
   useMutation: () => queueData.mutation,
   // Entries with media render thumbnails that resolve display URLs through a
   // Convex action; stub it so the lane assertions don't depend on image loads.
-  useAction: () => vi.fn(),
+  useAction: (ref: string) => ref === apiMock.photos.getThumbnailUrls ? queueData.batch : queueData.single,
   useQuery: (query: string) =>
-    query === apiMock.ingestionQueue.listForMove
-      ? [
+    query === apiMock.moveParticipants.queueScopes
+      ? { canManage: false, delegatedOwners: [] }
+      : undefined,
+  usePaginatedQuery: (_query: string, args: { legacy?: boolean } | "skip") => ({
+    status: paging.more ? "CanLoadMore" : "Exhausted",
+    loadMore: paging.load,
+    results: args === "skip" || args.legacy ? [] : [
           queueEntry({
             _id: "entry_needs_input" as Id<"ingestionQueueEntries">,
             status: queueData.flaggedClaim ? "claimed" : "needsInput",
@@ -83,7 +92,7 @@ vi.mock("convex/react", () => ({
             instructions: "Identify the blue bin.",
             agentQuestion: "Which room is this from?",
             roomHint: "Garage",
-            mediaPhotoIds: ["photo_1" as Id<"itemPhotos">],
+            mediaPhotoIds: ["photo_1", "p2", "p3", "p4", "p5"] as Id<"itemPhotos">[],
             createdAt: 6,
           }),
           queueEntry({
@@ -148,8 +157,8 @@ vi.mock("convex/react", () => ({
             mediaPhotoIds: [],
             createdAt: 1,
           }),
-        ]
-      : undefined,
+        ],
+  }),
 }));
 
 import { IngestionQueueList } from "@/components/ingestion-queue-list";
@@ -157,6 +166,8 @@ import { IngestionQueueList } from "@/components/ingestion-queue-list";
 beforeEach(() => {
   draftQuery.mockReset().mockResolvedValue(null);
   uploadStub.enqueue.mockClear();
+  queueData.batch.mockReset().mockResolvedValue([]);
+  queueData.single.mockClear();
   queueData.flaggedClaim = false;
   queueData.mutation.mockReset();
   queueData.mutation.mockResolvedValue(undefined);
@@ -165,6 +176,19 @@ beforeEach(() => {
   toastMock.toastError.mockReset();
   uploadStub.pendingCountForEntry.mockReturnValue(0);
   uploadStub.jobsForEntry.mockReturnValue([] as unknown[]);
+});
+
+it.each(["tabs", "todo-done"] as const)("loads both owner streams in %s", async view => {
+  paging.more = true;
+  paging.load.mockClear();
+  try {
+    render(<IngestionQueueList householdId={"h" as Id<"households">} moveId={"m" as Id<"moves">} view={view} />);
+    expect(screen.getByText(/Counts cover loaded captures/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Load older captures" }));
+    expect(paging.load).toHaveBeenCalledTimes(2);
+  } finally {
+    paging.more = false;
+  }
 });
 
 describe("IngestionQueueList tabs view", () => {
@@ -187,7 +211,7 @@ describe("IngestionQueueList tabs view", () => {
     expect(
       within(row).getByRole("button", { name: "Mark resolved" }),
     ).toBeEnabled();
-    await user.click(row);
+    await user.click(within(row).getByRole("button", { name: /Open capture/ }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/Which room is this from/)).toBeVisible();
     expect(within(dialog).getByRole("textbox")).toBeEnabled();
@@ -308,6 +332,23 @@ describe("IngestionQueueList tabs view", () => {
     expect(screen.getAllByText(/Uploading…/).length).toBeGreaterThan(0);
     // Server rollup "failed" with no live jobs => failed badge.
     expect(screen.getByLabelText("Upload failed")).toBeInTheDocument();
+    const failed = screen.getByLabelText("Upload failed").closest("li")!;
+    expect(failed).not.toHaveAttribute("role");
+    expect(failed).not.toHaveAttribute("tabindex");
+    const open = within(failed).getByRole("button", { name: /Open capture/ });
+    expect(open.tagName).toBe("BUTTON");
+    open.focus();
+    await user.tab();
+    const add = within(failed).getByRole("button", { name: "Add the missing photos" });
+    expect(add).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.tab();
+    expect(within(failed).getByRole("button", { name: "Dismiss" })).toHaveFocus();
+    open.focus();
+    await user.keyboard(" ");
+    expect(screen.getByRole("dialog")).toBeVisible();
+    await user.keyboard("{Escape}");
     // Both the failed entry and the orphaned-uploading entry expose recovery:
     // "Add the missing photos" (editable, no live job to retry) + "Dismiss".
     expect(
@@ -560,7 +601,7 @@ describe("IngestionQueueList detail modal (MOVE-356)", () => {
     // No modal until a row is opened.
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    // The whole entry is a button; capture 1 is the needsInput entry (editable).
+    // Capture 1 is the needsInput entry (editable).
     await user.click(screen.getByRole("button", { name: "Open capture 1" }));
 
     const dialog = screen.getByRole("dialog");
@@ -579,7 +620,7 @@ describe("IngestionQueueList detail modal (MOVE-356)", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("does not open the modal when an inline action is clicked (stopPropagation)", async () => {
+  it("does not open the modal when an inline action is clicked", async () => {
     const user = userEvent.setup();
 
     render(
@@ -734,7 +775,7 @@ it("announces saved-entry refusal and clears the row alert on Escape", async () 
 
   await user.click(screen.getByRole("tab", { name: /Working/ }));
   const row = screen.getByText("Holiday bins need inventory.").closest("li")!;
-  await user.click(row);
+  await user.click(within(row).getByRole("button", { name: /Open capture/ }));
   const dialog = screen.getByRole("dialog");
   const add = within(dialog).getByRole("button", { name: "Add images" });
   await user.click(add);
@@ -769,6 +810,38 @@ it("announces saved-entry refusal and clears the row alert on Escape", async () 
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(within(row).queryByRole("alert")).not.toBeInTheDocument();
-  await user.click(row);
+  await user.click(within(row).getByRole("button", { name: /Open capture/ }));
   expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
+});
+
+it("signs only a nearby capture's first four photos in one request", async () => {
+  const callbacks = new Map<Element, () => void>();
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      callbacks.set(target, () => this.callback(
+        [{ target, isIntersecting: true } as IntersectionObserverEntry],
+        this as unknown as IntersectionObserver,
+      ));
+    }
+    disconnect() {}
+  });
+  try {
+    queueData.batch.mockResolvedValue([{ photoId: "photo_1", url: "/test.jpg" }]);
+    render(<IngestionQueueList householdId={"h" as Id<"households">} moveId={"m" as Id<"moves">} />);
+    expect(queueData.single).not.toHaveBeenCalled();
+    expect(queueData.batch).not.toHaveBeenCalled();
+    const row = screen.getByText("Identify the blue bin.").closest("li")!;
+    const media = within(row).getByLabelText("Capture media");
+    await act(async () => callbacks.get(media)!());
+    expect(queueData.batch).toHaveBeenCalledTimes(1);
+    expect(queueData.batch).toHaveBeenCalledWith({
+      householdId: "h", moveId: "m", variant: "card",
+      photoIds: ["photo_1", "p2", "p3", "p4"],
+    });
+    expect(within(row).getByRole("img")).toHaveAttribute("loading", "lazy");
+    expect(within(row).getByText("+1")).toBeVisible();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
