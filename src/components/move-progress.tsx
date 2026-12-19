@@ -320,9 +320,9 @@ function Chart({
               }
               className="h-11 rounded-md border border-edge bg-background px-2 text-sm"
             >
-              <option value="newest">Newest</option>
-              <option value="oldest">Oldest</option>
-              <option value="name">Name A–Z</option>
+              <option value="newest">Sort: Newest</option>
+              <option value="oldest">Sort: Oldest</option>
+              <option value="name">Sort: Name A–Z</option>
             </select>
           </div>
           {drilledEntries.length === 0 ? (
@@ -670,9 +670,9 @@ export function MoveProgress({
               }
               className="h-11 rounded-md border border-edge bg-background px-2 text-sm"
             >
-              <option value="newest">Newest</option>
-              <option value="oldest">Oldest</option>
-              <option value="name">Name A–Z</option>
+              <option value="newest">Sort: Newest</option>
+              <option value="oldest">Sort: Oldest</option>
+              <option value="name">Sort: Name A–Z</option>
             </select>
           </div>
           {historyAll.length === 0 ? (
