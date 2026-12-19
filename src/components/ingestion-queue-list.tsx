@@ -1,9 +1,8 @@
 "use client";
 
-import { type ChangeEvent, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery } from "convex/react";
-import { usePhotoDisplayUrls } from "@/lib/use-photo-display-url";
+import { useAction, useMutation, useQuery } from "convex/react";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -67,12 +66,8 @@ function queueFilterForStatus(
   return "done";
 }
 
-// Renders thumbnails for an entry's media. getDisplayUrl is an action returning
-// a short-lived signed/edge URL per photo, so we resolve them on mount the same
-// way PhotoEvidenceStrip does. Only images resolve; audio/video and unresolved
-// photos fall back to a count chip rendered by the caller. In-flight and failed
-// background-upload jobs from this client render as spinner / failed tiles so the
-// user watches photos arrive.
+// Upload tiles render immediately. Resolve saved photos in one batch when
+// the capture approaches the viewport, keeping placeholders on failure.
 function QueueMediaThumbnails({
   householdId,
   moveId,
@@ -87,7 +82,59 @@ function QueueMediaThumbnails({
   jobs?: UploadJob[];
 }) {
   const visibleIds = mediaPhotoIds.slice(0, 4);
-  const urls = usePhotoDisplayUrls(householdId, moveId, visibleIds);
+  const container = useRef<HTMLDivElement>(null);
+  const getThumbnails = useAction(api.photos.getThumbnailUrls);
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    urls: Record<string, string>;
+  }>();
+  const photoKey = visibleIds.join("|");
+  const key = JSON.stringify([householdId, moveId, photoKey]);
+  const urls = loaded?.key === key ? loaded.urls : {};
+
+  useEffect(() => {
+    const element = container.current;
+    const photoIds = photoKey.split("|") as Id<"itemPhotos">[];
+    if (!element || !householdId || !moveId || !photoKey) return;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const results = await getThumbnails({
+          householdId,
+          moveId,
+          photoIds,
+          variant: "card",
+        });
+        if (!cancelled) {
+          setLoaded({
+            key,
+            urls: Object.fromEntries(
+              results.map(({ photoId, url }) => [photoId, url]),
+            ),
+          });
+        }
+      } catch {
+        // The capture and its upload controls remain usable without previews.
+      }
+    };
+    const observer =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(
+            (entries, current) => {
+              if (!entries.some((entry) => entry.isIntersecting)) return;
+              current.disconnect();
+              void load();
+            },
+            { rootMargin: "300px" },
+          );
+    if (observer) observer.observe(element);
+    else void load();
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+    };
+  }, [getThumbnails, householdId, moveId, key, photoKey]);
 
   // Pending (queued/uploading/finalizing) and failed jobs get their own tiles so
   // the user sees photos still arriving; done jobs are already attached and show
@@ -130,6 +177,7 @@ function QueueMediaThumbnails({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={url}
+            loading="lazy"
             alt="Capture media"
             className="size-full object-cover"
           />
@@ -189,6 +237,7 @@ function QueueMediaThumbnails({
   return (
     <div
       className="flex flex-wrap items-start gap-2 md:flex-col"
+      ref={container}
       aria-label="Capture media"
     >
       {first
@@ -562,29 +611,19 @@ export function IngestionQueueList({
             (job) => job.status === "error",
           );
 
-          // Stop a click on any inline control from also opening the detail
-          // modal (the whole <li> is clickable).
-          const stop = (event: { stopPropagation: () => void }) =>
-            event.stopPropagation();
-
           return (
             <li
               key={entry._id}
-              role="button"
-              tabIndex={0}
-              aria-label={`Open capture ${index + 1}`}
-              onClick={() => openDetail(entry._id, index + 1)}
-              onKeyDown={(event) => {
-                if (
-                  (event.key === "Enter" || event.key === " ") &&
-                  event.target === event.currentTarget
-                ) {
-                  event.preventDefault();
-                  openDetail(entry._id, index + 1);
-                }
-              }}
-              className="cursor-pointer rounded-md border border-border p-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="relative isolate rounded-md border border-border p-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/30"
             >
+              {/* Stretch the detail button across the card. Inline controls
+                  sit above it and keep their native focus and click behavior. */}
+              <button
+                type="button"
+                aria-label={`Open capture ${index + 1}`}
+                onClick={() => openDetail(entry._id, index + 1)}
+                className="absolute inset-0 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
               <div className="flex items-start justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
@@ -638,10 +677,7 @@ export function IngestionQueueList({
 
                 <div className="space-y-2 md:min-w-0 md:flex-1">
                   {failed || orphanedPending ? (
-                    <div
-                      className="flex flex-wrap items-center gap-2"
-                      onClick={stop}
-                    >
+                    <div className="relative flex flex-wrap items-center gap-2">
                       {retryableJobs.length > 0 ? (
                         <Button
                           type="button"
@@ -692,7 +728,7 @@ export function IngestionQueueList({
                   ) : null}
 
                   {editingEntryId === entry._id ? (
-                    <div className="space-y-2" onClick={stop}>
+                    <div className="relative space-y-2">
                       <Textarea
                         value={editingText}
                         onChange={(event) => setEditingText(event.target.value)}
@@ -750,8 +786,7 @@ export function IngestionQueueList({
                       asChild
                       size="sm"
                       variant="link"
-                      className="h-auto p-0"
-                      onClick={stop}
+                      className="relative h-auto p-0"
                     >
                       <Link href="/app/items#inventory-records">
                         View{" "}
@@ -764,10 +799,7 @@ export function IngestionQueueList({
                   ) : null}
                 </div>
 
-                <div
-                  className="flex flex-wrap gap-2 md:shrink-0 md:flex-col"
-                  onClick={stop}
-                >
+                <div className="relative flex flex-wrap gap-2 md:shrink-0 md:flex-col">
                   {editable && editingEntryId !== entry._id ? (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -914,10 +946,6 @@ export function IngestionQueueList({
                   className="hidden"
                   aria-hidden="true"
                   tabIndex={-1}
-                  // The input lives inside the clickable row, so its programmatic
-                  // .click() (fired by the "Add images" buttons) would otherwise
-                  // bubble up and also open the detail modal.
-                  onClick={stop}
                   onChange={(event) => handleAddImages(entry, event)}
                 />
               ) : null}
