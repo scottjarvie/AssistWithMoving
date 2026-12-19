@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { usePaginatedQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -321,12 +322,23 @@ export function IngestionQueueList({
   >(undefined);
   const effectiveScope: "mine" | "all" | Id<"users"> =
     ownerScope ?? (scopes?.canManage ? "all" : "mine");
-  const entries = useQuery(
-    api.ingestionQueue.listForMove,
-    householdId && moveId
-      ? { householdId, moveId, ownerScope: effectiveScope }
-      : "skip",
+  const scope = householdId && moveId
+    ? { householdId, moveId, ownerScope: effectiveScope } as const
+    : null;
+  const captures = usePaginatedQuery(
+    api.ingestionQueue.capturePage,
+    scope ?? "skip",
+    { initialNumItems: 200 },
   );
+  const legacy = usePaginatedQuery(
+    api.ingestionQueue.capturePage,
+    scope && effectiveScope !== "all" ? { ...scope, legacy: true } : "skip",
+    { initialNumItems: 200 },
+  );
+  const streams = effectiveScope === "all" ? [captures] : [captures, legacy];
+  const loading = !!scope && streams.some(stream => stream.status === "LoadingFirstPage");
+  const loadingMore = streams.some(stream => stream.status === "LoadingMore");
+  const more = streams.filter(stream => stream.status === "CanLoadMore");
   const updateEntry = useMutation(api.ingestionQueue.updateEntry);
   const setEntryStatus = useMutation(api.ingestionQueue.setEntryStatus);
   const setMediaUploadState = useMutation(
@@ -367,8 +379,7 @@ export function IngestionQueueList({
     useState<Id<"ingestionQueueEntries"> | null>(null);
   const [detailIndex, setDetailIndex] = useState<number | null>(null);
 
-  const loading = Boolean(householdId && moveId) && entries === undefined;
-  const sorted = [...(entries ?? [])].sort(
+  const sorted = streams.flatMap(stream => stream.results).sort(
     (a, b) =>
       statusOrder.indexOf(a.status as (typeof statusOrder)[number]) -
         statusOrder.indexOf(b.status as (typeof statusOrder)[number]) ||
@@ -1058,6 +1069,21 @@ export function IngestionQueueList({
                 ? "Pick whose photos and notes your AI agent turns into inventory. Because you manage this move you can run anyone's queue here; who can run yours is set per person under Configure → Participants (the “Let them run my queue” button)."
                 : "Pick whose captures your AI agent processes — your own, plus any queue the owner lets you run."}
             </p>
+          </div>
+        ) : null}
+        {!loading && (loadingMore || more.length > 0) ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">
+              Counts cover loaded captures only.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loadingMore}
+              onClick={() => more.forEach(stream => stream.loadMore(200))}
+            >
+              {loadingMore ? "Loading older captures…" : "Load older captures"}
+            </Button>
           </div>
         ) : null}
         {loading ? (
