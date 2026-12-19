@@ -24,3 +24,33 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* Pending admin navigation: a fixed bar on <body> (no layout shift) plus a dimmed link. */
+.moving-admin-pending {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2147483000;
+  height: 3px;
+  pointer-events: none;
+  background: light-dark(#805016, #e2aa65);
+  transform-origin: left;
+  animation: moving-admin-pending 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+a:has(> .moving-admin-pending-mark[data-pending]) {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+@keyframes moving-admin-pending {
+  from { transform: scaleX(0.05); }
+  to { transform: scaleX(0.85); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moving-admin-pending {
+    animation: none;
+    transform: scaleX(1);
+    opacity: 0.6;
+  }
+}
