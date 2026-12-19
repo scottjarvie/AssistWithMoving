@@ -79,7 +79,7 @@ export function AppShell({
       {/* Mobile/tablet bottom bar — hidden on desktop (the sidebar takes over).
           Background spans full width; the 5 tabs + "+" add are centered to a
           comfortable width. WorkspaceNav supplies the <nav> landmark. */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <div data-mobile-bottom-bar="" className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-xl items-stretch">
           <WorkspaceNav variant="mobile" countsEnabled={workspaceEnabled} />
           {workspaceEnabled ? <MobileCaptureAction /> : null}

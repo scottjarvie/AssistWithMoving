@@ -476,3 +476,21 @@ h2.manifest-title { font-size: clamp(1.8rem, 3vw, 2.6rem); }
   min-height: 44px;
   min-width: 44px;
 }
+
+/* Install banner (install-banner.tsx): on the bottom edge, above the mobile
+   bottom bar only where one exists (hidden from lg up), and the page gets room
+   at the end while it shows so it never has to cover content. */
+.install-banner-dock {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+body:has([data-mobile-bottom-bar]) .install-banner-dock {
+  padding-bottom: calc(3.5rem + max(1rem, env(safe-area-inset-bottom)));
+}
+@media (min-width: 64rem) {
+  body:has([data-mobile-bottom-bar]) .install-banner-dock {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+}
+body {
+  padding-bottom: var(--install-banner-space, 0px);
+}
