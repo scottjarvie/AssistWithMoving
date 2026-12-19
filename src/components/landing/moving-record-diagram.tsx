@@ -19,7 +19,11 @@ export function MovingRecordDiagram() {
         <span className="moving-part-label text-sm font-medium"><MovingIcon id={icon} size={18} />{label}</span>
       </div>)}
     </div>
-    <svg viewBox="0 0 600 48" className="mx-auto mt-2 h-7 w-full sm:mt-3 sm:h-10 text-primary" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M60 2q0 18 80 18h160M540 2q0 18-80 18H300M300 2v38m-8-9 8 9 8-9" strokeLinecap="round" /></svg>
+    {/* The bracket runs from the first part's centre to the last one's, so all six read as one record. */}
+    <div aria-hidden="true" className="mx-auto mt-2 w-2/3 sm:mt-3 sm:w-5/6">
+      <div className="h-3 rounded-b-2xl border-x-2 border-b-2 border-primary sm:h-4" />
+      <svg viewBox="0 0 16 22" className="mx-auto h-5 w-4 text-primary sm:h-6" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8 0v20m-6-6 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </div>
     <p className="text-center font-semibold">Your move record · Assist With Moving</p>
     <p className="text-center text-sm text-muted-foreground">Save context, decisions and finished results. Return when the plan changes.</p>
   </div>;

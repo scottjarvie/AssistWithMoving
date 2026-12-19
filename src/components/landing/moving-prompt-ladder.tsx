@@ -5,6 +5,13 @@ import { CopyPromptButton } from "./copy-prompt-button";
 import type { MovingPrompt } from "./moving-prompts";
 import "./moving-prompt-ladder.css";
 
+/** Hover hint for the depth pips; the key above the list says the same in words. */
+const levelHint: Record<MovingPrompt["level"], string> = {
+  1: "Quick ask",
+  2: "Takes a little digging",
+  3: "Deep dive",
+};
+
 /**
  * Prompt ladder v2 (Law 42): the subject's drawn glyph, a short bold title with
  * the depth pips beside it, the prompt under that, and a quiet copy button. The
@@ -13,6 +20,8 @@ import "./moving-prompt-ladder.css";
  * JavaScript; the glyphs arrive as HTML.
  *
  * `titles={false}` where a heading just above already names the prompt's part.
+ * `expandable` adds a "Show less" fold to long prompts so a list can be scanned;
+ * prompts still start whole.
  */
 export function MovingPromptLadder({
   prompts,
@@ -45,10 +54,13 @@ export function MovingPromptLadder({
             <div className="moving-ladder-body">
               <div className="moving-ladder-title">
                 {titles ? <strong>{title}</strong> : null}
-                <PromptLevelPips level={level} />
+                <span title={levelHint[level]}>
+                  <PromptLevelPips level={level} />
+                </span>
               </div>
+              {/* Prompts start whole: the end is often the point. */}
               {expandable ? (
-                <ExpandablePrompt prompt={prompt} />
+                <ExpandablePrompt prompt={prompt} title={title} />
               ) : (
                 <div className="moving-ladder-prompt">{prompt}</div>
               )}

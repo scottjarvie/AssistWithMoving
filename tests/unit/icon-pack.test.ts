@@ -74,8 +74,9 @@ describe("Assist Icon Pack v2 subset", () => {
     const html = renderToStaticMarkup(createElement(MovingPromptLadder, { prompts: movingPrompts, label: "Ideas" }));
     expect(iconsIn(html)).toEqual(movingPrompts.map((prompt) => prompt.icon));
     expect(html.match(/<button[^>]*aria-label="Copy prompt: /g)).toHaveLength(movingPrompts.length);
-    // Law 42: every row opens with a short bold title, its pips inline after it.
-    for (const { title } of movingPrompts) expect(html).toMatch(new RegExp(`<strong>${title}</strong><span class="awk-pips"`));
+    // Law 42: every row opens with a short bold title, its pips inline after it
+    // (wrapped in a hover hint that says what the depth means).
+    for (const { title } of movingPrompts) expect(html).toMatch(new RegExp(`<strong>${title}</strong><span title="[^"]+"><span class="awk-pips"`));
     // Law 30: the prompts climb, and the cue is wordless but announced.
     const levels = movingPrompts.map((prompt) => prompt.level);
     expect(levels).toEqual([...levels].sort());
