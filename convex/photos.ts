@@ -1267,6 +1267,7 @@ export const getThumbnailUrls = action({
     householdId: v.id("households"),
     moveId: v.id("moves"),
     photoIds: v.array(v.id("itemPhotos")),
+    variant: v.optional(v.literal("card")),
   },
   handler: async (ctx, args): Promise<Array<{
     photoId: Id<"itemPhotos">;
@@ -1275,9 +1276,10 @@ export const getThumbnailUrls = action({
   }>> => {
     checkThumbnailBatchSize(args.photoIds);
     if (!args.photoIds.length) return [];
-    const photos = await ctx.runQuery(internal.photos.getPhotosForThumbnailDelivery, args);
+    const { variant, ...scope } = args;
+    const photos = await ctx.runQuery(internal.photos.getPhotosForThumbnailDelivery, scope);
     const results = await Promise.allSettled(photos.map(async (photo) => {
-      const { url, expiresAt } = await buildDisplayUrlResult(photo, "thumb");
+      const { url, expiresAt } = await buildDisplayUrlResult(photo, variant ?? "thumb");
       return { photoId: photo._id, url, expiresAt };
     }));
     return results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
